@@ -616,7 +616,6 @@ export default function App() {
                   </div>
                   <div className="tm-sec-title">硬件遥测 · GPU &amp; HOST</div>
                   <div className="tm-row">
-                    {tmItem('GPU', 'GPU 可用性', (sys.gpu.name !== '无 GPU' && sys.gpu.total_gb > 0) ? '可用' : '不可用', sys.gpu.name, (sys.gpu.name !== '无 GPU' && sys.gpu.total_gb > 0) ? 'ok' : 'err')}
                     {tmItem('DRIVER', '显卡驱动', sys.gpu.driver || '—', `CUDA ${sys.gpu.cuda || '—'} · 算力 ${sys.gpu.compute || '—'}`, 'info')}
                     {tmItem('VSR', 'RTX 超分', sys.gpu.rtx_vsr ? '支持' : '不支持', sys.gpu.rtx_vsr ? 'Video Super Resolution' : (sys.gpu.rtx_vsr_note || 'Video Super Resolution'), sys.gpu.rtx_vsr ? 'ok' : 'warn')}
                     {tmItem('UPSCALE', '超分能力', sys.upscale ? sys.upscale.summary : '检测中', sys.upscale ? ((sys.upscale.missing || []).length ? ('缺：' + sys.upscale.missing.join('、')) : '模型与节点齐全') : '正在读取超分模型/节点', sys.upscale ? (sys.upscale.ok ? 'ok' : (sys.upscale.ready ? 'warn' : 'err')) : 'info')}
