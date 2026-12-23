@@ -1495,3 +1495,11 @@ body.light .agent-pop-go:hover { background: #dde8ff; color: #17335f; }
 .upd-b-sub { overflow-wrap: anywhere; word-break: break-word; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .upd-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .upd-actions .upd-btn { flex: 0 0 auto; min-width: 82px; text-align: center; justify-content: center; }
+
+/* 专家 Skill：一键获取官方专家按钮 */
+.sk-create.sk-fetch { margin-top: 6px; background: rgba(124, 140, 255, .16); border-color: rgba(124, 140, 255, .45); color: #dfe5ff; }
+.sk-create.sk-fetch:hover { background: rgba(124, 140, 255, .28); color: #fff; }
+.sk-create.sk-fetch:disabled { opacity: .6; cursor: default; }
+.sk-empty-fetch { margin-top: 10px; height: 32px; padding: 0 14px; border-radius: 9px; border: 1px dashed rgba(124, 140, 255, .5); background: rgba(124, 140, 255, .12); color: #cfd6ff; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+.sk-empty-fetch:hover { background: rgba(124, 140, 255, .26); border-style: solid; color: #fff; }
+.sk-empty-fetch:disabled { opacity: .6; cursor: default; }

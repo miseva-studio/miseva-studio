@@ -209,6 +209,129 @@ def list_experts():
     return rows
 
 
+EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://raw.githubusercontent.com/miseva-studio/miseva-studio/main/seed/experts.json"
+EXPERT_SEED_FALLBACK_URLS = [
+    EXPERT_SEED_URL,
+    "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@main/seed/experts.json",
+    "https://github.com/miseva-studio/miseva-studio/raw/main/seed/experts.json",
+]
+
+
+def _fetch_seed_url(url, timeout=3.5):
+    req = urllib.request.Request(url, headers={"User-Agent": "aistudio-seed/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read(3 * 1024 * 1024).decode("utf-8", "ignore"))
+
+
+def _load_expert_seed():
+    """优先从 GitHub 仓库拉取官方专家种子（总超时很短，失败自动换镜像源）；最后回退本地 seed/experts.json。"""
+    import threading
+    urls = []
+    for u in EXPERT_SEED_FALLBACK_URLS:
+        if u and u not in urls:
+            urls.append(u)
+    for url in urls:
+        box = {}
+        def _work(u=url, b=box):
+            try:
+                b["data"] = _fetch_seed_url(u)
+            except Exception as e:
+                b["err"] = str(e)
+        th = threading.Thread(target=_work, daemon=True)
+        th.start(); th.join(3.5)
+        data = box.get("data")
+        if isinstance(data, dict) and isinstance(data.get("experts"), list) and data["experts"]:
+            return data, "github"
+    home = os.environ.get("AISTUDIO_HOME", "/opt/aistudio")
+    for p in (os.path.join(home, "seed", "experts.json"), "/root/miseva-studio/seed/experts.json"):
+        try:
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict) and data.get("experts"):
+                    return data, "local"
+        except Exception:
+            continue
+    raise HTTPException(502, "获取官方专家失败：请检查网络或仓库 seed/experts.json")
+
+
+@router.post("/api/experts/seed")
+async def import_expert_seed(req: Request):
+    """一键获取：把仓库里的官方专家与技能导入本地（按名称/slug 去重，overwrite=true 则覆盖更新）。"""
+    try:
+        b = await req.json()
+    except Exception:
+        b = {}
+    overwrite = bool((b or {}).get("overwrite"))
+    data, src = _load_expert_seed()
+    added_e = skipped_e = added_s = skipped_s = updated_s = 0
+    first_id = ""
+    t = int(db.now())
+    for ex in (data.get("experts") or []):
+        name = str(ex.get("name") or "").strip()[:60]
+        if not name:
+            continue
+        row = db.one("SELECT * FROM experts WHERE name=?", (name,))
+        cp = ex.get("copy_policy") if ex.get("copy_policy") in ("copy", "readonly", "forbid") else "copy"
+        allow = 1 if ex.get("allow_download", 1) else 0
+        avatar = str(ex.get("avatar") or "")[:16]
+        descr = str(ex.get("descr") or "").strip()[:4000]
+        if row and not overwrite:
+            eid = row["id"]
+            skipped_e += 1
+        elif row:
+            eid = row["id"]
+            db.execute("UPDATE experts SET avatar=?, descr=?, copy_policy=?, allow_download=?, updated_at=? WHERE id=?", (avatar, descr, cp, allow, t, eid))
+        else:
+            eid = db.uid()
+            db.execute("INSERT INTO experts(id,name,avatar,descr,copy_policy,allow_download,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)", (eid, name, avatar, descr, cp, allow, t, t))
+            added_e += 1
+        if not first_id:
+            first_id = eid
+        for sk in (ex.get("skills") or []):
+            slug = _norm_slug(sk.get("slug") or sk.get("name") or sk.get("name_cn") or "")
+            if not slug:
+                continue
+            old = db.one("SELECT * FROM skills WHERE expert_id=? AND slug=?", (eid, slug))
+            d = {
+                "descr": str(sk.get("descr") or "").strip()[:2000],
+                "name_cn": str(sk.get("name_cn") or sk.get("name") or "").strip()[:80],
+                "name_en": str(sk.get("name_en") or "").strip()[:80],
+                "brief_cn": str(sk.get("brief_cn") or "").strip()[:2000],
+                "brief_en": str(sk.get("brief_en") or "").strip()[:2000],
+                "emoji": str(sk.get("emoji") or "").strip()[:16],
+                "source": str(sk.get("source") or "官方专家").strip()[:40],
+                "skill_md": str(sk.get("skill_md") or "").strip("\n"),
+                "readme": str(sk.get("readme") or "")[:8000],
+                "meta_extra": "",
+            }
+            meta_raw = str(sk.get("meta_extra") or "").strip()
+            if meta_raw:
+                try:
+                    if isinstance(json.loads(meta_raw), dict):
+                        d["meta_extra"] = meta_raw[:4000]
+                except Exception:
+                    pass
+            d["skill_md"] = _skill_md_text({"slug": slug, **d})
+            if old and not overwrite:
+                skipped_s += 1
+                continue
+            if old:
+                db.execute(
+                    "UPDATE skills SET descr=?, name_cn=?, name_en=?, brief_cn=?, brief_en=?, emoji=?, source=?, skill_md=?, readme=?, meta_extra=?, updated_at=? WHERE id=?",
+                    (d["descr"], d["name_cn"], d["name_en"], d["brief_cn"], d["brief_en"], d["emoji"], d["source"], d["skill_md"], d["readme"], d["meta_extra"], t, old["id"]),
+                )
+                updated_s += 1
+            else:
+                db.execute(
+                    "INSERT INTO skills(id,expert_id,slug,descr,name_cn,name_en,brief_cn,brief_en,emoji,source,skill_md,readme,meta_extra,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (db.uid(), eid, slug, d["descr"], d["name_cn"], d["name_en"], d["brief_cn"], d["brief_en"], d["emoji"], d["source"], d["skill_md"], d["readme"], d["meta_extra"], t, t),
+                )
+                added_s += 1
+    return {"ok": True, "source": src, "experts_added": added_e, "experts_skipped": skipped_e,
+            "skills_added": added_s, "skills_updated": updated_s, "skills_skipped": skipped_s, "first_expert_id": first_id}
+
+
 @router.post("/api/experts")
 async def create_expert(req: Request):
     b = await req.json()

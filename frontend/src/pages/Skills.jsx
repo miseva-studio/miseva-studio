@@ -40,6 +40,7 @@ export default function Skills() {
   const [menuId, setMenuId] = useState('')
   const [expertD, setExpertD] = useState(null)
   const [expertBusy, setExpertBusy] = useState(false)
+  const [seedBusy, setSeedBusy] = useState(false)
   const [polishBusy, setPolishBusy] = useState('')
   const [skillD, setSkillD] = useState(null)
   const [skillBusy, setSkillBusy] = useState(false)
@@ -90,6 +91,21 @@ export default function Skills() {
   }
   const openExpertCreate = () => {
     setExpertD({ isNew: true, name: '', avatar: '', descr: '', copy_policy: 'copy', allow_download: 1 })
+  }
+  /* 一键获取：从 GitHub 仓库拉取官方专家与 SKILL 导入本地 */
+  const fetchSeed = async () => {
+    if (seedBusy) return
+    setSeedBusy(true)
+    try {
+      const r = await post('/api/experts/seed', { overwrite: false })
+      await loadExperts(r.first_expert_id || activeId)
+      const sk = Number(r.skills_added || 0)
+      const ex = Number(r.experts_added || 0)
+      const skip = Number(r.experts_skipped || 0) + Number(r.skills_skipped || 0)
+      if (ex + sk === 0 && skip > 0) toast('专家与技能已存在，无需重复获取')
+      else toast(`已获取 ${ex} 位专家、${sk} 个技能` + (skip ? `（已存在跳过 ${skip} 项）` : ''))
+    } catch (e) { toast('获取失败：' + e.message) }
+    finally { setSeedBusy(false) }
   }
   const openExpertEdit = (e) => {
     setMenuId('')
@@ -291,6 +307,7 @@ export default function Skills() {
             <button className="sk-refresh" title="刷新" onClick={() => loadExperts(activeId)}>↻</button>
           </div>
           <button className="sk-create" onClick={openExpertCreate}>＋ 创建专家</button>
+          <button className="sk-create sk-fetch" disabled={seedBusy} onClick={fetchSeed} title="从 GitHub 仓库一键获取官方专家与技能">{seedBusy ? '正在获取…' : '⚡ 获取专家'}</button>
           <div className="sk-exps">
             {experts.map(e => (
               <div key={e.id} className={'sk-exp' + (e.id === activeId ? ' on' : '')} onClick={() => selectExpert(e)}>
@@ -313,7 +330,11 @@ export default function Skills() {
                 )}
               </div>
             ))}
-            {!experts.length && <div className="sk-empty-side">还没有专家<br />点击上方「创建专家」开始</div>}
+            {!experts.length && (
+              <div className="sk-empty-side">还没有专家<br />
+                <button className="sk-empty-fetch" disabled={seedBusy} onClick={fetchSeed}>{seedBusy ? '正在获取…' : '⚡ 一键获取官方专家与技能'}</button>
+              </div>
+            )}
           </div>
         </aside>
 

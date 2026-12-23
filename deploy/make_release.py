@@ -35,6 +35,7 @@ INCLUDE = [
     ("backend/pytest.ini", ()),
     ("deploy", ("*.py", "*.sh", "*.ini")),
     ("frontend/dist", None),
+    ("seed", None),
 ]
 
 
