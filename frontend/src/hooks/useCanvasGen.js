@@ -65,12 +65,13 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
   const [opPrompt, setOpPrompt] = useState('')
   const [opAspect, setOpAspect] = useState('16:9')
   /* 即梦式吸底生成器：跟随当前选中节点；mode = create | edit | panorama | outpaint | upscale | cutout | angles | layers | video | audio */
-  const [gen, setGen] = useState({ nodeId: null, mode: 'create', op: '', label: '', hint: '', prompt: '', aspect: '', model: 'auto', count: 1, seconds: 5, audioKind: 'music', style: '', color: '', comp: '', cinema: null })
+  const [gen, setGen] = useState({ nodeId: null, mode: 'create', op: '', label: '', hint: '', prompt: '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: 5, audioKind: 'music', style: '', color: '', comp: '', cinema: null })
 
   const resetGenFor = (n) => {
     if (!n) { setGen(g => ({ ...g, nodeId: null })); return }
     if (n.type === 'image') {
-      setGen({ nodeId: n.id, mode: 'create', op: '', label: n.url ? '图片生成' : '文生图', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '', model: n.lastModel || 'auto', count: Number(n.lastCount || 1), seconds: 5, audioKind: 'music', style: n.lastStyle || '', color: n.lastColor || '', comp: n.lastComp || '', cinema: n.cinema || null })
+      const lm = String(n.lastModel || '')
+      setGen({ nodeId: n.id, mode: 'create', op: '', label: n.url ? '图片生成' : '文生图', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '', model: 'auto', modelKey: lm.includes(':') ? lm : '', count: Number(n.lastCount || 1), seconds: 5, audioKind: 'music', style: n.lastStyle || '', color: n.lastColor || '', comp: n.lastComp || '', cinema: n.cinema || null })
     } else if (n.type === 'video') {
       setGen({ nodeId: n.id, mode: 'video', op: '', label: '视频生成', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '16:9', model: 'auto', count: 1, seconds: Number(n.lastSeconds || 5), audioKind: 'music', style: '', color: '', comp: '', cinema: null })
     } else if (n.type === 'audio') {
@@ -217,7 +218,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       hint: (extra && extra.hint) || '',
       prompt: (extra && extra.prompt !== undefined) ? extra.prompt : (def.prompt || ''),
       aspect: (extra && extra.aspect) || def.aspect || '',
-      model: (extra && extra.model) || 'auto', count: 1,
+      model: (extra && extra.model) || 'auto', modelKey: '', count: 1,
     }))
   }
 
@@ -245,7 +246,12 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       const urls = []
       for (let i = 0; i < count; i++) {
         const body = { project_id: projectId, prompt: fullPrompt || '在参考图基础上自然延展画面，保持主体一致', images: durls.length ? durls : undefined, aspect, mp }
-        if (g.model && g.model !== 'auto') body.mode = g.model
+        const mk = String(g.modelKey || '')
+        if (mk.startsWith('local:')) { body.mode = 'local'; body.local_model = mk.slice(6) }
+        else if (mk.startsWith('api:')) {
+          const rest = mk.slice(4); const i = rest.indexOf('|')
+          body.mode = 'api'; body.provider_id = i >= 0 ? rest.slice(0, i) : rest; body.model = i >= 0 ? rest.slice(i + 1) : ''
+        } else if (g.model && g.model !== 'auto') body.mode = g.model
         const r = await post('/api/images/generate', body)
         const pr = await pollTask(r.task_id, (p) => setJob(target.id, { label: label + (count > 1 ? ` ${i + 1}/${count}` : ''), state: 'running', progress: p }))
         if (pr.status !== 'done') throw new Error(pr.error || '生成失败')
@@ -260,7 +266,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
         if (!url) throw new Error('未获取到生成结果')
         urls.push(url)
       }
-      setNodes(ns => ns.map(x => x.id === target.id ? { ...x, lastPrompt: prompt, lastAspect: aspect, lastModel: g.model || 'auto', lastCount: count, lastStyle: g.style || '', lastColor: g.color || '', lastComp: g.comp || '', cinema: g.cinema || null } : x))
+      setNodes(ns => ns.map(x => x.id === target.id ? { ...x, lastPrompt: prompt, lastAspect: aspect, lastModel: (g.modelKey || g.model || 'auto'), lastCount: count, lastStyle: g.style || '', lastColor: g.color || '', lastComp: g.comp || '', cinema: g.cinema || null } : x))
       if (isEmpty) {
         setNodes(ns => ns.map(x => x.id === target.id ? { ...x, url: urls[0], name: (x.name && x.name !== '图片') ? x.name : (prompt ? prompt.slice(0, 18) : '生成图片') } : x))
         urls.slice(1).forEach(u => addResultNode(target, 'image', u, label))

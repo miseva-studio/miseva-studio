@@ -12,6 +12,24 @@ import CanvasSubjectModal from './CanvasSubjectModal.jsx'
 import { TOOL_PRESETS, MARKETING_PRESETS } from '../hooks/useCanvasGen.js'
 import { PRESET_LIST, MORE_TOOLS } from '../canvasTools.js'
 
+/* 左侧工具栏矢量图标（对齐即梦：线性 19px 图标） */
+const RailSvg = ({ k }) => {
+  const P = {
+    text: <><path d="M5 6h14M12 6v13" /></>,
+    image: <><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="M4 17l5-4 4 3 3-2 4 3" /></>,
+    video: <><rect x="3.5" y="6" width="12.5" height="12" rx="3" /><path d="M16 11l4.5-2.5v7L16 13" /></>,
+    audio: <><path d="M9 17V6l10-2v11" /><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="16.5" cy="15.5" r="2.5" /></>,
+    timeline: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 10h18M8 5v14M14 10v9" /></>,
+    subject: <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6" /></>,
+    '3d': <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" /></>,
+    inspire: <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M18.5 16.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" /></>,
+    template: <><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M3.5 9.5h17M9.5 9.5v10" /></>,
+    assets: <><rect x="4" y="4" width="7" height="7" rx="2" /><rect x="13" y="4" width="7" height="7" rx="2" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" /></>,
+    upload: <><path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" /></>,
+  }
+  return <svg className="cxe-ric-svg" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[k] || null}</svg>
+}
+
 export default function CanvasEditor(P) {
   const {
     Arrow: ArrowIcon, CTX_NODES, SEC_TOOLS, STARTERS, TOOLS, active, addAllShotsToCanvas, addNode, addScriptToCanvas,
@@ -87,6 +105,11 @@ export default function CanvasEditor(P) {
   const [wfTab, setWfTab] = useState('all')
   const [wfQ, setWfQ] = useState('')
   const [helpOpen, setHelpOpen] = useState(false)
+  const [histAssets, setHistAssets] = useState([])
+  const [searchTab, setSearchTab] = useState('all')
+  const [searchModels, setSearchModels] = useState(null)
+  const [searchWfs, setSearchWfs] = useState(null)
+  const [moreSub, setMoreSub] = useState('')
   const downloadText = (n) => {
     try {
       const blob = new Blob([n.text || ''], { type: 'text/plain;charset=utf-8' })
@@ -275,6 +298,19 @@ export default function CanvasEditor(P) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  useEffect(() => {
+    if (!histOpen) return
+    let alive = true
+    get('/api/assets').then(a => { if (alive) setHistAssets(Array.isArray(a) ? a.slice(0, 60) : []) }).catch(() => {})
+    return () => { alive = false }
+  }, [histOpen])
+  useEffect(() => {
+    if (!searchOpen) return
+    let alive = true
+    if (!searchModels) get('/api/images/models').then(d => { if (alive) setSearchModels(d) }).catch(() => {})
+    if (!searchWfs) get('/api/workflows').then(d => { if (alive) setSearchWfs(Array.isArray(d) ? d : []) }).catch(() => {})
+    return () => { alive = false }
+  }, [searchOpen])
   const goHome = () => { setActive(null); if (location.hash !== '#/canvas') location.hash = '#/canvas' }
   const openWf = async () => {
     setWfOpen(true); setWfQ('')
@@ -754,21 +790,34 @@ export default function CanvasEditor(P) {
 
         <div className="cxe-rail">
           <div className="cxe-rail-icons">
-            {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); return } if (t.k === 'timeline' || t.k === '3d') { flashTip('该功能暂不可用'); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}>{t.ic}</button>)}
+              {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); return } if (t.k === 'timeline' || t.k === '3d') { flashTip('该功能暂不可用'); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
             <div className="cxe-rail-sp" />
-            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}>{t.ic}</button>)}
+            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
           </div>
           {moreMenu && (
-            <div className="cxe-more-menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => setMoreMenu(false)}>
-              <button onClick={() => { setMoreMenu(false); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>相机</button>
-              <button onClick={() => { setMoreMenu(false); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>配色</button>
-              <button onClick={() => { setMoreMenu(false); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>风格</button>
-              <button onClick={() => { setMoreMenu(false); flashTip('该功能暂不可用') }}>运镜</button>
+            <div className="cxe-more-menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => { setMoreMenu(false); setMoreSub('') }}>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>相机</button>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>配色</button>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>风格</button>
+              <button className={moreSub === 'move' ? 'on' : ''} onClick={() => setMoreSub(moreSub === 'move' ? '' : 'move')}>运镜 ▸</button>
+              {moreSub === 'move' && (
+                <div className="cxe-more-sub">
+                  {[['推近', '镜头缓慢推近，聚焦主体'], ['拉远', '镜头缓慢拉远，展现环境'], ['左摇', '镜头向左水平摇移'], ['右摇', '镜头向右水平摇移'], ['环绕', '镜头围绕主体环绕拍摄'], ['升降', '镜头缓慢升降，俯仰变化'], ['跟拍', '镜头跟随主体移动'], ['固定', '固定机位，画面稳定']].map(([lb, p]) => (
+                    <button key={lb} onClick={() => {
+                      setMoreMenu(false); setMoreSub('')
+                      const gn = gen && gen.nodeId ? nodes.find(x => x.id === gen.nodeId) : null
+                      if (gn) { setGen(g => ({ ...g, prompt: ((String(g.prompt || '').trim() ? String(g.prompt).trim() + '，' : '') + p) })); flashTip('已把运镜「' + lb + '」加入生成器提示词') }
+                      else if (selNodeObj && selNodeObj.type === 'text') { setNodes(ns => ns.map(x => x.id === selNodeObj.id ? { ...x, text: ((x.text || '').trim() ? (x.text || '').trim() + '\n' : '') + p } : x)); flashTip('已写入文本节点') }
+                      else flashTip('请先选中文本节点，或在生成器中开启图片节点')
+                    }}>{lb}</button>
+                  ))}
+                </div>
+              )}
               <div className="sep" />
-              <button onClick={() => { setMoreMenu(false); flashTip('该功能暂不可用') }}>表格</button>
-              <button onClick={() => { setMoreMenu(false); flashTip('在图生图节点工具条中使用「图层分离」') }}>图层编辑</button>
-              <button onClick={() => { setMoreMenu(false); toolAction('text') }}>便签</button>
-              <button onClick={() => { setMoreMenu(false); flashTip('该功能暂不可用') }}>评论</button>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); const id = addNode('text', null, null, { name: '表格', text: '| 镜头 | 景别 | 运镜 | 画面内容 |\n| --- | --- | --- | --- |\n| 1 | 中景 | 缓推 |  |\n| 2 | 近景 | 固定 |  |\n', bg: '#1f2127' }); setSelNode(id) }}>表格</button>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); if (selNodeObj && selNodeObj.type === 'image' && selNodeObj.url) activateTool(selNodeObj, 'layers'); else flashTip('请先选中一张有画面的图片节点') }}>图层编辑</button>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); toolAction('text') }}>便签</button>
+              <button onClick={() => { setMoreMenu(false); setMoreSub(''); const id = addNode('text', null, null, { name: '评论', text: '', bg: '#232a3f' }); setSelNode(id) }}>评论</button>
             </div>
           )}
         </div>
@@ -977,8 +1026,20 @@ export default function CanvasEditor(P) {
       })()}
       {histOpen && (
         <div className="cxe-hist" onMouseDown={e => e.stopPropagation()}>
-          <div className="cxe-hist-h"><b>生成历史</b><button onClick={() => setHistOpen(false)} title="关闭">×</button></div>
-          {recentNodes.length ? (
+          <div className="cxe-hist-h"><b>生成历史</b><span className="cxe-hist-cnt">{histAssets.length ? `素材库最近 ${histAssets.length} 条` : '画布节点'}</span><button onClick={() => setHistOpen(false)} title="关闭">×</button></div>
+          {histAssets.length ? (
+            <div className="cxe-hist-list">
+              {histAssets.map(a => (
+                <div key={a.id} className="cxe-hist-i">
+                  <span className="cxe-hist-th" onClick={() => a.kind === 'image' && a.url && setPreview(a.url)}>
+                    {a.kind === 'image' && a.url ? <img src={a.url} alt="" /> : a.kind === 'video' && a.url ? <video src={a.url} muted preload="metadata" /> : <i>{a.kind === 'video' ? '▶' : a.kind === 'audio' ? '♪' : '▧'}</i>}
+                  </span>
+                  <span className="cxe-hist-tx" onClick={() => a.kind === 'image' && a.url && setPreview(a.url)}><b>{a.name || a.prompt || '未命名'}</b><em>{(TYPE_CN[a.kind] || a.kind || '素材') + (a.created_at ? ' · ' + String(a.created_at).slice(5, 16) : '')}</em></span>
+                  {a.kind === 'image' && a.url && <button className="cxe-hist-add" title="添加到画布" onClick={() => { addNode('image', null, null, { url: a.url, name: a.name || (a.prompt || '资产').slice(0, 18) }); flashTip('已添加到画布') }}>＋</button>}
+                </div>
+              ))}
+            </div>
+          ) : recentNodes.length ? (
             <div className="cxe-hist-list">
               {recentNodes.map(n => (
                 <button key={n.id} className="cxe-hist-i" onClick={() => focusNode(n)} title="点击定位到该节点">
@@ -998,55 +1059,64 @@ export default function CanvasEditor(P) {
           <div className="cxe-search" onMouseDown={e => e.stopPropagation()}>
             <div className="cxe-search-top">
               <span className="cxe-search-ic">⌕</span>
-              <input autoFocus placeholder="搜索节点、素材与功能…" value={searchQ} onChange={e => setSearchQ(e.target.value)}
+              <input autoFocus placeholder="搜索模型、节点与功能…" value={searchQ} onChange={e => setSearchQ(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Escape') setSearchOpen(false)
                   if (e.key === 'Enter') { const q = searchQ.trim().toLowerCase(); const hit = nodes.find(n => q && (n.name || '').toLowerCase().includes(q)); if (hit) focusNode(hit) }
                 }} />
               <kbd>Esc</kbd>
             </div>
+            <div className="cxe-search-tabs">
+              {[['all', '全部'], ['model', '模型'], ['cmd', '功能'], ['image', '图片'], ['video', '视频'], ['audio', '音频'], ['text', '文本'], ['other', '其他']].map(([k, lb]) => (
+                <button key={k} className={'cxe-search-tab' + (searchTab === k ? ' on' : '')} onClick={() => setSearchTab(k)}>{lb}</button>
+              ))}
+            </div>
             {(() => {
               const q = searchQ.trim().toLowerCase()
-              const cmds = SEARCH_CMDS.filter(c => !q || c.t.toLowerCase().includes(q))
-              const hitNodes = nodes.filter(n => !q || [n.name, n.text, n.prompt, TYPE_CN[n.type]].some(x => String(x || '').toLowerCase().includes(q)))
-              if (!q) return (
-                <>
-                  <div className="cxe-search-sec">功能</div>
-                  <div className="cxe-search-grid">
-                    {cmds.slice(0, 8).map(c => <button key={c.t} className="cxe-search-cmd" onClick={() => { setSearchOpen(false); c.fn() }}><i>{c.ic}</i>{c.t}</button>)}
-                  </div>
-                  <div className="cxe-search-sec">最近节点</div>
-                  {hitNodes.slice().reverse().slice(0, 6).map(n => (
-                    <button key={n.id} className="cxe-search-row" onClick={() => focusNode(n)}>
-                      <span className="cxe-search-th">{n.url && n.type === 'image' ? <img src={n.url} alt="" /> : <i>{tagIcon[n.type] || '◇'}</i>}</span>
-                      <span className="cxe-search-tx"><b>{n.name || '未命名'}</b><em>{TYPE_CN[n.type] || n.type}</em></span>
-                    </button>
-                  ))}
-                  {!hitNodes.length && <div className="cxe-search-empty">画布还是空的</div>}
-                </>
+              const match = (s) => String(s || '').toLowerCase().includes(q)
+              const cmds = SEARCH_CMDS.filter(c => !q || match(c.t))
+              const nodesF = nodes.filter(n => !q || [n.name, n.text, n.prompt, TYPE_CN[n.type]].some(match))
+              const typeNodes = (tp) => tp === 'other' ? nodesF.filter(n => !['image', 'video', 'audio', 'text'].includes(n.type)) : nodesF.filter(n => n.type === tp)
+              const allModels = []
+              ;((searchModels && searchModels.local) || []).forEach(m => allModels.push({ key: 'local:' + m.id, name: m.name, sub: m.group === 'qwen' ? '本机 · Qwen-Image' : '本机 · Checkpoint', kind: 'image' }))
+              ;((searchModels && searchModels.api) || []).forEach(p => (p.models || []).forEach(m => allModels.push({ key: 'api:' + p.provider_id + '|' + m, name: m, sub: 'API · ' + p.provider_name, kind: 'image' })))
+              ;(searchWfs || []).forEach(w => allModels.push({ key: 'wf:' + w.id, name: w.name, sub: '工作流 · ' + (TYPE_CN[w.use] || '图片'), kind: w.use || 'image', wf: true, id: w.id }))
+              const models = allModels.filter(m => !q || match(m.name) || match(m.sub))
+              const nodeRow = (n) => (
+                <button key={n.id} className="cxe-search-row" onClick={() => focusNode(n)}>
+                  <span className="cxe-search-th">{n.url && n.type === 'image' ? <img src={n.url} alt="" /> : <i>{tagIcon[n.type] || '◇'}</i>}</span>
+                  <span className="cxe-search-tx"><b>{n.name || '未命名'}</b><em>{TYPE_CN[n.type] || n.type}{n.text ? ' · ' + String(n.text).slice(0, 30) : ''}</em></span>
+                </button>
               )
-              return (
-                <>
-                  {hitNodes.length > 0 && (
-                    <>
-                      <div className="cxe-search-sec">节点（{hitNodes.length}）</div>
-                      {hitNodes.slice(0, 12).map(n => (
-                        <button key={n.id} className="cxe-search-row" onClick={() => focusNode(n)}>
-                          <span className="cxe-search-th">{n.url && n.type === 'image' ? <img src={n.url} alt="" /> : <i>{tagIcon[n.type] || '◇'}</i>}</span>
-                          <span className="cxe-search-tx"><b>{n.name || '未命名'}</b><em>{TYPE_CN[n.type] || n.type}{n.text ? ' · ' + String(n.text).slice(0, 30) : ''}</em></span>
-                        </button>
-                      ))}
-                    </>
-                  )}
-                  {cmds.length > 0 && (
-                    <>
-                      <div className="cxe-search-sec">功能（{cmds.length}）</div>
-                      {cmds.map(c => <button key={c.t} className="cxe-search-row cmd" onClick={() => { setSearchOpen(false); c.fn() }}><span className="cxe-search-th"><i>{c.ic}</i></span><span className="cxe-search-tx"><b>{c.t}</b></span></button>)}
-                    </>
-                  )}
-                  {!hitNodes.length && !cmds.length && <div className="cxe-search-empty">没有找到「{searchQ}」相关内容</div>}
-                </>
+              const cmdRow = (c) => <button key={c.t} className="cxe-search-row cmd" onClick={() => { setSearchOpen(false); c.fn() }}><span className="cxe-search-th"><i>{c.ic}</i></span><span className="cxe-search-tx"><b>{c.t}</b></span></button>
+              const modelRow = (m) => (
+                <button key={m.key} className="cxe-search-row" title={m.sub}
+                  onClick={() => {
+                    if (m.wf) { setSearchOpen(false); location.hash = '#/workflows?select=' + encodeURIComponent(m.id) }
+                    else flashTip('模型「' + m.name + '」：选中图片节点后，在生成器底部「▦ 模型」中选择')
+                  }}>
+                  <span className="cxe-search-th"><i>{m.wf ? '▤' : (m.key.startsWith('api:') ? '云' : '本')}</i></span>
+                  <span className="cxe-search-tx"><b>{m.name}</b><em>{m.sub}</em></span>
+                </button>
               )
+              const sec = (title, rows) => rows && rows.length ? (<><div className="cxe-search-sec">{title}（{rows.length}）</div>{rows}</>) : null
+              const TAB_CN = { image: '图片', video: '视频', audio: '音频', text: '文本', other: '其他' }
+              if (searchTab === 'all') {
+                const anyHit = nodesF.length || cmds.length || (q ? models.length : 0)
+                return (
+                  <>
+                    {!q && sec('模型 · 最近上新', models.slice(0, 6).map(modelRow))}
+                    {sec('节点', nodesF.slice(0, 8).map(nodeRow))}
+                    {sec('功能', cmds.slice(0, 8).map(cmdRow))}
+                    {q && sec('模型', models.slice(0, 8).map(modelRow))}
+                    {!anyHit && <div className="cxe-search-empty">{q ? `没有找到「${searchQ}」相关内容` : '画布还是空的'}</div>}
+                  </>
+                )
+              }
+              if (searchTab === 'model') return models.length ? <>{models.map(modelRow)}</> : <div className="cxe-search-empty">没有匹配的模型</div>
+              if (searchTab === 'cmd') return cmds.length ? <>{cmds.map(cmdRow)}</> : <div className="cxe-search-empty">没有匹配的功能</div>
+              const list = typeNodes(searchTab)
+              return list.length ? <>{list.map(nodeRow)}</> : <div className="cxe-search-empty">没有匹配的{TAB_CN[searchTab] || '节点'}</div>
             })()}
           </div>
         </div>

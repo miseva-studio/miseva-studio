@@ -17,6 +17,34 @@ ASSET_DIR = cfg.ASSET_DIR
 router = APIRouter()
 
 
+def _comfy_ckpts():
+    for d in (os.environ.get("COMFY_CKPT_DIR"), "/opt/ComfyUI/models/checkpoints", "/opt/aistudio/deploy/ComfyUI/models/checkpoints"):
+        if d and os.path.isdir(d):
+            return sorted([f for f in os.listdir(d) if f.lower().endswith((".safetensors", ".ckpt")) and os.path.isfile(os.path.join(d, f))])
+    return []
+
+
+@router.get("/api/images/models")
+def image_models():
+    """画布图片生成器可选模型：本机 ComfyUI 模型 + 已配置的 API 图片模型。"""
+    comfy_cfg = db.get_setting("comfyui", {}) or {}
+    local = [{"id": "qwen", "name": "Qwen-Image 2512", "desc": comfy_cfg.get("unet") or "qwen_image_2512", "group": "qwen"}]
+    for f in _comfy_ckpts():
+        local.append({"id": "ckpt:" + f, "name": f.rsplit(".", 1)[0], "desc": f, "group": "checkpoint"})
+    rows = db.query("SELECT * FROM providers ORDER BY created_at")
+    api = []
+    for r in rows:
+        if (r.get("kind") or "") != "image":
+            continue
+        ms = db.jload(r.get("models"), [])
+        if ms:
+            api.append({"provider_id": r["id"], "provider_name": r.get("name") or "", "models": ms, "base_url": r.get("base_url") or ""})
+    active = db.get_setting("active_image", {}) or {}
+    return {"local": local, "api": api, "active": active,
+            "comfy": {"enabled": bool(comfy_cfg.get("enabled")), "mode": comfy_cfg.get("mode") or "qwen_image",
+                       "checkpoint": comfy_cfg.get("checkpoint") or "", "unet": comfy_cfg.get("unet") or ""}}
+
+
 @router.get("/api/assets")
 def list_assets(project_id: Optional[str] = None, kind: Optional[str] = None):
     if project_id:
@@ -119,7 +147,8 @@ async def _run_image_task(tid, project_id, prompt, opts):
             images = [images]
         provider, model = llm.resolve_image(opts.get("provider_id"), opts.get("model"))
         comfy_cfg = db.get_setting("comfyui", {}) or {}
-        use_api = mode == "api" or (mode != "local" and bool(provider and model))
+        local_model = str(opts.get("local_model") or "").strip()
+        use_api = mode == "api" or (mode != "local" and not local_model and bool(provider and model))
         if use_api:
             if not provider or not model:
                 raise RuntimeError("未配置 API 图片模型：请到「设置 → 模型供应商」添加图片模型并设为当前图片模型")
@@ -138,12 +167,12 @@ async def _run_image_task(tid, project_id, prompt, opts):
                 img_bytes = await comfy.img2img(
                     prompt, negative=opts.get("negative") or "", image_bytes=raw, filename=f"ref_{tid}.{iext}",
                     width=w, height=h, steps=steps, cfg=cfg_v,
-                    denoise=float(opts.get("denoise") or 0.65), lora=opts.get("lora"))
+                    denoise=float(opts.get("denoise") or 0.65), lora=opts.get("lora"), model=local_model or None)
             else:
                 img_bytes = await comfy.txt2img(
                     prompt, negative=opts.get("negative") or "", width=w, height=h,
-                    steps=steps, cfg=cfg_v, lora=opts.get("lora"))
-            used_channel = "comfyui"
+                    steps=steps, cfg=cfg_v, lora=opts.get("lora"), model=local_model or None)
+            used_channel = "comfyui" + (":" + local_model if local_model else "")
         else:
             raise RuntimeError("没有可用的出图通道：请到「设置」配置图片模型，或启用本地 ComfyUI")
         rel = os.path.join(project_id or "common", f"{tid}.{ext}")

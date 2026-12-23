@@ -114,11 +114,24 @@ async def _run(wf):
     raise RuntimeError("ComfyUI 生成超时")
 
 
+def _pick_mode(c, model=None):
+    """返回 (mode, cfg)：model 可显式覆盖本机模型（qwen / ckpt:<checkpoint 文件名>）。"""
+    mode = c.get("mode") or "qwen_image"
+    cc = dict(c)
+    m = (model or "").strip()
+    if m.startswith("ckpt:"):
+        mode = "checkpoint"
+        cc["checkpoint"] = m[5:].strip()
+    elif m in ("qwen", "qwen_image"):
+        mode = "qwen_image"
+    return mode, cc
+
+
 async def txt2img(prompt: str, negative: str = "", width: int = 1024, height: int = 1024,
                   steps: int | None = None, cfg: float | None = None, seed: int | None = None,
-                  lora: str | None = None):
+                  lora: str | None = None, model: str | None = None):
     c = _cfg()
-    mode = c.get("mode") or "qwen_image"
+    mode, c = _pick_mode(c, model)
     if mode == "checkpoint":
         if not c.get("checkpoint"):
             raise RuntimeError("未配置 ComfyUI 底模（checkpoint），请到 设置 → 本地模型 填写")
@@ -137,12 +150,12 @@ async def txt2img(prompt: str, negative: str = "", width: int = 1024, height: in
 
 async def img2img(prompt: str, negative: str = "", image_bytes: bytes | None = None, filename: str = "ref.png",
                   width: int = 1024, height: int = 1024, steps: int | None = None, cfg: float | None = None,
-                  seed: int | None = None, denoise: float = 0.65, lora: str | None = None):
+                  seed: int | None = None, denoise: float = 0.65, lora: str | None = None, model: str | None = None):
     c = _cfg()
     if not image_bytes:
         raise RuntimeError("缺少参考图")
     image_name = await upload_image(image_bytes, filename)
-    cc = dict(c)
+    mode, cc = _pick_mode(c, model)
     if lora is not None:
         cc["lora"] = lora
     wf = _qwen_workflow(cc, prompt, negative, width, height,

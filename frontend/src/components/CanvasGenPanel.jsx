@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { TOOL_DEFS } from '../hooks/useCanvasGen.js'
 import { STYLE_LIST, COLOR_LIST, COMP_LIST } from '../canvasTools.js'
+import { get } from '../api.js'
 
 const IMG_OPS = { panorama: 'outpaint', outpaint: 'outpaint', upscale: 'upscale', cutout: 'cutout', angles: 'angles', layers: 'layers' }
 const CARDS = [
@@ -15,8 +16,17 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   const [autoLink, setAutoLink] = useState(true)
   const [openCard, setOpenCard] = useState('')
   const [collapsed, setCollapsed] = useState(false)
+  const [modelsOpen, setModelsOpen] = useState(false)
+  const [modelsData, setModelsData] = useState(null)
+  const [modelQ, setModelQ] = useState('')
   const nodeId = node && node.id
-  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false) }, [nodeId])
+  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false); setModelsOpen(false) }, [nodeId])
+  useEffect(() => {
+    if (!node || node.type !== 'image') return
+    let alive = true
+    get('/api/images/models').then(d => { if (alive) setModelsData(d) }).catch(() => {})
+    return () => { alive = false }
+  }, [nodeId, node && node.type])
   if (!node || !gen || gen.nodeId !== node.id) return null
   const type = node.type
   const def = IMG_OPS[gen.mode] ? TOOL_DEFS[gen.mode] : null
@@ -56,6 +66,16 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   if (running) canRun = false
   const submit = () => { if (canRun) onGenerate() }
   const cinemaText = gen.cinema ? ['camera', 'lens', 'focal', 'aperture', 'color', 'style'].map(k => gen.cinema[k]).filter(x => x && x !== '自动').join(' · ') : ''
+  /* 生成模型：本机 ComfyUI 模型 + 已配置的 API 图片模型，合并为一个选择器 */
+  const modelOpts = []
+  ;((modelsData && modelsData.local) || []).forEach(m => modelOpts.push({ key: 'local:' + m.id, name: m.name, sub: m.group === 'qwen' ? '本机 · Qwen-Image' : '本机 · Checkpoint', desc: m.desc || '', group: 'local' }))
+  ;((modelsData && modelsData.api) || []).forEach(p => (p.models || []).forEach(m => modelOpts.push({ key: 'api:' + p.provider_id + '|' + m, name: m, sub: 'API · ' + p.provider_name, desc: p.base_url || '', group: 'api' })))
+  const curKey = String(gen.modelKey || '')
+  const curModel = modelOpts.find(x => x.key === curKey) || (curKey ? { key: curKey, name: curKey.split(':').pop(), sub: '' } : null)
+  const mq = modelQ.trim().toLowerCase()
+  const filterOpts = modelOpts.filter(x => !mq || x.name.toLowerCase().includes(mq) || x.sub.toLowerCase().includes(mq))
+  const localOpts = filterOpts.filter(x => x.group === 'local')
+  const apiOpts = filterOpts.filter(x => x.group === 'api')
 
   return (
     <div className={'cxe-genpanel anchored' + (type === 'text' ? ' txt' : '')} style={pos || undefined} onMouseDown={e => e.stopPropagation()}>
@@ -151,11 +171,42 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
         )}
         {type === 'image' && !def && (
           <>
-            <select className="cxe-gp-chip" value={gen.model || 'auto'} onChange={e => set({ model: e.target.value })} title="生成通道">
-              <option value="auto">自动通道</option>
-              <option value="local">本机 ComfyUI</option>
-              <option value="api">API 图片模型</option>
-            </select>
+            <div className="cxe-gp-modelwrap">
+              <button className={'cxe-gp-chip model' + (curModel ? ' on' : '')} title={curModel ? ('当前模型：' + curModel.name + (curModel.sub ? '（' + curModel.sub + '）' : '')) : '选择生成模型：本机 ComfyUI + API 图片模型'} onClick={() => setModelsOpen(v => !v)}>
+                ▦ {curModel ? curModel.name.slice(0, 12) : '自动通道'} ▾
+              </button>
+              {modelsOpen && (
+                <div className="cxe-gp-modelmenu" onMouseDown={e => e.stopPropagation()}>
+                  <div className="cxe-gpm-search"><input autoFocus placeholder="搜索模型…" value={modelQ} onChange={e => setModelQ(e.target.value)} /></div>
+                  <button className={'cxe-gpm-i' + (!curKey ? ' on' : '')} onClick={() => { set({ modelKey: '', model: 'auto' }); setModelsOpen(false) }}>
+                    <i>✦</i><span><b>自动通道</b><em>本机 ComfyUI 优先；配置了 API 图片接口时自动走 API</em></span>
+                  </button>
+                  {localOpts.length > 0 && <div className="cxe-gpm-sec">本机模型 · ComfyUI（{localOpts.length}）</div>}
+                  {localOpts.map(m => (
+                    <button key={m.key} className={'cxe-gpm-i' + (curKey === m.key ? ' on' : '')} title={m.desc}
+                      onClick={() => { set({ modelKey: m.key, model: 'local' }); setModelsOpen(false) }}>
+                      <i className="loc">本</i>
+                      <span><b>{m.name}</b><em>{m.sub}{m.desc && m.desc !== m.name ? ' · ' + m.desc : ''}</em></span>
+                      {curKey === m.key && <em className="cxe-gpm-ck">✓</em>}
+                    </button>
+                  ))}
+                  <div className="cxe-gpm-sec">API 图片模型（{apiOpts.length}）</div>
+                  {apiOpts.map(m => (
+                    <button key={m.key} className={'cxe-gpm-i' + (curKey === m.key ? ' on' : '')} title={m.desc}
+                      onClick={() => { set({ modelKey: m.key, model: 'api' }); setModelsOpen(false) }}>
+                      <i className="api">云</i>
+                      <span><b>{m.name}</b><em>{m.sub}</em></span>
+                      {curKey === m.key && <em className="cxe-gpm-ck">✓</em>}
+                    </button>
+                  ))}
+                  {!apiOpts.length && (
+                    <div className="cxe-gpm-empty">还没有配置 API 图片模型
+                      <button onClick={() => { setModelsOpen(false); location.hash = '#/settings?tab=image' }}>去配置 →</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
             <select className="cxe-gp-chip" value={gen.aspect || ''} onChange={e => set({ aspect: e.target.value })} title="画幅比例">
               <option value="">智能比例</option>
               {OUTPAINT_ASPECTS.map(a => <option key={a} value={a}>{a}</option>)}

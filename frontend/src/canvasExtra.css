@@ -1259,3 +1259,43 @@ body:has(.page.cxe) .side-mask { display: none !important; }
 .cxe-genpanel .cxe-gp-chip { min-width: 0; flex: none; }
 .cxe-genpanel .cxe-gp-toggle { flex: none; }
 @media (max-width: 1400px) { .cxe-genpanel .cxe-gp-cost { display: none; } }
+
+/* ---- 生成器模型选择器：本机 ComfyUI + API 图片模型 合并列表 ---- */
+.cxe-gp-modelwrap { position: relative; flex: none; }
+.cxe-gp-chip.model { max-width: 156px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.cxe-gp-chip.model.on { border-color: rgba(124, 140, 255, .6); color: #dfe5ff; }
+.cxe-gp-modelmenu { position: absolute; left: 0; bottom: 44px; width: 360px; max-height: 420px; overflow-y: auto; background: #222226; border: 1px solid rgba(255, 255, 255, .1); border-radius: 16px; box-shadow: 0 18px 60px rgba(0, 0, 0, .55); padding: 8px; z-index: 80; color: #f5fbff; box-sizing: border-box; }
+.cxe-gpm-search { padding: 0 2px 6px; }
+.cxe-gpm-search input { width: 100%; height: 34px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); color: #fff; padding: 0 10px; font-size: 13px; outline: none; font-family: inherit; box-sizing: border-box; }
+.cxe-gpm-search input:focus { border-color: rgba(124, 140, 255, .6); }
+.cxe-gpm-sec { padding: 10px 8px 4px; font-size: 11.5px; color: rgba(255, 255, 255, .45); }
+.cxe-gpm-i { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: transparent; color: #f5fbff; text-align: left; cursor: pointer; font-family: inherit; box-sizing: border-box; }
+.cxe-gpm-i:hover { background: rgba(255, 255, 255, .07); }
+.cxe-gpm-i.on { background: rgba(124, 140, 255, .16); }
+.cxe-gpm-i > i { width: 26px; height: 26px; border-radius: 8px; background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .7); font-style: normal; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cxe-gpm-i > i.loc { background: rgba(56, 189, 248, .18); color: #7dd3fc; }
+.cxe-gpm-i > i.api { background: rgba(245, 158, 11, .18); color: #fbbf24; }
+.cxe-gpm-i > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cxe-gpm-i b { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxe-gpm-i em { font-style: normal; font-size: 11px; color: rgba(255, 255, 255, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxe-gpm-i .cxe-gpm-ck { flex: none; color: #a5b4ff; font-size: 12px; }
+.cxe-gpm-empty { padding: 8px 10px 6px; font-size: 12px; color: rgba(255, 255, 255, .45); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cxe-gpm-empty button { border: 0; background: rgba(255, 255, 255, .08); color: #cfd6ff; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; cursor: pointer; flex: none; font-family: inherit; }
+.cxe-gpm-empty button:hover { background: rgba(124, 140, 255, .25); color: #fff; }
+
+/* ---- 搜索分区 tab / 历史面板增强 / 左栏矢量图标 / 更多菜单二级 ---- */
+.cxe-ric-svg { display: block; }
+.cxe-search-tabs { display: flex; gap: 4px; padding: 10px 14px 4px; flex-wrap: wrap; position: sticky; top: 62px; background: #1e1e21; z-index: 2; }
+.cxe-search-tab { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, .6); font-size: 12.5px; cursor: pointer; font-family: inherit; }
+.cxe-search-tab:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.cxe-search-tab.on { background: rgba(255, 255, 255, .14); color: #fff; }
+.cxe-hist-cnt { flex: 1; font-size: 11.5px; color: rgba(255, 255, 255, .4); margin-left: 8px; }
+.cxe-hist-i { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; }
+.cxe-hist-i:hover { background: rgba(255, 255, 255, .06); }
+.cxe-hist-i .cxe-hist-th, .cxe-hist-i .cxe-hist-tx { cursor: pointer; }
+.cxe-hist-add { width: 26px; height: 26px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .08); color: #dfe5ff; font-size: 14px; cursor: pointer; flex: none; font-family: inherit; }
+.cxe-hist-add:hover { background: rgba(124, 140, 255, .3); color: #fff; }
+.cxe-more-menu button.on { background: rgba(255, 255, 255, .1); color: #fff; }
+.cxe-more-sub { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; margin: 2px 0 4px; padding: 4px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
+.cxe-more-menu .cxe-more-sub button { height: 30px; padding: 0 8px; justify-content: center; font-size: 12px; }
+.cxe-more-menu .cxe-more-sub button:hover { background: rgba(255, 255, 255, .12); }
