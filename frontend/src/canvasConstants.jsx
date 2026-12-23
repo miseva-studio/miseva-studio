@@ -6,6 +6,9 @@ export const FEATURES = [
   { ic: '🖼', t: '图片工坊', s: '文生图 / 图生图', go: 'images', g: 'linear-gradient(135deg,#10b981,#0ea5e9)' },
   { ic: '▶', t: '视频生成', s: '文生视频 / 图生视频', go: 'video', g: 'linear-gradient(135deg,#8b5cf6,#ec4899)' },
   { ic: '🧬', t: '工作流库', s: '43 套预设工作流', go: 'workflows', g: 'linear-gradient(135deg,#06b6d4,#3b82f6)' },
+  { ic: '🗂', t: '素材库', s: '角色 / 场景 / 道具统一管理', go: 'assets', g: 'linear-gradient(135deg,#14b8a6,#22c55e)' },
+  { ic: '📚', t: '知识库', s: '剧本 / 设定 / 文档沉淀', go: 'knowledge', g: 'linear-gradient(135deg,#f97316,#f59e0b)' },
+  { ic: '💬', t: 'AI 对话', s: '对话创作 / 剧本医生', go: 'chat', g: 'linear-gradient(135deg,#6366f1,#a855f7)' },
 ]
 
 export const SKILLS = [
