@@ -209,7 +209,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
           </div>
         ))}
         {note && sending && <div className="scr-apply-hint" style={{ padding: '2px 10px' }}>{note}</div>}
-        {err && <div className="sbx-as-err">{err}</div>}}
+        {err && <div className="sbx-as-err">{err}</div>}
         {jump && jump.idx >= 0 && (
           <div className="scr-jump-tip">
             <span>跳转到第 {jump.n} 集后即可修改</span>
