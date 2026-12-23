@@ -26,7 +26,14 @@ export default function Canvas({ settings, pid, ensureProject, query }) {
     ;(Array.isArray(list) ? list : []).forEach(c => {
       try {
         const ns = JSON.parse(localStorage.getItem('aistudio_canvas_nodes_' + c.id) || '[]')
-        ;(Array.isArray(ns) ? ns : []).forEach(n => { if (n.url) keep.push(n.url); if (n.thumb) keep.push(n.thumb) })
+        ;(Array.isArray(ns) ? ns : []).forEach(n => {
+          if (n.url) keep.push(n.url); if (n.thumb) keep.push(n.thumb)
+          if (n.scene && Array.isArray(n.scene.objects)) n.scene.objects.forEach(o => {
+            if (!o) return
+            if (o.modelUrl) keep.push(o.modelUrl)
+            if (o.image && /^\/media\//.test(o.image)) keep.push(o.image)
+          })
+        })
       } catch (e) {}
     })
     return keep

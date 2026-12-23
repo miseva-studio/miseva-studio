@@ -82,6 +82,23 @@ async def canvas_upload_image(req: Request):
     return {"url": "/media/uploads/" + fn, "name": b.get("name") or fn, "size": len(raw)}
 
 
+@router.post("/api/uploads/model")
+async def canvas_upload_model(file: UploadFile = File(...)):
+    """3D 导演台：上传 GLB / GLTF 模型（最大 80MB），存入 /media/uploads/。"""
+    raw = await file.read()
+    if len(raw) > 80 * 1024 * 1024:
+        raise HTTPException(413, "模型过大（最大 80MB）")
+    name = file.filename or "model.glb"
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in ("glb", "gltf"):
+        raise HTTPException(400, "仅支持 .glb / .gltf 模型文件")
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    fn = "m_%d_%s.%s" % (int(time.time() * 1000), uuid.uuid4().hex[:6], ext)
+    with open(os.path.join(UPLOAD_DIR, fn), "wb") as f:
+        f.write(raw)
+    return {"url": "/media/uploads/" + fn, "name": os.path.splitext(os.path.basename(name))[0], "size": len(raw)}
+
+
 @router.post("/api/uploads/cleanup")
 async def canvas_uploads_cleanup(req: Request):
     b = await req.json()

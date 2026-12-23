@@ -1463,3 +1463,16 @@ body:has(.page.cxe) .side-mask { display: none !important; }
 .cxe-d3-lights { display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .035); }
 .cxe-d3-lt { font-size: 12px; color: #e6e9f2; font-weight: 500; }
 @media (max-width: 1180px) { .cxe-d3-side { width: 260px; } .cxe-d3-tool { width: 52px; } }
+
+/* ---- 3D 导演台扩展：模型库 / GLB / 模板 / 复制 ---- */
+.cxe-d3-pop { max-height: 72vh; overflow-y: auto; }
+.cxe-d3-lib-t { font-size: 11px; color: rgba(255, 255, 255, .42); padding: 6px 4px 4px; }
+.cxe-d3-lib-g { display: flex; flex-direction: column; gap: 3px; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); }
+.cxe-d3-lib-g:last-child { border-bottom: 0; }
+.cxe-d3-libgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.cxe-d3-pop .cxe-d3-libgrid button { height: 30px; text-align: center; background: rgba(255, 255, 255, .05); border-radius: 8px; padding: 0 6px; }
+.cxe-d3-pop .cxe-d3-libgrid button:hover { background: rgba(255, 255, 255, .12); }
+.cxe-d3-pop .cxe-d3-recent { display: flex; align-items: center; gap: 6px; }
+.cxe-d3-recent i { font-style: normal; color: #cfd6ff; }
+.cxe-d3-btns2 .cxe-d3-danger { background: rgba(248, 113, 113, .14); color: #fca5a5; }
+.cxe-d3-btns2 .cxe-d3-danger:hover { background: rgba(248, 113, 113, .24); color: #fff; }

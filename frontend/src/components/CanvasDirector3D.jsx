@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 
 export const D3_ENV_PRESETS = {
   studio: { label: '影棚', bg: '#171717', ground: '#242424', key: '#ffffff', keyI: 3.4, keyAz: -34, keyEl: 51, fill: '#ffffff', fillI: 2.1, rim: '#ffffff', rimI: 1.1 },
@@ -22,37 +24,95 @@ export function defaultD3Scene() {
 }
 
 const PROP_MODELS = [
-  ['box', '立方体'], ['sphere', '球体'], ['pillar', '圆柱'], ['tree', '树'], ['table', '桌子'],
+  ['box', '立方体'], ['sphere', '球体'], ['pillar', '圆柱'],
+  ['tree', '树'], ['rock', '岩石'],
+  ['table', '桌子'], ['chair', '椅子'], ['sofa', '沙发'], ['bed', '床'], ['door', '门'],
+  ['car', '汽车'], ['lamp', '路灯'], ['building', '建筑'], ['fence', '围墙'],
 ]
+const PROP_GROUPS = [
+  ['基础', ['box', 'sphere', 'pillar']],
+  ['自然', ['tree', 'rock']],
+  ['家具', ['table', 'chair', 'sofa', 'bed', 'door']],
+  ['城市', ['car', 'lamp', 'building', 'fence']],
+]
+const CHAR_ANIMS = [['idle', '站立'], ['walk', '行走'], ['run', '奔跑'], ['wave', '挥手'], ['arms', '举手'], ['sit', '坐下']]
+const SCENE_TEMPLATES = [['portrait', '影棚人像'], ['rain', '雨夜街头'], ['forest', '森林空地'], ['interior', '室内对话']]
 
 function makeCharacter(color) {
   const g = new THREE.Group()
   const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#8f9bb3'), roughness: .72, metalness: .05 })
   const skin = new THREE.MeshStandardMaterial({ color: new THREE.Color('#d8b89a'), roughness: .82 })
   const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; g.add(me); return me }
-  add(new THREE.CapsuleGeometry(0.22, 0.52, 6, 14), mat, 0, 1.06, 0)
-  add(new THREE.SphereGeometry(0.17, 20, 16), skin, 0, 1.63, 0)
-  add(new THREE.CapsuleGeometry(0.09, 0.52, 4, 10), mat, -0.11, 0.37, 0)
-  add(new THREE.CapsuleGeometry(0.09, 0.52, 4, 10), mat, 0.11, 0.37, 0)
-  const aL = add(new THREE.CapsuleGeometry(0.07, 0.48, 4, 10), mat, -0.31, 1.05, 0); aL.rotation.z = 0.12
-  const aR = add(new THREE.CapsuleGeometry(0.07, 0.48, 4, 10), mat, 0.31, 1.05, 0); aR.rotation.z = -0.12
+  const torso = add(new THREE.CapsuleGeometry(0.22, 0.52, 6, 14), mat, 0, 1.06, 0)
+  const head = add(new THREE.SphereGeometry(0.17, 20, 16), skin, 0, 1.63, 0)
+  const legL = add(new THREE.CapsuleGeometry(0.09, 0.52, 4, 10), mat, -0.11, 0.37, 0)
+  const legR = add(new THREE.CapsuleGeometry(0.09, 0.52, 4, 10), mat, 0.11, 0.37, 0)
+  const armL = add(new THREE.CapsuleGeometry(0.07, 0.48, 4, 10), mat, -0.31, 1.05, 0); armL.rotation.z = 0.12
+  const armR = add(new THREE.CapsuleGeometry(0.07, 0.48, 4, 10), mat, 0.31, 1.05, 0); armR.rotation.z = -0.12
+  const parts = [torso, head, legL, legR, armL, armR].map(m => ({ m, y: m.position.y, rz: m.rotation.z }))
+  g.userData.rig = { armL, armR, legL, legR, torso, head, parts }
   return g
 }
 
 function makeProp(model, color) {
   const g = new THREE.Group()
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#9aa4b2'), roughness: .8, metalness: .04 })
-  const add = (geo, mat, y = 0) => { const me = new THREE.Mesh(geo, mat || m); me.position.y = y; me.castShadow = true; me.receiveShadow = true; g.add(me); return me }
-  if (model === 'sphere') add(new THREE.SphereGeometry(0.55, 28, 20), m, 0.55)
-  else if (model === 'pillar') add(new THREE.CylinderGeometry(0.35, 0.4, 1.7, 24), m, 0.85)
+  const add = (geo, mat, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(geo, mat || m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me }
+  if (model === 'sphere') add(new THREE.SphereGeometry(0.55, 28, 20), m, 0, 0.55)
+  else if (model === 'pillar') add(new THREE.CylinderGeometry(0.35, 0.4, 1.7, 24), m, 0, 0.85)
   else if (model === 'tree') {
-    add(new THREE.CylinderGeometry(0.09, 0.13, 1.25, 10), new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: .9 }), 0.62)
-    add(new THREE.ConeGeometry(0.72, 1.55, 16), new THREE.MeshStandardMaterial({ color: '#2f7d4d', roughness: .85 }), 1.85)
-    add(new THREE.ConeGeometry(0.5, 1.1, 16), new THREE.MeshStandardMaterial({ color: '#3a945c', roughness: .85 }), 2.65)
+    add(new THREE.CylinderGeometry(0.09, 0.13, 1.25, 10), new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: .9 }), 0, 0.62)
+    add(new THREE.ConeGeometry(0.72, 1.55, 16), new THREE.MeshStandardMaterial({ color: '#2f7d4d', roughness: .85 }), 0, 1.85)
+    add(new THREE.ConeGeometry(0.5, 1.1, 16), new THREE.MeshStandardMaterial({ color: '#3a945c', roughness: .85 }), 0, 2.65)
   } else if (model === 'table') {
-    add(new THREE.BoxGeometry(1.6, 0.08, 0.9), m, 0.76)
-    ;[[-0.7, -0.36], [0.7, -0.36], [-0.7, 0.36], [0.7, 0.36]].forEach(([x, z]) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.08), m); l.position.set(x, 0.37, z); l.castShadow = true; g.add(l) })
-  } else add(new THREE.BoxGeometry(1, 1, 1), m, 0.5)
+    add(new THREE.BoxGeometry(1.6, 0.08, 0.9), m, 0, 0.76)
+    ;[[-0.7, -0.36], [0.7, -0.36], [-0.7, 0.36], [0.7, 0.36]].forEach(([x, z]) => add(new THREE.BoxGeometry(0.08, 0.74, 0.08), m, x, 0.37, z))
+  } else if (model === 'chair') {
+    add(new THREE.BoxGeometry(0.56, 0.06, 0.56), m, 0, 0.46)
+    add(new THREE.BoxGeometry(0.56, 0.62, 0.06), m, 0, 0.8, -0.25)
+    ;[[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]].forEach(([x, z]) => add(new THREE.BoxGeometry(0.05, 0.44, 0.05), m, x, 0.22, z))
+  } else if (model === 'sofa') {
+    const fab = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#6f7a92'), roughness: .92 })
+    add(new THREE.BoxGeometry(1.9, 0.42, 0.86), fab, 0, 0.25)
+    add(new THREE.BoxGeometry(1.9, 0.56, 0.2), fab, 0, 0.72, -0.33)
+    add(new THREE.BoxGeometry(0.2, 0.5, 0.86), fab, -0.85, 0.52, 0)
+    add(new THREE.BoxGeometry(0.2, 0.5, 0.86), fab, 0.85, 0.52, 0)
+  } else if (model === 'bed') {
+    add(new THREE.BoxGeometry(1.66, 0.3, 2.1), m, 0, 0.2)
+    add(new THREE.BoxGeometry(1.56, 0.22, 1.98), new THREE.MeshStandardMaterial({ color: '#e8e4dc', roughness: .95 }), 0, 0.48)
+    add(new THREE.BoxGeometry(1.2, 0.16, 0.42), new THREE.MeshStandardMaterial({ color: '#f6f4ef', roughness: .95 }), 0, 0.66, -0.72)
+    add(new THREE.BoxGeometry(1.66, 0.7, 0.08), m, 0, 0.35, -1.06)
+  } else if (model === 'door') {
+    add(new THREE.BoxGeometry(0.14, 2.3, 0.2), m, -0.62, 1.15, 0)
+    add(new THREE.BoxGeometry(0.14, 2.3, 0.2), m, 0.62, 1.15, 0)
+    add(new THREE.BoxGeometry(1.38, 0.14, 0.2), m, 0, 2.23, 0)
+    add(new THREE.BoxGeometry(1.06, 2.12, 0.07), new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#8a6a4a'), roughness: .8 }), 0, 1.06, 0)
+  } else if (model === 'rock') {
+    const r = add(new THREE.DodecahedronGeometry(0.72, 0), new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#7a756c'), roughness: .95, flatShading: true }), 0, 0.46)
+    r.rotation.set(0.3, 0.6, 0.15); r.scale.set(1.15, 0.82, 0.98)
+  } else if (model === 'fence') {
+    add(new THREE.BoxGeometry(2.4, 1.1, 0.16), m, 0, 0.55)
+  } else if (model === 'car') {
+    const body = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#3b6ea8'), roughness: .42, metalness: .35 })
+    const dark = new THREE.MeshStandardMaterial({ color: '#17181c', roughness: .9 })
+    const glass = new THREE.MeshStandardMaterial({ color: '#a9c4dd', roughness: .18, metalness: .5 })
+    add(new THREE.BoxGeometry(1.8, 0.52, 4), body, 0, 0.62)
+    add(new THREE.BoxGeometry(1.58, 0.5, 2.1), glass, 0, 1.1, -0.1)
+    add(new THREE.BoxGeometry(1.64, 0.12, 2.2), body, 0, 1.38, -0.1)
+    ;[[-0.95, 1.3], [0.95, 1.3], [-0.95, -1.3], [0.95, -1.3]].forEach(([x, z]) => { const w = add(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 20), dark, x, 0.32, z); w.rotation.z = Math.PI / 2 })
+  } else if (model === 'lamp') {
+    const metal = new THREE.MeshStandardMaterial({ color: '#3a3f4b', roughness: .55, metalness: .6 })
+    add(new THREE.CylinderGeometry(0.07, 0.1, 3.8, 12), metal, 0, 1.9)
+    add(new THREE.BoxGeometry(0.9, 0.07, 0.07), metal, 0.4, 3.72)
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), new THREE.MeshStandardMaterial({ color: '#fff3cc', emissive: '#ffd58a', emissiveIntensity: 2.4, roughness: .4 }))
+    bulb.position.set(0.82, 3.62, 0); g.add(bulb)
+  } else if (model === 'building') {
+    const wall = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#3a4152'), roughness: .85 })
+    add(new THREE.BoxGeometry(2.8, 4.4, 2.4), wall, 0, 2.2)
+    add(new THREE.BoxGeometry(3.0, 0.18, 2.6), wall, 0, 4.45)
+    const win = new THREE.MeshStandardMaterial({ color: '#ffe6a3', emissive: '#ffcc66', emissiveIntensity: 1.3, roughness: .5 })
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) add(new THREE.BoxGeometry(0.62, 0.72, 0.06), win, -0.62 + c * 1.24, 0.95 + r * 1.2, 1.22)
+  } else add(new THREE.BoxGeometry(1, 1, 1), m, 0, 0.5)
   return g
 }
 
@@ -77,9 +137,16 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const [aspect, setAspect] = useState('16:9')
   const [srcOpen, setSrcOpen] = useState(false)
   const [propOpen, setPropOpen] = useState(false)
+  const [modelsOpen, setModelsOpen] = useState(false)
+  const [tplOpen, setTplOpen] = useState(false)
+  const [glbAnims, setGlbAnims] = useState({})
+  const [recentModels, setRecentModels] = useState(() => { try { const r = JSON.parse(localStorage.getItem('aistudio_d3_models') || '[]'); return Array.isArray(r) ? r : [] } catch (e) { return [] } })
   const mountRef = useRef(null)
   const engineRef = useRef(null)
   const fileRef = useRef(null)
+  const modelFileRef = useRef(null)
+  const animCb = useRef(null)
+  animCb.current = (oid, names) => { setGlbAnims(m => { const old = m[oid]; if (old && old.length === names.length && old.join('|') === names.join('|')) return m; return { ...m, [oid]: names } }) }
   viewRef.current = view; modeRef.current = mode; selRef.current = sel; splitRef.current = split
 
   const update = (patch) => {
@@ -127,6 +194,10 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     let outline = null
     const mdMap = {}
     const texCache = {}
+    const gltfCache = {}
+    const loadGltf = (url) => { if (!gltfCache[url]) gltfCache[url] = new Promise((res, rej) => new GLTFLoader().load(url, res, undefined, rej)); return gltfCache[url] }
+    const mixers = []
+    const charRigs = {}
     let raf = 0
     const drag = { mode: '', lastX: 0, lastY: 0, oid: '', plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), startPos: null, moved: false }
     const ray = new THREE.Raycaster()
@@ -158,14 +229,54 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       return g
     }
     const buildObj = (o) => {
+      const p0 = o.pos || [0, 0, 0]
+      const rotY0 = ((Number(o.rotY) || 0) * Math.PI) / 180
+      const k0 = Number(o.scale) || 1
+      if (o.kind === 'model') {
+        const g = new THREE.Group()
+        g.position.set(Number(p0[0]) || 0, Number(p0[1]) || 0, Number(p0[2]) || 0)
+        g.rotation.y = rotY0; g.scale.set(k0, k0, k0); g.userData.oid = o.id
+        const phMat = new THREE.MeshStandardMaterial({ color: '#7b8498', roughness: .8, transparent: true, opacity: .5 })
+        const ph = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.8, 0.9), phMat); ph.position.y = 0.9; ph.castShadow = true; ph.userData.oid = o.id; g.add(ph)
+        const oid = o.id
+        if (o.modelUrl) {
+          loadGltf(o.modelUrl).then(gltf => {
+            if (!objGroup.children.includes(g)) return
+            if (ph.parent === g) { g.remove(ph); ph.geometry.dispose(); phMat.dispose() }
+            let root
+            try { root = cloneSkeleton(gltf.scene) } catch (e) { root = gltf.scene.clone(true) }
+            root.traverse(x => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; if (x.geometry && !x.geometry.attributes.normal) { try { x.geometry.computeVertexNormals() } catch (e) {} } } })
+            const b1 = new THREE.Box3().setFromObject(root); const sz = b1.getSize(new THREE.Vector3())
+            const kk = 1.8 / Math.max(0.01, sz.y || 1)
+            root.scale.setScalar(kk); root.updateMatrixWorld(true)
+            const b2 = new THREE.Box3().setFromObject(root)
+            root.position.x -= (b2.min.x + b2.max.x) / 2; root.position.z -= (b2.min.z + b2.max.z) / 2; root.position.y -= b2.min.y
+            root.traverse(x => { x.userData.oid = oid })
+            g.add(root)
+            const names = (gltf.animations || []).map(a => a.name || '动画')
+            g.userData.anims = names
+            if (animCb.current) animCb.current(oid, names)
+            if (gltf.animations && gltf.animations.length) {
+              try {
+                const mixer = new THREE.AnimationMixer(root)
+                const actions = gltf.animations.map(a => mixer.clipAction(a))
+                const want = (o.anim && names.includes(o.anim)) ? names.indexOf(o.anim) : 0
+                actions[want].reset().play()
+                mixers.push({ oid, mixer, actions, names, cur: want })
+              } catch (e) {}
+            }
+            if (outline && selRef.current && selRef.current.kind === 'object' && selRef.current.id === oid) setOutline(oid)
+          }).catch(() => { phMat.color.set('#a25b5b'); phMat.opacity = .85; if (animCb.current) animCb.current(oid, []) })
+        } else if (animCb.current) animCb.current(oid, [])
+        return g
+      }
       const g = o.kind === 'character' ? makeCharacter(o.color) : (o.kind === 'prop' ? makeProp(o.model, o.color) : makeBillboard(o))
-      const p = o.pos || [0, 0, 0]
-      g.position.set(Number(p[0]) || 0, Number(p[1]) || 0, Number(p[2]) || 0)
-      g.rotation.y = ((Number(o.rotY) || 0) * Math.PI) / 180
-      const k = Number(o.scale) || 1
-      g.scale.set(k, k, k)
+      g.position.set(Number(p0[0]) || 0, Number(p0[1]) || 0, Number(p0[2]) || 0)
+      g.rotation.y = rotY0
+      g.scale.set(k0, k0, k0)
       g.userData.oid = o.id
       g.traverse(x => { x.userData.oid = o.id; if (x.isMesh) { x.castShadow = true; x.receiveShadow = true } })
+      if (o.kind === 'character' && g.userData.rig) charRigs[o.id] = g.userData.rig
       return g
     }
     const setOutline = (oid) => {
@@ -192,6 +303,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       rimL.color.set(s.rim?.color || '#ffffff'); rimL.intensity = Math.max(0, Number(s.rim?.intensity) || 0)
       dirLightPos(rimL, orbit.target, (Number(s.key?.az) || 0) - 150, 30)
       while (objGroup.children.length) { const c = objGroup.children.pop(); c.traverse(x => { if (x.geometry && !x.userData.keepGeo) x.geometry.dispose && x.geometry.dispose() }) }
+      mixers.length = 0
+      Object.keys(charRigs).forEach(k => delete charRigs[k])
       ;(s.objects || []).forEach(o => objGroup.children.push(buildObj(o)))
       const sr = selRef.current
       if (sr && sr.kind === 'object') setOutline(sr.id); else setOutline(null)
@@ -230,6 +343,27 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       // 导演视角相机
       const op = orbitPose()
       orbitCam.position.fromArray(op.pos); orbitCam.lookAt(new THREE.Vector3().fromArray(op.target))
+      /* 角色动作 & GLB 骨骼动画 */
+      const prevT = renderFrame._t || now
+      renderFrame._t = now
+      const dtF = Math.min(0.05, Math.max(0.001, (now - prevT) / 1000))
+      for (let mi = 0; mi < mixers.length; mi++) { try { mixers[mi].mixer.update(dtF) } catch (e) {} }
+      const so = scRef.current.objects || []
+      if (so.length && Object.keys(charRigs).length) {
+        const byId = {}
+        so.forEach(o => { byId[o.id] = o })
+        const tA = now / 1000
+        Object.keys(charRigs).forEach(oid => {
+          const rig = charRigs[oid]
+          const anim = (byId[oid] && byId[oid].anim) || 'idle'
+          rig.parts.forEach(p => { p.m.position.y = p.y; p.m.rotation.x = 0; p.m.rotation.z = p.rz })
+          if (anim === 'walk') { const sn = Math.sin(tA * 5.2); rig.legL.rotation.x = sn * .55; rig.legR.rotation.x = -sn * .55; rig.armL.rotation.x = -sn * .42; rig.armR.rotation.x = sn * .42 }
+          else if (anim === 'run') { const sn = Math.sin(tA * 9); rig.legL.rotation.x = sn * .9; rig.legR.rotation.x = -sn * .9; rig.armL.rotation.x = -sn * .8; rig.armR.rotation.x = sn * .8; rig.torso.rotation.x = .16 }
+          else if (anim === 'wave') { rig.armR.rotation.z = -2.25 + Math.sin(tA * 7.5) * .28 }
+          else if (anim === 'arms') { rig.armL.rotation.z = 2.25; rig.armR.rotation.z = -2.25 }
+          else if (anim === 'sit') { rig.parts.forEach(p => { p.m.position.y = p.y - .3 }); rig.legL.rotation.x = -1.35; rig.legR.rotation.x = -1.35; rig.armL.rotation.x = -.5; rig.armR.rotation.x = -.5 }
+        })
+      }
       dirLightPos(keyL, orbit.target, Number(scRef.current.key?.az) || 0, Number(scRef.current.key?.el) || 45)
       const s = scRef.current
       let camForView = orbitCam
@@ -426,7 +560,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const addObject = (kind, model) => {
     const d = defaultCamPos()
     const n = curObjs.length
-    const o = { id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色 ' + (curObjs.filter(x => x.kind === 'character').length + 1) : (kind === 'billboard' ? '图片 ' + (curObjs.filter(x => x.kind === 'billboard').length + 1) : '道具 ' + (curObjs.filter(x => x.kind === 'prop').length + 1)), pos: [Math.round(((n % 5) - 2) * 1.4 * 10) / 10, 0, 0], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2' }
+    const propLb = (PROP_MODELS.find(p => p[0] === model) || ['', '道具'])[1]
+    const o = { id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色 ' + (curObjs.filter(x => x.kind === 'character').length + 1) : (kind === 'billboard' ? '图片 ' + (curObjs.filter(x => x.kind === 'billboard').length + 1) : propLb + ' ' + (curObjs.filter(x => x.kind === 'prop' && x.model === model).length + 1)), pos: [Math.round(((n % 5) - 2) * 1.4 * 10) / 10, 0, 0], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2' }
     update(s => ({ ...s, objects: [...(s.objects || []), o] }))
     setSel({ kind: 'object', id: o.id }); setTab('prop')
     setStatus('已添加' + o.name)
@@ -437,6 +572,88 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     update(s => ({ ...s, objects: [...(s.objects || []), o] }))
     setSel({ kind: 'object', id: o.id }); setTab('prop'); setSrcOpen(false)
     setStatus('已添加图片立牌：' + o.name)
+  }
+  const addModel = (src) => {
+    const n = curObjs.length
+    const o = { id: uid('o'), kind: 'model', name: src.name || ('模型 ' + (curObjs.filter(x => x.kind === 'model').length + 1)), modelUrl: src.url, pos: [Math.round(((n % 5) - 2) * 1.6 * 10) / 10, 0, 0], rotY: 0, scale: 1, anim: '' }
+    update(s => ({ ...s, objects: [...(s.objects || []), o] }))
+    setSel({ kind: 'object', id: o.id }); setTab('prop'); setModelsOpen(false)
+    setStatus('已加载模型：' + o.name)
+  }
+  const uploadModel = async (f) => {
+    if (!f) return
+    setBusy(true); setStatus('正在上传模型 ' + f.name + '…')
+    try {
+      const fd = new FormData(); fd.append('file', f)
+      const r = await fetch('/api/uploads/model', { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status))
+      const rec = { url: j.url, name: j.name || f.name.replace(/\.[^.]+$/, ''), at: Date.now() }
+      const list = [rec, ...recentModels.filter(x => x.url !== rec.url)].slice(0, 8)
+      setRecentModels(list)
+      try { localStorage.setItem('aistudio_d3_models', JSON.stringify(list)) } catch (e) {}
+      addModel(rec)
+    } catch (e) { setStatus('模型上传失败：' + (e.message || e)) }
+    setBusy(false)
+  }
+  const dupSel = () => {
+    if (!sel) return
+    if (sel.kind === 'object') {
+      const o = curObjs.find(x => x.id === sel.id); if (!o) return
+      const c = { ...o, id: uid('o'), name: (o.name || '对象') + ' 副本', pos: [+((Number(o.pos?.[0]) || 0) + 1.2).toFixed(1), Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0] }
+      update(s => ({ ...s, objects: [...(s.objects || []), c] }))
+      setSel({ kind: 'object', id: c.id }); setTab('prop')
+      setStatus('已复制：' + c.name)
+    } else if (sel.kind === 'camera') {
+      const c = curCams.find(x => x.id === sel.id); if (!c) return
+      const nc = { ...c, id: uid('c'), name: '机位 ' + (curCams.length + 1), pos: [+((Number(c.pos?.[0]) || 0) + 1.2).toFixed(2), c.pos?.[1] || 2.4, c.pos?.[2] || 4.5] }
+      update(s => ({ ...s, cameras: [...(s.cameras || []), nc] }))
+      setSel({ kind: 'camera', id: nc.id }); setView(nc.id); setTab('prop')
+      setStatus('已复制：' + nc.name)
+    }
+  }
+  const applyTemplate = (key) => {
+    const mk = (kind, model, x, z, extra) => { const ex = extra || {}; return { id: uid('o'), kind, model: model || '', name: ex.name || (kind === 'character' ? '角色' : '道具'), pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2', ...ex } }
+    const cam = (name, pos, target, fov) => ({ id: uid('c'), name, pos, target, fov: fov || 35 })
+    let env = 'studio', objects = [], cameras = [], extra = {}, label = ''
+    if (key === 'portrait') {
+      label = '影棚人像'
+      objects = [mk('character', '', 0, 0, { name: '角色 1', anim: 'wave' })]
+      cameras = [cam('机位 1', [3.8, 1.6, 4.6], [0, 1.25, 0], 32), cam('机位 2', [1.7, 1.55, 2.5], [0, 1.45, 0], 24), cam('机位 3', [-5.4, 2.8, 6.4], [0, 1.1, 0], 40)]
+    } else if (key === 'rain') {
+      label = '雨夜街头'; env = 'night'
+      extra = { bg: '#070b16', ground: '#10131c', fill: { color: '#3d4a7a', intensity: 1.2 }, rim: { color: '#ff9d5c', intensity: 2.0 } }
+      objects = [
+        mk('character', '', -0.8, 0.4, { name: '角色 1', rotY: 80 }), mk('character', '', 0.8, 0.4, { name: '角色 2', rotY: -80 }),
+        mk('prop', 'lamp', -2.8, -1.4, { name: '路灯 1' }), mk('prop', 'lamp', 2.8, -1.4, { name: '路灯 2' }),
+        mk('prop', 'building', -3.6, -4.2, { name: '建筑 1', color: '#2b3242' }), mk('prop', 'building', 0.2, -5.2, { name: '建筑 2', color: '#242a38' }), mk('prop', 'building', 4.0, -4.2, { name: '建筑 3', color: '#2b3242' }),
+      ]
+      cameras = [cam('机位 1', [4.8, 2.2, 5.6], [0, 1.1, 0]), cam('机位 2', [-4.4, 1.6, 4.4], [0, 1.1, 0]), cam('机位 3', [0, 4.8, 8.6], [0, 1.0, -0.4], 32)]
+    } else if (key === 'forest') {
+      label = '森林空地'; env = 'day'
+      objects = [
+        mk('character', '', 0, 0.2, { name: '角色 1', anim: 'walk' }),
+        mk('prop', 'tree', -2.4, -1.2, { name: '树 1', scale: 1.25 }), mk('prop', 'tree', 2.2, -1.6, { name: '树 2', scale: 1.1 }),
+        mk('prop', 'tree', -1.4, -3.4, { name: '树 3', scale: 1.4 }), mk('prop', 'tree', 3.4, -3.6, { name: '树 4', scale: 1.3 }),
+        mk('prop', 'rock', 1.4, 0.8, { name: '岩石 1' }),
+      ]
+      cameras = [cam('机位 1', [4.4, 1.9, 5.4], [0, 1.15, 0], 35), cam('机位 2', [-3.8, 1.4, 4.2], [0, 1.15, 0], 35)]
+    } else if (key === 'interior') {
+      label = '室内对话'; env = 'studio'
+      extra = { bg: '#241f1c', ground: '#3a2f26', groundOpacity: 70 }
+      objects = [
+        mk('prop', 'table', 0, 0, { name: '桌子' }),
+        mk('character', '', -1.1, 0.7, { name: '角色 1', rotY: 180, anim: 'sit' }), mk('character', '', 1.1, 0.7, { name: '角色 2', rotY: 180, anim: 'sit' }),
+        mk('prop', 'chair', -1.1, 0.05, { name: '椅子 1' }), mk('prop', 'chair', 1.1, 0.05, { name: '椅子 2' }),
+        mk('prop', 'door', 0, -3.6, { name: '门' }),
+      ]
+      cameras = [cam('机位 1', [3.6, 1.7, 4.4], [0, 1.0, 0.2], 35), cam('机位 2', [-3.2, 1.5, 3.8], [0, 1.0, 0.2], 35)]
+    }
+    const p = D3_ENV_PRESETS[env]
+    const next = { ...sc, env, bg: p.bg, ground: p.ground, key: { ...(sc.key || {}), color: p.key, intensity: p.keyI, az: p.keyAz, el: p.keyEl, castShadow: true }, fill: { color: p.fill, intensity: p.fillI }, rim: { color: p.rim, intensity: p.rimI }, objects, cameras, activeCam: cameras[0] ? cameras[0].id : 'c1', ...extra }
+    update(next)
+    setView('director'); setSel(null); setTplOpen(false); setTab('obj')
+    setStatus('已套用场景模板：' + label + '（' + objects.length + ' 对象 · ' + cameras.length + ' 机位）')
   }
   const addCamera = (fromView) => {
     const d = defaultCamPos()
@@ -555,6 +772,18 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     setStatus(added.length ? ('Agent 已搭建：' + added.join('、') + ' · 环境 ' + p.label) : ('已切换环境 ' + p.label + '（可补充：角色 / 树 / 箱子 / 机位 / 夜景 等）'))
   }
 
+  useEffect(() => {
+    const onKey = (e) => {
+      const tg = e.target
+      if (tg && tg.closest && tg.closest('input,textarea,select')) return
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (sel) { e.preventDefault(); delSel() } }
+      else if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'd') { if (sel) { e.preventDefault(); dupSel() } }
+      else if (e.key === 'Escape') { setSel(null); setPropOpen(false); setSrcOpen(false); setModelsOpen(false); setTplOpen(false) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   /* ---------------- 渲染 UI ---------------- */
   const selObj = sel && sel.kind === 'object' ? curObjs.find(o => o.id === sel.id) : null
   const selCam = sel && sel.kind === 'camera' ? curCams.find(c => c.id === sel.id) : null
@@ -584,15 +813,46 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         <div className="cxe-d3-tool">
           <button title="添加角色" onClick={() => addObject('character')}><span>◎</span><em>角色</em></button>
           <div className="cxe-d3-tpopwrap">
-            <button title="添加道具" className={propOpen ? 'on' : ''} onClick={() => { setPropOpen(v => !v); setSrcOpen(false) }}><span>▣</span><em>道具</em></button>
-            {propOpen && <div className="cxe-d3-pop">{PROP_MODELS.map(([k, lb]) => <button key={k} onClick={() => { addObject('prop', k); setPropOpen(false) }}>{lb}</button>)}</div>}
+            <button title="添加道具" className={propOpen ? 'on' : ''} onClick={() => { setPropOpen(v => !v); setSrcOpen(false); setModelsOpen(false); setTplOpen(false) }}><span>▣</span><em>道具</em></button>
+            {propOpen && (
+              <div className="cxe-d3-pop wide">
+                {PROP_GROUPS.map(([g, arr]) => (
+                  <div key={g} className="cxe-d3-lib-g">
+                    <div className="cxe-d3-lib-t">{g}</div>
+                    <div className="cxe-d3-libgrid">{arr.map(k => { const lb = (PROP_MODELS.find(p => p[0] === k) || ['', k])[1]; return <button key={k} onClick={() => { addObject('prop', k); setPropOpen(false) }}>{lb}</button> })}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="cxe-d3-tpopwrap">
-            <button title="添加图片立牌（画布图片 / 上传）" className={srcOpen ? 'on' : ''} onClick={() => { setSrcOpen(v => !v); setPropOpen(false) }}><span>▧</span><em>图片</em></button>
+            <button title="模型库 / 上传 GLB 模型" className={modelsOpen ? 'on' : ''} onClick={() => { setModelsOpen(v => !v); setPropOpen(false); setSrcOpen(false); setTplOpen(false) }}><span>◈</span><em>模型</em></button>
+            {modelsOpen && (
+              <div className="cxe-d3-pop wide">
+                <button className="cxe-d3-srcup" onClick={() => modelFileRef.current && modelFileRef.current.click()}>⇪ 上传 GLB / GLTF 模型（可带骨骼动画）</button>
+                <div className="cxe-d3-lib-t">内置模型库（{PROP_MODELS.length}）</div>
+                <div className="cxe-d3-libgrid">
+                  {PROP_MODELS.map(([k, lb]) => <button key={k} onClick={() => { addObject('prop', k); setModelsOpen(false) }}>{lb}</button>)}
+                </div>
+                {recentModels.length > 0 && <div className="cxe-d3-lib-t">最近上传的模型</div>}
+                {recentModels.map((m, i) => <button key={i} className="cxe-d3-recent" title={m.url} onClick={() => addModel(m)}><i>◈</i>{m.name}</button>)}
+              </div>
+            )}
+          </div>
+          <div className="cxe-d3-tpopwrap">
+            <button title="添加图片立牌（画布图片 / 上传）" className={srcOpen ? 'on' : ''} onClick={() => { setSrcOpen(v => !v); setPropOpen(false); setModelsOpen(false); setTplOpen(false) }}><span>▧</span><em>图片</em></button>
             {srcOpen && (
               <div className="cxe-d3-pop wide">
                 {(sources || []).length ? <div className="cxe-d3-srcgrid">{(sources || []).map((s, i) => <button key={i} title={s.name} onClick={() => addBillboard(s)}><img src={s.url} alt="" /></button>)}</div> : <div className="cxe-d3-srcempty">画布里还没有图片，可先上传：</div>}
                 <button className="cxe-d3-srcup" onClick={() => fileRef.current && fileRef.current.click()}>⇪ 上传本地图片</button>
+              </div>
+            )}
+          </div>
+          <div className="cxe-d3-tpopwrap">
+            <button title="场景模板（一键搭好场景与机位）" className={tplOpen ? 'on' : ''} onClick={() => { setTplOpen(v => !v); setPropOpen(false); setSrcOpen(false); setModelsOpen(false) }}><span>▤</span><em>模板</em></button>
+            {tplOpen && (
+              <div className="cxe-d3-pop">
+                {SCENE_TEMPLATES.map(([k, lb]) => <button key={k} onClick={() => applyTemplate(k)}>{lb}</button>)}
               </div>
             )}
           </div>
@@ -604,6 +864,10 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => {
             const f = e.target.files && e.target.files[0]; if (!f) return
             const fr = new FileReader(); fr.onload = () => { addBillboard({ url: String(fr.result || ''), name: f.name }); }; fr.readAsDataURL(f)
+            e.target.value = ''
+          }} />
+          <input ref={modelFileRef} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" style={{ display: 'none' }} onChange={e => {
+            const f = e.target.files && e.target.files[0]; if (f) uploadModel(f)
             e.target.value = ''
           }} />
         </div>
@@ -653,7 +917,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
               <div className="cxe-d3-sec"><span>▾ 对象</span><em>{visObjs.length}</em></div>
               {visObjs.length ? visObjs.map(o => (
                 <div key={o.id} className={'cxe-d3-row' + (sel && sel.kind === 'object' && sel.id === o.id ? ' on' : '')} onClick={() => { setSel({ kind: 'object', id: o.id }); setTab('prop'); const E = engineRef.current; if (E) E.focusObject(o.id) }}>
-                  <i>{o.kind === 'character' ? '◎' : o.kind === 'billboard' ? '▧' : '▣'}</i><span>{o.name}</span><em>{o.kind === 'prop' ? (PROP_MODELS.find(p => p[0] === o.model) || ['', '道具'])[1] : (o.kind === 'character' ? '角色' : '图片')}</em>
+                  <i>{o.kind === 'character' ? '◎' : o.kind === 'billboard' ? '▧' : o.kind === 'model' ? '◈' : '▣'}</i><span>{o.name}</span><em>{o.kind === 'prop' ? (PROP_MODELS.find(p => p[0] === o.model) || ['', '道具'])[1] : (o.kind === 'character' ? '角色' : o.kind === 'model' ? '模型' : '图片')}</em>
                 </div>
               )) : <div className="cxe-d3-empty">还没有对象。用左侧「角色 / 道具 / 图片」添加，或在下方输入描述让 Agent 搭建。</div>}
             </div>
@@ -670,9 +934,18 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                   </div></label>
                   <label className="cxe-d3-f"><span>旋转 Y（度）<em>{Math.round(Number(selObj.rotY) || 0)}</em></span><input type="range" min="0" max="360" value={Number(selObj.rotY) || 0} onChange={e => patchSel({ rotY: Number(e.target.value) })} /></label>
                   <label className="cxe-d3-f"><span>缩放<em>{(Number(selObj.scale) || 1).toFixed(2)}×</em></span><input type="range" min="0.3" max="3" step="0.05" value={Number(selObj.scale) || 1} onChange={e => patchSel({ scale: Number(e.target.value) })} /></label>
+                  {selObj.kind === 'character' && <label className="cxe-d3-f"><span>动作</span><select value={selObj.anim || 'idle'} onChange={e => patchSel({ anim: e.target.value })}>{CHAR_ANIMS.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select></label>}
+                  {selObj.kind === 'model' && (
+                    <label className="cxe-d3-f"><span>骨骼动画 / 动作</span>
+                      <select value={selObj.anim || ''} onChange={e => patchSel({ anim: e.target.value })}>
+                        <option value="">{(glbAnims[selObj.id] || []).length ? '默认动画' : '无动画（或加载中…）'}</option>
+                        {(glbAnims[selObj.id] || []).map(nm => <option key={nm} value={nm}>{nm}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {selObj.kind !== 'billboard' && <label className="cxe-d3-f"><span>颜色</span><input type="color" value={selObj.color || '#9aa4b2'} onChange={e => patchSel({ color: e.target.value })} /></label>}
                   {selObj.kind === 'prop' && <label className="cxe-d3-f"><span>造型</span><select value={selObj.model || 'box'} onChange={e => patchSel({ model: e.target.value })}>{PROP_MODELS.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select></label>}
-                  <button className="cxe-d3-danger" onClick={delSel}>删除该对象</button>
+                  <div className="cxe-d3-btns2"><button onClick={dupSel}>⧉ 复制对象</button><button className="cxe-d3-danger" onClick={delSel}>删除</button></div>
                 </>
               )}
               {selCam && (
@@ -694,7 +967,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     <button onClick={() => setView(selCam.id)}>查看该机位</button>
                     <button onClick={() => { const E = engineRef.current; if (E) { E.setOrbitFromCamera(selCam); setView('director') } }} title="把导演视角移到该机位">导演视角对齐</button>
                   </div>
-                  <button className="cxe-d3-danger" onClick={delSel}>删除该机位</button>
+                  <div className="cxe-d3-btns2"><button onClick={dupSel}>⧉ 复制机位</button><button className="cxe-d3-danger" onClick={delSel}>删除</button></div>
                 </>
               )}
               {!selObj && !selCam && <div className="cxe-d3-empty">在左侧 3D 画面或「对象」列表里选择一个角色 / 道具 / 机位来调整属性。</div>}
