@@ -5853,3 +5853,11 @@ body.light .scr-page {
   --accent: #b45309; --accent2: #92400e;
 }
 body.light .scr-page .btn.accent { border-color: #e0c89a; color: #92400e; }
+
+/* 剧本医生：跨集修改提示 / 写回归档提示 */
+.scr-apply-hint { font-size: 11px; color: var(--muted); align-self: center; }
+.scr-jump-tip { margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #ffd08f; background: rgba(245, 166, 35, .12); border: 1px solid rgba(245, 166, 35, .35); border-radius: 8px; padding: 6px 9px; }
+.scr-jump-tip button { background: none; border: 1px solid #8a6a2f; color: #ffd08f; border-radius: 6px; padding: 1px 8px; font-size: 11px; cursor: pointer; }
+.scr-jump-tip button:hover { background: #362a1a; }
+body.light .scr-jump-tip { color: #8a560d; background: #fdf6e9; border-color: #e6d3b0; }
+body.light .scr-jump-tip button { color: #8a560d; border-color: #d9bd8a; }

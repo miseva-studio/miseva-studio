@@ -417,9 +417,9 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     if (mode === 'plan') { setPlan(clean || text || ''); setTab('plan'); setMsg('已生成创作方案'); return }
     if (!clean) return
     // 写回只允许落在发起对话/生成这条回复时的那一集
-    if (targetSid && cur.id !== targetSid) { setMsg('已切换到其他集，本次回复未写回；请在该集重新生成'); return }
+    if (targetSid && cur.id !== targetSid) { setMsg('已切换到其他集，本次回复未写回；请跳转到该集后再修改'); return }
     const next = mode === 'replace' ? clean : ((content || '').trim() ? content.trim() + '\n\n' + clean : clean)
-    const doneMsg = mode === 'replace' ? '已替换为 AI 修改稿' : '已追加到剧本末尾'
+    const doneMsg = mode === 'replace' ? '已替换为 AI 修改稿（旧版已归档）' : '已追加到剧本末尾（旧版已归档）'
     if (cur.__draft) {
       post(`/api/projects/${pid}/scripts`, { title: title || '未命名剧本', content: next }).then((created) => {
         setList(prev => (prev || []).map(x => x.id === cur.id ? created : x))

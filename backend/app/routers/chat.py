@@ -637,8 +637,19 @@ def _project_brief(pid):
 _STUDIO_GUIDE = (
     "【短剧工作室 · 剧本医生】\n"
     "1. 你可以自由参考【项目全部剧本】【项目分镜概况】【项目素材】中整个项目的内容（包括其他集的剧情、人物、伏笔、设定与分镜），不要只局限于当前选中集，这样才能把握整体剧情走向、知道这是一部什么样的剧本/分镜，并给创作留有想象空间。\n"
-    "2. 用户点击「追加到剧本 / 替换为修改稿」时只会写回【当前选中的集】。你的修改与创作默认针对当前选中的这一集；如果用户明确要求修改/续写/新写其他集，请在回答开头注明目标集数，并提醒用户切换顶部集数后再采纳写回。\n"
+    "2. 用户点击「追加到剧本 / 替换为修改稿」时只会写回【当前选中的集】。你的修改与创作默认只针对【当前选中的集】和【当前步骤】：如果用户当前选中的是第1集却要求修改第2集，不要直接给出第2集的改写稿，要提示「请先跳转到第2集再修改」；如果用户在当前步骤要求修改其他步骤的内容，要提示用户先跳转到对应步骤。\n"
     "3. 直接给出可用的剧本/修改稿，必要时可附简短修改说明；不要在回复中输出 <!--options-->、<!--/options--> 或类似选项标记，也不要用选项块。\n"
+)
+
+_STUDIO_STEP_LABELS = {
+    "overview": "概览", "plan": "创作方案", "script": "剧本", "links": "镜头衔接",
+    "assets": "制作素材", "director": "导演台", "deliver": "审片与交付",
+}
+_STUDIO_STEP_RULE = (
+    "【当前步骤】用户当前停留在短剧工作室的「{label}」步骤"
+    "（步骤顺序：概览→创作方案→剧本→镜头衔接→制作素材→导演台→审片与交付）。\n"
+    "本次回答与修改只针对「{label}」步骤和当前选中的这一集；不要输出其他步骤或其他集数的改写稿。"
+    "若用户要求修改其他集或其他步骤的内容，请提示用户先跳转到对应集数/步骤再修改。"
 )
 
 
@@ -656,7 +667,7 @@ def _clip_text(s, n):
     return s[:n] + f"\n…（已截断，原文共 {len(s)} 字）"
 
 
-def _studio_brief(pid, script_id="", cur_title="", cur_content=None):
+def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step=""):
     """短剧工作室 · 剧本医生上下文：整个项目所有剧本 / 分镜 / 素材可自由参考，并标明当前选中集。"""
     if not pid:
         return ""
@@ -687,6 +698,9 @@ def _studio_brief(pid, script_id="", cur_title="", cur_content=None):
             )
         else:
             lines.append("【当前选中的集】未指定")
+        _sl = _STUDIO_STEP_LABELS.get((step or "").strip(), "")
+        if _sl:
+            lines.append(_STUDIO_STEP_RULE.format(label=_sl))
         lines.append("【项目全部剧本】")
         others = [s for s in scripts if not (cur and s.get("id") and s.get("id") == cur.get("id"))]
         per = max(500, min(3000, 20000 // max(1, len(others)))) if others else 0
@@ -811,6 +825,7 @@ async def chat(req: Request):
     _raw_sid = (b.get("script_id") or "").strip() if isinstance(b.get("script_id"), str) else ""
     _raw_title = (b.get("script_title") or "").strip()[:200] if isinstance(b.get("script_title"), str) else ""
     _raw_content = b.get("script_content") if isinstance(b.get("script_content"), str) else None
+    _raw_step = (b.get("studio_step") or "").strip() if isinstance(b.get("studio_step"), str) else ""
     if _raw_content is not None:
         _raw_content = _raw_content[:200000]
     studio = bool(b.get("studio")) or bool(_raw_sid)
@@ -937,7 +952,7 @@ async def chat(req: Request):
             yield sse("done", {"conversation_id": cid})
             return
         if studio:
-            _sb = _studio_brief(pid, script_id, _raw_title, _raw_content)
+            _sb = _studio_brief(pid, script_id, _raw_title, _raw_content, _raw_step)
             base_sys = _build_system("", "", content, "", "", _sb)
         else:
             base_sys = _build_system(expert_id, kb_id, content, kb_note, _project_brief(pid))
