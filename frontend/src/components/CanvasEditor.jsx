@@ -11,6 +11,7 @@ import CanvasCropModal from './CanvasCropModal.jsx'
 import CanvasSubjectModal from './CanvasSubjectModal.jsx'
 import CanvasTimeline from './CanvasTimeline.jsx'
 import Canvas3DModal from './Canvas3DModal.jsx'
+import CanvasDirector3D, { defaultD3Scene } from './CanvasDirector3D.jsx'
 import CanvasNewFx from './CanvasNewFx.jsx'
 import { TOOL_PRESETS, MARKETING_PRESETS } from '../hooks/useCanvasGen.js'
 import { PRESET_LIST, MORE_TOOLS } from '../canvasTools.js'
@@ -115,6 +116,8 @@ export default function CanvasEditor(P) {
   const [moreSub, setMoreSub] = useState('')
   const [timelineOpen, setTimelineOpen] = useState(false)
   const [box3d, setBox3d] = useState(null)
+  const [director3d, setDirector3d] = useState(null)
+  const [threeMenu, setThreeMenu] = useState(false)
   const downloadText = (n) => {
     try {
       const blob = new Blob([n.text || ''], { type: 'text/plain;charset=utf-8' })
@@ -195,8 +198,8 @@ export default function CanvasEditor(P) {
     if (!selNodeObj) setMenu('')
   }, [nodes, selNodeObj])
 
-  const tagMap = { text: '文本', image: '图片', video: '视频', audio: '音频', subject: '主体', script: '剧本', shot: '分镜' }
-  const tagIcon = { text: 'T', image: '▧', video: '▶', audio: '♪', subject: '◎', script: '✎', shot: '▤' }
+  const tagMap = { text: '文本', image: '图片', video: '视频', audio: '音频', subject: '主体', script: '剧本', shot: '分镜', director3d: '3D导演台' }
+  const tagIcon = { text: 'T', image: '▧', video: '▶', audio: '♪', subject: '◎', script: '✎', shot: '▤', director3d: '◈' }
   const nodeBody = (n) => {
     if (n.type === 'subject') return (
       <div className="cxe-subj">
@@ -266,6 +269,14 @@ export default function CanvasEditor(P) {
         <div className="cxe-sh-meta">镜头 {String(n.idx || 0).padStart(2, '0')}{n.shotSize ? ' · ' + n.shotSize : ''}{n.scene ? ' · ' + n.scene : ''}</div>
         <div className="cxe-sh-t">{n.title || '未命名镜头'}</div>
         <div className="cxe-sh-d">{n.description || n.prompt || ''}</div>
+      </div>
+    )
+    if (n.type === 'director3d') return (
+      <div className="cxe-d3n">
+        <div className="cxe-d3n-ic">◈</div>
+        <div className="cxe-d3n-t">在 3D 空间中设计角色、机位与镜头</div>
+        <button className="cxe-d3n-btn" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setDirector3d(n.id) }}>进入导演台</button>
+        {n.scene && ((n.scene.objects || []).length > 0 || (n.scene.cameras || []).length > 1) && <div className="cxe-d3n-meta">{(n.scene.objects || []).length} 对象 · {((n.scene.cameras) || []).length} 机位</div>}
       </div>
     )
     return <div className="cxe-node-ph">暂未接入的节点类型</div>
@@ -378,7 +389,7 @@ export default function CanvasEditor(P) {
     { ic: '⇧', t: '导出 JSON', fn: exportCanvasJSON },
     { ic: '⇩', t: '导入 JSON', fn: importCanvasJSON },
   ]
-  const TYPE_CN = { image: '图片', video: '视频', audio: '音频', text: '文本', script: '剧本', shot: '分镜', subject: '主体' }
+  const TYPE_CN = { image: '图片', video: '视频', audio: '音频', text: '文本', script: '剧本', shot: '分镜', subject: '主体', director3d: '3D导演台' }
   const applyCrop = async (data) => {
     const n = cropFor
     setCropFor(null)
@@ -679,6 +690,7 @@ export default function CanvasEditor(P) {
                         {n.type === 'script' && <button className="cxe-sb main2" title="调用大模型把剧本拆成分镜，并排入画布" onClick={() => runScriptGen(n)}>✂ 一键生成分镜</button>}
                         {n.type === 'script' && <button className="cxe-sb" title="打开短剧工作室" onClick={() => { location.hash = '#/scripts' }}>↗ 剧本</button>}
                         {n.type === 'shot' && <button className="cxe-sb main2" title="生成该镜头的画面，同步回分镜台，并在画布上生成图片节点" onClick={() => runShotGen(n)}>▶ 生成画面</button>}
+                        {n.type === 'director3d' && <button className="cxe-sb main2" title="打开 3D 导演台" onClick={() => setDirector3d(n.id)}>◈ 进入导演台</button>}
                         {n.type === 'shot' && <button className="cxe-sb" title="用镜头首帧生成视频" onClick={() => runMediaGen(n, 'video')}>🎬 视频</button>}
                         {n.type === 'shot' && <button className="cxe-sb" title="打开分镜台" onClick={() => { location.hash = '#/storyboard' }}>↗ 分镜台</button>}
                         <button className="cxe-sb ic" title="复制节点" onClick={() => cloneNode(n)}>⧉</button>
@@ -814,10 +826,22 @@ export default function CanvasEditor(P) {
 
         <div className="cxe-rail">
           <div className="cxe-rail-icons">
-              {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '') + (t.k === 'timeline' && timelineOpen ? ' on' : '') + (t.k === '3d' && box3d ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); return } if (t.k === 'timeline') { setTimelineOpen(v => !v); return } if (t.k === '3d') { open3d(); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
+              {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '') + (t.k === 'timeline' && timelineOpen ? ' on' : '') + (t.k === '3d' && (threeMenu || box3d || director3d) ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); setThreeMenu(false); return } if (t.k === 'timeline') { setTimelineOpen(v => !v); return } if (t.k === '3d') { setThreeMenu(v => !v); setMoreMenu(false); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
             <div className="cxe-rail-sp" />
             {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
           </div>
+          {threeMenu && (
+            <div className="cxe-more-menu d3menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => setThreeMenu(false)}>
+              <button onClick={() => {
+                setThreeMenu(false)
+                if (selNodeObj && selNodeObj.type === 'director3d') { setDirector3d(selNodeObj.id); return }
+                const id = addNode('director3d', null, null, { name: '3D导演台', scene: defaultD3Scene() })
+                setSelNode(id)
+                setDirector3d(id)
+              }}>◈ 3D导演台 <em className="cxe-d3-beta">Beta</em></button>
+              <button onClick={() => { setThreeMenu(false); open3d() }}>▦ 3D 预览（图片）</button>
+            </div>
+          )}
           {moreMenu && (
             <div className="cxe-more-menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => { setMoreMenu(false); setMoreSub('') }}>
               <button onClick={() => { setMoreMenu(false); setMoreSub(''); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>相机</button>
@@ -1206,6 +1230,26 @@ export default function CanvasEditor(P) {
         <Canvas3DModal url={box3d.url} name={box3d.name} onClose={() => setBox3d(null)}
           onPanorama={() => { const n = nodes.find(x => x.id === box3d.id); setBox3d(null); if (n) activateTool(n, 'panorama') }} />
       )}
+      {director3d && (() => {
+        const dn = nodes.find(x => x.id === director3d)
+        if (!dn) return null
+        const sources = [
+          ...nodes.filter(x => x.type === 'image' && x.url).map(x => ({ url: x.url, name: x.name || '画布图片' })),
+          ...nodes.filter(x => x.type === 'subject' && x.thumb).map(x => ({ url: x.thumb, name: x.name || '主体' })),
+        ]
+        return <CanvasDirector3D node={dn} sources={sources}
+          onPatch={(nextScene) => setNodes(ns => ns.map(x => x.id === dn.id ? { ...x, scene: nextScene } : x))}
+          onClose={() => setDirector3d(null)}
+          onOutput={async (dataUrl, meta) => {
+            let url = dataUrl
+            try { const r = await post('/api/uploads/image', { data: dataUrl, name: 'shot.png' }); if (r && r.url) url = r.url } catch (e) {}
+            const sz = nodeSize(dn)
+            const count = nodes.filter(x => x.type === 'image' && x.fromDirector3d === dn.id).length
+            const nid = 'n' + Date.now() + Math.floor(Math.random() * 1000)
+            setNodes(ns => [...ns, { id: nid, type: 'image', x: Math.round(dn.x + sz.w + 70), y: Math.round(dn.y + count * 360), url, name: ((meta && meta.name) || '3D镜头') + ' · ' + ((meta && meta.aspect) || '16:9'), fromDirector3d: dn.id }])
+            setEdges(es => es.some(e => e.from === dn.id && e.to === nid) ? es : [...es, { id: 'e_' + dn.id + '_' + nid, from: dn.id, to: nid }])
+          }} />
+      })()}
       {preview && (
         <div className="cxe-mask preview" onMouseDown={() => setPreview('')}>
           <img src={preview} alt="" />

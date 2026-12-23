@@ -117,6 +117,7 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     if (n.type === 'shot') return { w: 320, h: 330 }
     if (n.type === 'video') return { w: 380, h: 280 }
     if (n.type === 'audio') return { w: 360, h: 120 }
+    if (n.type === 'director3d') return { w: 320, h: 300 }
     return { w: 330, h: 110 }
   }
   const getInputs = (nodeId) => {
