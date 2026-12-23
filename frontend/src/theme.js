@@ -43,7 +43,7 @@ function hsvToRgb(h, s, v) {
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)]
 }
 
-/* 色相映射：主色 / 强调色 / 暗背景统一映射到目标色相；语义绿(90-164)与纯红(345-12)保留 */
+/* 色相映射：仅强调色与亮色状态映射到目标色相；背景与模块底色保持原色；语义绿(90-164)与纯红(345-12)保留 */
 function mapHue(h, hue) {
   if (h >= 13 && h <= 89) return hue + (h - 45) * 0.12
   if (h >= 165 && h <= 265) return hue + (h - 210) * 0.12
@@ -53,7 +53,7 @@ function mapHue(h, hue) {
 
 function shiftColor(r, g, b, hue) {
   const [h, s, v] = rgbToHsv(r, g, b)
-  if (s < 0.10 || v < 0.02) return null
+  if (s < 0.15 || v < 0.20) return null
   const nh = mapHue(h, hue)
   if (nh == null) return null
   const nn = ((nh % 360) + 360) % 360
