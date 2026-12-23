@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { TOOL_DEFS } from '../hooks/useCanvasGen.js'
 import { STYLE_LIST, COLOR_LIST, COMP_LIST } from '../canvasTools.js'
@@ -10,28 +10,65 @@ const CARDS = [
   { key: 'color', label: '配色', list: COLOR_LIST, ic: '◐' },
   { key: 'comp', label: '构图', list: COMP_LIST, ic: '▦' },
 ]
+const RESOLUTIONS = ['480p', '720p', '1080p']
 
-/* 即梦式吸底生成器：跟随当前选中节点（图片/视频/音频），选风格/配色/构图与提示词后点 ↑ 直接生成 */
-export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, onGenerate, onClose, onAddRef, onCamera, onAssets, pos }) {
+/* 即梦式吸底生成器：跟随当前选中节点（图片/视频/音频），选模型/风格/配色与提示词后点 ↑ 直接生成。
+   自由画布节点可选本机 + API 全部模型；来自项目 / 短剧工作室的节点（planLocked）跟随项目创作方案。 */
+export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, onGenerate, onClose, onAddRef, onCamera, onAssets, pid, pos }) {
   const [autoLink, setAutoLink] = useState(true)
   const [openCard, setOpenCard] = useState('')
   const [collapsed, setCollapsed] = useState(false)
   const [modelsOpen, setModelsOpen] = useState(false)
   const [modelsData, setModelsData] = useState(null)
+  const [videoModels, setVideoModels] = useState(null)
+  const [plan, setPlan] = useState(null)
   const [modelQ, setModelQ] = useState('')
   const nodeId = node && node.id
-  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false); setModelsOpen(false) }, [nodeId])
+  const type = node && node.type
+  const locked = !!(node && (gen.planLocked || node.planLocked || node.source === 'studio' || node.type === 'shot' || node.type === 'script'))
+  const planApplied = useRef('')
+  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false); setModelsOpen(false); setModelQ(''); setPlan(null); planApplied.current = '' }, [nodeId])
   useEffect(() => {
     if (!node || node.type !== 'image') return
     let alive = true
     get('/api/images/models').then(d => { if (alive) setModelsData(d) }).catch(() => {})
     return () => { alive = false }
-  }, [nodeId, node && node.type])
+  }, [nodeId, type])
+  useEffect(() => {
+    if (!node || node.type !== 'video') return
+    let alive = true
+    get('/api/videos/models').then(d => { if (alive) setVideoModels(d) }).catch(() => {})
+    return () => { alive = false }
+  }, [nodeId, type])
+  useEffect(() => {
+    if (!node || !locked) return
+    let alive = true
+    let pp = pid
+    const run = async () => {
+      try {
+        if (!pp) {
+          try { const r = await get('/api/projects'); const first = Array.isArray(r) && r[0] ? r[0].id : ''; if (first) pp = first } catch (e) {}
+        }
+        if (!pp) return
+        const p = await get('/api/projects/' + encodeURIComponent(pp) + '/plan')
+        if (alive && p && typeof p === 'object') setPlan(p)
+      } catch (e) {}
+    }
+    run()
+    return () => { alive = false }
+  }, [nodeId, locked, pid])
+  /* 锁定节点：画幅跟随项目创作方案（只作用于来自项目 / 短剧工作室的节点） */
+  useEffect(() => {
+    if (!plan || !plan.aspect || !locked) return
+    if (node && (node.type === 'image' || node.type === 'video') && planApplied.current !== nodeId + '|' + plan.aspect) {
+      planApplied.current = nodeId + '|' + plan.aspect
+      setGen(g => ({ ...g, aspect: plan.aspect }))
+    }
+  }, [plan && plan.aspect, nodeId, type, locked])
   if (!node || !gen || gen.nodeId !== node.id) return null
-  const type = node.type
   const def = IMG_OPS[gen.mode] ? TOOL_DEFS[gen.mode] : null
   const noPrompt = !!(def && !def.hasPrompt)
-  const upImgs = autoLink
+  const upImgs = (node.type === 'video' || autoLink)
     ? edges.filter(e => e.to === node.id).map(e => nodes.find(x => x.id === e.from)).filter(x => x && x.type === 'image' && x.url)
     : []
   const refs = []
@@ -45,7 +82,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
     : type === 'image'
       ? (node.url ? '输入修改描述，基于当前图生成新版本（结果作为新节点出现在右侧）' : '输入画面描述，生成图片并回填到该节点；连接参考图可做图生图')
       : type === 'video'
-        ? '输入镜头描述；连接图片节点可作为首帧参考图'
+        ? '输入镜头描述；连接图片节点可作为参考图'
         : type === 'text'
           ? '输入提示词后点 ↑ 生成图片；连接图片节点可作为参考图'
           : '输入音频描述；连接文本节点可引用其内容')
@@ -66,16 +103,74 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   if (running) canRun = false
   const submit = () => { if (canRun) onGenerate() }
   const cinemaText = gen.cinema ? ['camera', 'lens', 'focal', 'aperture', 'color', 'style'].map(k => gen.cinema[k]).filter(x => x && x !== '自动').join(' · ') : ''
-  /* 生成模型：本机 ComfyUI 模型 + 已配置的 API 图片模型，合并为一个选择器 */
+
+  /* ---- 图片模型：本机 ComfyUI + API 图片模型 ---- */
   const modelOpts = []
   ;((modelsData && modelsData.local) || []).forEach(m => modelOpts.push({ key: 'local:' + m.id, name: m.name, sub: m.group === 'qwen' ? '本机 · Qwen-Image' : '本机 · Checkpoint', desc: m.desc || '', group: 'local' }))
   ;((modelsData && modelsData.api) || []).forEach(p => (p.models || []).forEach(m => modelOpts.push({ key: 'api:' + p.provider_id + '|' + m, name: m, sub: 'API · ' + p.provider_name, desc: p.base_url || '', group: 'api' })))
   const curKey = String(gen.modelKey || '')
   const curModel = modelOpts.find(x => x.key === curKey) || (curKey ? { key: curKey, name: curKey.split(':').pop(), sub: '' } : null)
+
+  /* ---- 视频模型：本机视频工作流 + API 视频模型 ---- */
+  const videoOpts = []
+  ;((videoModels && videoModels.local) || []).forEach(w => videoOpts.push({
+    key: 'wf:' + w.id, wfId: w.id,
+    name: String(w.name || w.id).replace(/^[A-Z0-9]+\s*·\s*/, ''),
+    sub: '本机工作流' + (w.images ? ' · 需 ' + w.images + ' 张参考图' : ' · 文生'),
+    desc: w.desc || '', group: 'local',
+  }))
+  ;((videoModels && videoModels.api) || []).forEach(p => (p.models || []).forEach(m => videoOpts.push({
+    key: 'api:' + p.provider_id + '|' + m, name: m, sub: 'API · ' + p.provider_name, desc: p.base_url || '', group: 'api',
+  })))
+  const curVideo = videoOpts.find(x => x.key === curKey) || (curKey && curKey.startsWith('wf:') ? { key: curKey, name: curKey.slice(3), sub: '本机工作流' } : null)
+  const planVid = plan && plan.videoModel ? (videoOpts.find(v => v.wfId === plan.videoModel) || { name: plan.videoModel, sub: '项目方案工作流' }) : null
+  const planModelName = planVid ? planVid.name : (plan && plan.videoModel === '' ? '本机默认（有参考图用首尾帧，否则文生）' : (plan ? '本机默认' : '读取方案中…'))
+  const planAspect = plan && plan.aspect ? plan.aspect : ''
+
+  const listForMenu = type === 'video' ? videoOpts : modelOpts
   const mq = modelQ.trim().toLowerCase()
-  const filterOpts = modelOpts.filter(x => !mq || x.name.toLowerCase().includes(mq) || x.sub.toLowerCase().includes(mq))
+  const filterOpts = listForMenu.filter(x => !mq || x.name.toLowerCase().includes(mq) || x.sub.toLowerCase().includes(mq))
   const localOpts = filterOpts.filter(x => x.group === 'local')
   const apiOpts = filterOpts.filter(x => x.group === 'api')
+  const costText = def
+    ? '本机 · 免费'
+    : type === 'image'
+      ? '本机优先'
+      : type === 'video'
+        ? (locked ? '项目方案' : (String(gen.modelKey || '').startsWith('api:') ? 'API 视频 · 按量' : '本机工作流'))
+        : (type === 'text' ? '' : '本机工作流')
+
+  const modelMenu = (
+    <div className="cxe-gp-modelmenu" onMouseDown={e => e.stopPropagation()}>
+      <div className="cxe-gpm-search"><input autoFocus placeholder="搜索模型…" value={modelQ} onChange={e => setModelQ(e.target.value)} /></div>
+      <button className={'cxe-gpm-i' + (!curKey ? ' on' : '')} onClick={() => { set({ modelKey: '', model: 'auto' }); setModelsOpen(false) }}>
+        <i>✦</i><span><b>自动通道</b><em>{type === 'video' ? '本机默认视频工作流；连了图片用首尾帧，否则文生' : '本机 ComfyUI 优先；配置了 API 图片接口时自动走 API'}</em></span>
+      </button>
+      {localOpts.length > 0 && <div className="cxe-gpm-sec">{type === 'video' ? '本机视频工作流' : '本机模型 · ComfyUI'}（{localOpts.length}）</div>}
+      {localOpts.map(m => (
+        <button key={m.key} className={'cxe-gpm-i' + (curKey === m.key ? ' on' : '')} title={m.desc}
+          onClick={() => { set({ modelKey: m.key, model: 'local' }); setModelsOpen(false) }}>
+          <i className="loc">{type === 'video' ? '▶' : '本'}</i>
+          <span><b>{m.name}</b><em>{m.sub}{m.desc && m.desc !== m.name ? ' · ' + m.desc : ''}</em></span>
+          {curKey === m.key && <em className="cxe-gpm-ck">✓</em>}
+        </button>
+      ))}
+      <div className="cxe-gpm-sec">API {type === 'video' ? '视频模型' : '图片模型'}（{apiOpts.length}）</div>
+      {apiOpts.map(m => (
+        <button key={m.key} className={'cxe-gpm-i' + (curKey === m.key ? ' on' : '')} title={m.desc}
+          onClick={() => { set({ modelKey: m.key, model: 'api' }); setModelsOpen(false) }}>
+          <i className="api">云</i>
+          <span><b>{m.name}</b><em>{m.sub}</em></span>
+          {curKey === m.key && <em className="cxe-gpm-ck">✓</em>}
+        </button>
+      ))}
+      {!apiOpts.length && (
+        <div className="cxe-gpm-empty">还没有配置 API {type === 'video' ? '视频接口' : '图片模型'}
+          <button onClick={() => { setModelsOpen(false); location.hash = '#/settings?tab=' + (type === 'video' ? 'video' : 'image') }}>去配置 →</button>
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div className={'cxe-genpanel anchored' + (type === 'text' ? ' txt' : '')} style={pos || undefined} onMouseDown={e => e.stopPropagation()}>
@@ -94,6 +189,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
           {!refs.length && <div className="cxe-gp-ref ph" title="暂无参考图">＋</div>}
         </div>
         <span className={'cxe-gp-tool' + (running ? ' running' : '')}>{running ? <span className="cxe-spin" /> : '✦'} {label}</span>
+        {locked && <span className="cxe-gp-locktag" title="来自项目 / 短剧工作室：生成参数跟随项目创作方案">🔒 项目方案</span>}
         {cinemaText && (
           <span className="cxe-gp-cinema" title={'Cinema Kit：' + cinemaText}>
             🎥 <b>{cinemaText}</b>
@@ -175,42 +271,16 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
               <button className={'cxe-gp-chip model' + (curModel ? ' on' : '')} title={curModel ? ('当前模型：' + curModel.name + (curModel.sub ? '（' + curModel.sub + '）' : '')) : '选择生成模型：本机 ComfyUI + API 图片模型'} onClick={() => setModelsOpen(v => !v)}>
                 ▦ {curModel ? curModel.name.slice(0, 12) : '自动通道'} ▾
               </button>
-              {modelsOpen && (
-                <div className="cxe-gp-modelmenu" onMouseDown={e => e.stopPropagation()}>
-                  <div className="cxe-gpm-search"><input autoFocus placeholder="搜索模型…" value={modelQ} onChange={e => setModelQ(e.target.value)} /></div>
-                  <button className={'cxe-gpm-i' + (!curKey ? ' on' : '')} onClick={() => { set({ modelKey: '', model: 'auto' }); setModelsOpen(false) }}>
-                    <i>✦</i><span><b>自动通道</b><em>本机 ComfyUI 优先；配置了 API 图片接口时自动走 API</em></span>
-                  </button>
-                  {localOpts.length > 0 && <div className="cxe-gpm-sec">本机模型 · ComfyUI（{localOpts.length}）</div>}
-                  {localOpts.map(m => (
-                    <button key={m.key} className={'cxe-gpm-i' + (curKey === m.key ? ' on' : '')} title={m.desc}
-                      onClick={() => { set({ modelKey: m.key, model: 'local' }); setModelsOpen(false) }}>
-                      <i className="loc">本</i>
-                      <span><b>{m.name}</b><em>{m.sub}{m.desc && m.desc !== m.name ? ' · ' + m.desc : ''}</em></span>
-                      {curKey === m.key && <em className="cxe-gpm-ck">✓</em>}
-                    </button>
-                  ))}
-                  <div className="cxe-gpm-sec">API 图片模型（{apiOpts.length}）</div>
-                  {apiOpts.map(m => (
-                    <button key={m.key} className={'cxe-gpm-i' + (curKey === m.key ? ' on' : '')} title={m.desc}
-                      onClick={() => { set({ modelKey: m.key, model: 'api' }); setModelsOpen(false) }}>
-                      <i className="api">云</i>
-                      <span><b>{m.name}</b><em>{m.sub}</em></span>
-                      {curKey === m.key && <em className="cxe-gpm-ck">✓</em>}
-                    </button>
-                  ))}
-                  {!apiOpts.length && (
-                    <div className="cxe-gpm-empty">还没有配置 API 图片模型
-                      <button onClick={() => { setModelsOpen(false); location.hash = '#/settings?tab=image' }}>去配置 →</button>
-                    </div>
-                  )}
-                </div>
-              )}
+              {modelsOpen && modelMenu}
             </div>
-            <select className="cxe-gp-chip" value={gen.aspect || ''} onChange={e => set({ aspect: e.target.value })} title="画幅比例">
-              <option value="">智能比例</option>
-              {OUTPAINT_ASPECTS.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
+            {locked && planAspect ? (
+              <span className="cxe-gp-chip locked" title="画幅跟随项目创作方案（短剧工作室 → 创作方案）">🔒 {planAspect}</span>
+            ) : (
+              <select className="cxe-gp-chip" value={gen.aspect || ''} onChange={e => set({ aspect: e.target.value })} title="画幅比例">
+                <option value="">智能比例</option>
+                {OUTPAINT_ASPECTS.map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+            )}
             <select className="cxe-gp-chip" value={String(gen.count || 1)} onChange={e => set({ count: Number(e.target.value) })} title="生成张数">
               {[1, 2, 3, 4].map(c => <option key={c} value={String(c)}>{c} 张</option>)}
             </select>
@@ -225,9 +295,31 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
           </select>
         )}
         {type === 'video' && (
-          <select className="cxe-gp-chip" value={String(gen.seconds || 5)} onChange={e => set({ seconds: Number(e.target.value) })} title="视频时长">
-            {[4, 5, 8, 10].map(s => <option key={s} value={String(s)}>{s}s</option>)}
-          </select>
+          <>
+            {locked ? (
+              <span className="cxe-gp-chip locked model" title="该节点来自项目 / 短剧工作室，模型跟随项目创作方案（短剧工作室 → 创作方案 · 视频模型）">🔒 项目方案 · {planModelName}</span>
+            ) : (
+              <div className="cxe-gp-modelwrap">
+                <button className={'cxe-gp-chip model' + (curVideo ? ' on' : '')} title={curVideo ? ('当前模型：' + curVideo.name + '（' + curVideo.sub + '）') : '选择视频模型：本机工作流 + API 视频模型'} onClick={() => setModelsOpen(v => !v)}>
+                  🎬 {curVideo ? curVideo.name.slice(0, 12) : '自动通道'} ▾
+                </button>
+                {modelsOpen && modelMenu}
+              </div>
+            )}
+            {locked && planAspect ? (
+              <span className="cxe-gp-chip locked" title="画幅跟随项目创作方案">🔒 {planAspect}</span>
+            ) : (
+              <select className="cxe-gp-chip" value={gen.aspect || '16:9'} onChange={e => set({ aspect: e.target.value })} title="视频画幅 / 比例">
+                {OUTPAINT_ASPECTS.map(a => <option key={a} value={a}>{a}</option>)}
+              </select>
+            )}
+            <select className="cxe-gp-chip" value={gen.resolution || '720p'} onChange={e => set({ resolution: e.target.value })} title="分辨率（API 视频模型生效）">
+              {RESOLUTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select className="cxe-gp-chip" value={String(gen.seconds || 5)} onChange={e => set({ seconds: Number(e.target.value) })} title="视频时长">
+              {[4, 5, 8, 10].map(s => <option key={s} value={String(s)}>{s}s</option>)}
+            </select>
+          </>
         )}
         {type === 'audio' && (
           <>
@@ -241,7 +333,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
           </>
         )}
         {type === 'text' && <span className="cxe-gp-model" title="当前使用的文本模型">自动模型 ▾</span>}
-        <span className="cxe-gp-cost">{def ? '本机 · 免费' : (type === 'image' ? '本机优先' : (type === 'text' ? '' : '本机工作流'))}</span>
+        <span className="cxe-gp-cost">{costText}</span>
         <div className="cxe-gp-spacer" />
         <span className="cxe-gp-kbd">Ctrl+Enter</span>
         <button className="cxe-gp-send" disabled={!canRun} onClick={submit} title="生成（Ctrl+Enter）">{running ? <span className="cxe-spin" /> : '↑'}</button>

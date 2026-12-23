@@ -134,6 +134,7 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     shotId: sh.id, idx: sh.idx, title: sh.title || '', scene: sh.scene || '', shotSize: sh.shot_size || '',
     prompt: sh.prompt || '', description: sh.description || '', dialogue: sh.dialogue || '',
     assetId: sh.asset_id || '', thumb: sh.asset_id && impAssets[sh.asset_id] ? impAssets[sh.asset_id] : '',
+    source: 'studio', planLocked: true,
   })
   const mergeIntoCanvas = (add) => {
     setNodes(ns => {
@@ -583,7 +584,7 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   }
   const addScriptToCanvas = (s, withShots) => {
     const p = viewCenter()
-    const add = [{ id: 'ns_' + s.id, type: 'script', x: Math.round(p.x), y: Math.round(p.y), scriptId: s.id, title: s.title || '未命名剧本', text: String(s.content || '').slice(0, 4000) }]
+    const add = [{ id: 'ns_' + s.id, type: 'script', x: Math.round(p.x), y: Math.round(p.y), scriptId: s.id, title: s.title || '未命名剧本', text: String(s.content || '').slice(0, 4000), source: 'studio', planLocked: true }]
     const eadd = []
     if (withShots) {
       const mine = impShots.filter(x => x.script_id === s.id)

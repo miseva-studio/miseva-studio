@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 
-// 新建画布卡片的流光特效：鼠标进入后，从中心按钮向四周蔓延扭曲的不规则流光线条
-export default function CanvasNewFx() {
+// 新建画布 / 快捷开始卡片的流光特效：鼠标进入后，从中心向四周蔓延扭曲的不规则流光线条
+export default function CanvasNewFx({ card }) {
   const ref = useRef(null)
   useEffect(() => {
     const cv = ref.current
@@ -60,11 +60,11 @@ export default function CanvasNewFx() {
       if (e < 0.015) return
 
       const cx = w / 2, cy = h / 2
-      const r0 = 30
+      const r0 = card ? 6 : 30
 
-      const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.22)
-      cg.addColorStop(0, `rgba(56,189,248,${0.16 * e})`)
-      cg.addColorStop(0.5, `rgba(129,140,248,${0.07 * e})`)
+      const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * (card ? 0.42 : 0.22))
+      cg.addColorStop(0, `rgba(56,189,248,${(card ? 0.14 : 0.16) * e})`)
+      cg.addColorStop(0.5, `rgba(129,140,248,${(card ? 0.06 : 0.07) * e})`)
       cg.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = cg
       ctx.fillRect(0, 0, w, h)
@@ -156,5 +156,5 @@ export default function CanvasNewFx() {
       else window.removeEventListener('resize', resize)
     }
   }, [])
-  return <canvas ref={ref} className="cvs-fx" aria-hidden="true" />
+  return <canvas ref={ref} className={'cvs-fx' + (card ? ' cxe-card-fx' : '')} aria-hidden="true" />
 }

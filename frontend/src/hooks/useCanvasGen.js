@@ -65,19 +65,20 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
   const [opPrompt, setOpPrompt] = useState('')
   const [opAspect, setOpAspect] = useState('16:9')
   /* 即梦式吸底生成器：跟随当前选中节点；mode = create | edit | panorama | outpaint | upscale | cutout | angles | layers | video | audio */
-  const [gen, setGen] = useState({ nodeId: null, mode: 'create', op: '', label: '', hint: '', prompt: '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: 5, audioKind: 'music', style: '', color: '', comp: '', cinema: null })
+  const [gen, setGen] = useState({ nodeId: null, mode: 'create', op: '', label: '', hint: '', prompt: '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: 5, resolution: '720p', audioKind: 'music', style: '', color: '', comp: '', cinema: null, planLocked: false })
 
   const resetGenFor = (n) => {
     if (!n) { setGen(g => ({ ...g, nodeId: null })); return }
     if (n.type === 'image') {
       const lm = String(n.lastModel || '')
-      setGen({ nodeId: n.id, mode: 'create', op: '', label: n.url ? '图片生成' : '文生图', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '', model: 'auto', modelKey: lm.includes(':') ? lm : '', count: Number(n.lastCount || 1), seconds: 5, audioKind: 'music', style: n.lastStyle || '', color: n.lastColor || '', comp: n.lastComp || '', cinema: n.cinema || null })
+      setGen({ nodeId: n.id, mode: 'create', op: '', label: n.url ? '图片生成' : '文生图', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '', model: 'auto', modelKey: lm.includes(':') ? lm : '', count: Number(n.lastCount || 1), seconds: 5, resolution: '720p', audioKind: 'music', style: n.lastStyle || '', color: n.lastColor || '', comp: n.lastComp || '', cinema: n.cinema || null, planLocked: !!(n.planLocked || n.source === 'studio' || n.type === 'shot' || n.type === 'script') })
     } else if (n.type === 'video') {
-      setGen({ nodeId: n.id, mode: 'video', op: '', label: '视频生成', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '16:9', model: 'auto', count: 1, seconds: Number(n.lastSeconds || 5), audioKind: 'music', style: '', color: '', comp: '', cinema: null })
+      const lm = String(n.lastModel || '')
+      setGen({ nodeId: n.id, mode: 'video', op: '', label: '视频生成', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '', model: 'auto', modelKey: lm.includes(':') ? lm : '', count: 1, seconds: Number(n.lastSeconds || 5), resolution: n.lastResolution || '720p', audioKind: 'music', style: '', color: '', comp: '', cinema: null, planLocked: !!(n.planLocked || n.source === 'studio' || n.type === 'shot' || n.type === 'script') })
     } else if (n.type === 'audio') {
-      setGen({ nodeId: n.id, mode: 'audio', op: '', label: n.url ? '音频生成' : '生成配乐', hint: '', prompt: n.lastPrompt || '', aspect: '', model: 'auto', count: 1, seconds: Number(n.lastSeconds || 30), audioKind: n.lastAudioKind || 'music', style: '', color: '', comp: '', cinema: null })
+      setGen({ nodeId: n.id, mode: 'audio', op: '', label: n.url ? '音频生成' : '生成配乐', hint: '', prompt: n.lastPrompt || '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: Number(n.lastSeconds || 30), resolution: '720p', audioKind: n.lastAudioKind || 'music', style: '', color: '', comp: '', cinema: null, planLocked: false })
     } else if (n.type === 'text') {
-      setGen({ nodeId: n.id, mode: 'text', op: '', label: '文本提示词', hint: '输入提示词后点 ↑ 生成图片；连接图片节点可作为参考图（图生图）', prompt: n.text || '', aspect: '', model: 'auto', count: 1, seconds: 5, audioKind: 'music', style: '', color: '', comp: '', cinema: null })
+      setGen({ nodeId: n.id, mode: 'text', op: '', label: '文本提示词', hint: '输入提示词后点 ↑ 生成图片；连接图片节点可作为参考图（图生图）', prompt: n.text || '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: 5, resolution: '720p', audioKind: 'music', style: '', color: '', comp: '', cinema: null, planLocked: false })
     } else {
       setGen(g => ({ ...g, nodeId: null }))
     }
@@ -127,7 +128,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       if (!nodes.some(n => Math.abs(n.x - x) < 100 && Math.abs(n.y - y) < 80)) break
       y += 360
     }
-    setNodes(ns => [...ns, { id: nid, type, x: Math.round(x), y: Math.round(y), url, name, ...(extra || {}) }])
+    setNodes(ns => [...ns, { id: nid, type, x: Math.round(x), y: Math.round(y), url, name, ...((src.planLocked || src.source === 'studio') ? { planLocked: !!src.planLocked, source: src.source || 'studio' } : {}), ...(extra || {}) }])
     setEdges(es => es.some(e => e.from === src.id && e.to === nid) ? es : [...es, { id: 'e_' + src.id + '_' + nid, from: src.id, to: nid }])
     return nid
   }
@@ -303,7 +304,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       return
     }
     if (node.type === 'video') {
-      await runMediaGen(node, 'video', { prompt: g.prompt, seconds: g.seconds })
+      await runMediaGen(node, 'video', { prompt: g.prompt, seconds: g.seconds, modelKey: g.modelKey, aspect: g.aspect, resolution: g.resolution, planLocked: g.planLocked })
       finish()
       return
     }
@@ -419,13 +420,48 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
     const widSet = ex.wid || ''
     if (kind === 'video') {
       if (!prompt && !imgUrls.length) { flashTip('请先连接文本节点或添加图片'); return }
-      const wid = widSet || (imgUrls.length ? 'pika-h3-flex-fl2va' : 'pika-h3-flex-t2v')
-      const params = { project_id: await ensurePid(), prompt: prompt || '镜头自然推进，电影质感，画面稳定', seconds: Number(ex.seconds || 5) }
+      /* 来自项目 / 短剧工作室的节点（planLocked）：生成参数跟随项目创作方案；自由画布节点可选任意模型 */
+      const locked = !!(ex.planLocked || n.planLocked || n.source === 'studio' || n.type === 'shot' || n.type === 'script')
+      let plan = null
+      if (locked) {
+        try {
+          let planPid = pid
+          if (!planPid && ensureProject) planPid = await ensureProject()
+          if (planPid) plan = await get('/api/projects/' + encodeURIComponent(planPid) + '/plan')
+        } catch (e) {}
+      }
+      const seconds = Number(ex.seconds || 5)
+      const aspect = (locked && plan && plan.aspect) ? plan.aspect : (ex.aspect || n.lastAspect || '16:9')
+      const resolution = ex.resolution || '720p'
+      const mk = String(ex.modelKey != null ? (ex.modelKey || '') : (gen.nodeId === n.id ? (gen.modelKey || '') : ''))
+      let apiPid = '', apiModel = '', wid = ''
+      if (locked) {
+        const pw = String((plan && plan.videoModel) || widSet || '')
+        if (pw.startsWith('api:')) { const r0 = pw.slice(4); const i0 = r0.indexOf('|'); apiPid = i0 >= 0 ? r0.slice(0, i0) : r0; apiModel = i0 >= 0 ? r0.slice(i0 + 1) : '' }
+        else wid = pw
+      } else if (mk.startsWith('wf:')) wid = mk.slice(3)
+      else if (mk.startsWith('api:')) { const r0 = mk.slice(4); const i0 = r0.indexOf('|'); apiPid = i0 >= 0 ? r0.slice(0, i0) : r0; apiModel = i0 >= 0 ? r0.slice(i0 + 1) : '' }
+      if (apiPid && apiModel) {
+        const params = { project_id: await ensurePid(), prompt: prompt || '镜头自然推进，电影质感，画面稳定', provider_id: apiPid, model: apiModel, duration: seconds, ratio: aspect, resolution, seconds }
+        if (imgUrls.length) params.images = imgUrls.slice(0, 4)
+        setNodes(ns => ns.map(x => x.id === n.id ? { ...x, lastPrompt: prompt, lastSeconds: seconds, lastModel: mk || ('api:' + apiPid + '|' + apiModel), lastAspect: aspect, lastResolution: resolution } : x))
+        await runFlow(n, label,
+          async () => (await post('/api/videos/generate', params)).task_id,
+          async (res) => {
+            const arr = res.assets || []
+            const a = arr.find(x => x.kind === 'video') || arr[0]
+            if (!a || !a.url) throw new Error('任务完成但没有返回视频')
+            addResultNode(n, 'video', a.url, label + '.mp4')
+            return a
+          })
+        return
+      }
+      const effWid = wid || widSet || (imgUrls.length ? 'pika-h3-flex-fl2va' : 'pika-h3-flex-t2v')
+      const params = { project_id: await ensurePid(), prompt: prompt || '镜头自然推进，电影质感，画面稳定', seconds, aspect }
       if (imgUrls.length) params.images = imgUrls.slice(0, 2)
-      if (!imgUrls.length && wid === 'pika-h3-flex-t2v') params.aspect = ex.aspect || '16:9'
-      setNodes(ns => ns.map(x => x.id === n.id ? { ...x, lastPrompt: prompt, lastSeconds: Number(ex.seconds || 5) } : x))
+      setNodes(ns => ns.map(x => x.id === n.id ? { ...x, lastPrompt: prompt, lastSeconds: seconds, lastModel: locked ? ('wf:' + effWid) : (mk || 'auto'), lastAspect: aspect, lastResolution: resolution } : x))
       await runFlow(n, label,
-        async () => (await post('/api/workflows/' + wid + '/run', params)).task_id,
+        async () => (await post('/api/workflows/' + effWid + '/run', params)).task_id,
         async (res) => {
           const arr = res.assets || []
           const a = arr.find(x => x.kind === 'video') || arr[0]
@@ -631,7 +667,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
         setNodes(ns => {
           const ix = ns.findIndex(x => x.id === imgId)
           if (ix >= 0) return ns.map(x => x.id === imgId ? { ...x, url: doneUrl, thumb: doneUrl } : x)
-          return [...ns, { id: imgId, type: 'image', x: Math.round(n.x + sz.w + 60), y: Math.round(n.y), url: doneUrl, name: (n.title || '镜头') + ' 画面' }]
+          return [...ns, { id: imgId, type: 'image', x: Math.round(n.x + sz.w + 60), y: Math.round(n.y), url: doneUrl, name: (n.title || '镜头') + ' 画面', planLocked: true, source: 'studio' }]
         })
         setEdges(es => es.some(e => e.from === n.id && e.to === imgId) ? es : [...es, { id: 'e_' + n.id + '_' + imgId, from: n.id, to: imgId }])
         flashTip('分镜画面已生成，并同步回分镜台')

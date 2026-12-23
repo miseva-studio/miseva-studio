@@ -1299,3 +1299,61 @@ body:has(.page.cxe) .side-mask { display: none !important; }
 .cxe-more-sub { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; margin: 2px 0 4px; padding: 4px; border-radius: 10px; background: rgba(255, 255, 255, .04); }
 .cxe-more-menu .cxe-more-sub button { height: 30px; padding: 0 8px; justify-content: center; font-size: 12px; }
 .cxe-more-menu .cxe-more-sub button:hover { background: rgba(255, 255, 255, .12); }
+
+/* =====================================================================
+   视频模型选择 / 项目创作方案锁定 / 时间线 / 3D 预览 / 快捷卡流光
+   ===================================================================== */
+.cxe-node-lock { font-size: 10px; line-height: 1; color: #fbbf24; flex: none; margin-left: 2px; opacity: .9; }
+.cxe-gp-locktag { font-size: 11.5px; padding: 3px 8px; border-radius: 999px; background: rgba(245, 158, 11, .16); color: #fcd34d; white-space: nowrap; flex: none; }
+.cxe-gp-chip.locked { border-color: rgba(245, 158, 11, .35); background: rgba(245, 158, 11, .1); color: #fcd34d; cursor: default; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cxe-gp-chip.locked.model { max-width: 190px; }
+
+/* ---- 时间线 ---- */
+.cxe-timeline { position: absolute; left: 72px; right: 12px; bottom: 12px; z-index: 44; background: rgba(26, 26, 29, .97); border: 1px solid rgba(255, 255, 255, .09); border-radius: 16px; box-shadow: 0 18px 60px rgba(0, 0, 0, .55); color: #f5fbff; backdrop-filter: blur(16px); overflow: hidden; }
+.cxe-tl-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.cxe-tl-head b { font-size: 13.5px; }
+.cxe-tl-sum { font-size: 11.5px; color: rgba(255, 255, 255, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxe-tl-head .cvs-back { height: 28px; padding: 0 11px; border-radius: 8px; border: 0; background: rgba(255, 255, 255, .07); color: #e6e9f2; font-size: 12px; cursor: pointer; font-family: inherit; flex: none; }
+.cxe-tl-head .cvs-back:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.cxe-tl-head .cvs-back:disabled { opacity: .4; cursor: default; }
+.cxe-tl-empty { padding: 26px 16px; text-align: center; font-size: 12.5px; color: rgba(255, 255, 255, .45); }
+.cxe-tl-body { padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; }
+.cxe-tl-track { display: flex; align-items: stretch; gap: 10px; }
+.cxe-tl-lb { width: 52px; flex: none; font-size: 11.5px; color: rgba(255, 255, 255, .45); padding-top: 10px; }
+.cxe-tl-lane { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.cxe-tl-none { font-size: 12px; color: rgba(255, 255, 255, .32); padding: 10px 4px; }
+.cxe-tl-clip { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); cursor: pointer; box-sizing: border-box; flex: none; }
+.cxe-tl-clip:hover { border-color: rgba(124, 140, 255, .5); }
+.cxe-tl-clip.muted { opacity: .55; }
+.cxe-tl-thumb { width: 100%; height: 54px; object-fit: cover; border-radius: 6px; background: #000; display: block; }
+.cxe-tl-thumb.aud { display: flex; align-items: center; justify-content: center; font-size: 20px; color: #7dd3fc; background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(139, 92, 246, .18)); }
+.cxe-tl-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cxe-tl-meta b { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxe-tl-meta em { font-style: normal; font-size: 10.5px; color: rgba(255, 255, 255, .45); flex: none; }
+.cxe-tl-btns { display: flex; gap: 2px; }
+.cxe-tl-btns button { width: 24px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: rgba(255, 255, 255, .65); font-size: 11px; cursor: pointer; font-family: inherit; }
+.cxe-tl-btns button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.cxe-tl-btns button.on { color: #fbbf24; }
+.cxe-tl-btns button.danger:hover { background: rgba(248, 113, 113, .2); color: #f87171; }
+.cxe-tl-foot { font-size: 11px; color: rgba(255, 255, 255, .35); padding-top: 2px; }
+
+/* ---- 3D 预览 ---- */
+.cxe-3dbox { width: min(880px, calc(100vw - 40px)); background: #1a1a1d; border: 1px solid rgba(255, 255, 255, .1); border-radius: 20px; box-shadow: 0 30px 80px rgba(0, 0, 0, .65); color: #f5fbff; overflow: hidden; display: flex; flex-direction: column; }
+.cxe-3d-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 20px 12px; }
+.cxe-3d-stage { position: relative; height: min(54vh, 460px); margin: 0 16px; border-radius: 16px; background: radial-gradient(600px 300px at 50% 30%, #232630 0%, #131317 70%, #0c0c0f 100%); overflow: hidden; cursor: grab; user-select: none; }
+.cxe-3d-stage:active { cursor: grabbing; }
+.cxe-3d-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 55%, rgba(0, 0, 0, .45) 100%); }
+.cxe-3d-scene { position: absolute; left: 50%; top: 50%; width: min(58%, 420px); aspect-ratio: 4 / 3; transform-style: preserve-3d; transition: transform .06s linear; will-change: transform; margin: -21% 0 0 -29%; }
+.cxe-3d-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 24px 60px rgba(0, 0, 0, .6), 0 0 0 1px rgba(124, 140, 255, .18); transform: translateZ(40px); backface-visibility: visible; pointer-events: none; }
+.cxe-3d-floor { position: absolute; left: 8%; right: 8%; top: 104%; height: 2px; background: linear-gradient(90deg, transparent, rgba(124, 140, 255, .55), transparent); transform: rotateX(90deg); box-shadow: 0 0 26px rgba(124, 140, 255, .5); }
+.cxe-3d-hint { position: absolute; left: 12px; bottom: 10px; font-size: 11.5px; color: rgba(255, 255, 255, .6); background: rgba(0, 0, 0, .35); padding: 3px 8px; border-radius: 8px; z-index: 2; }
+.cxe-3d-foot { display: flex; align-items: center; gap: 8px; padding: 14px 18px 16px; }
+.cxe-3d-foot .cvs-back { height: 32px; padding: 0 12px; border-radius: 9px; border: 0; background: rgba(255, 255, 255, .07); color: #e6e9f2; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+.cxe-3d-foot .cvs-back:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.cxe-3d-foot .cvs-back.on { background: rgba(124, 140, 255, .22); color: #dfe5ff; }
+
+/* ---- 快捷开始卡片流光 ---- */
+.cxe-start-card { position: relative; overflow: hidden; }
+.cxe-start-card > div { position: relative; z-index: 2; }
+.cxe-card-fx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 1; }
+.cxe-start-card:hover { border-color: rgba(124, 180, 255, .32) !important; }

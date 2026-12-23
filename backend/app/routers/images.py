@@ -45,6 +45,36 @@ def image_models():
                        "checkpoint": comfy_cfg.get("checkpoint") or "", "unet": comfy_cfg.get("unet") or ""}}
 
 
+@router.get("/api/videos/models")
+async def video_models():
+    """画布视频生成器可选模型：本机可运行视频工作流（文生/首尾帧/多参考）+ 已配置的 API 视频模型。"""
+    local = []
+    try:
+        from .. import workflows as wf_mod
+        cat = await wf_mod.catalog()
+        for w in (cat or []):
+            if (w.get("use") or "") != "video":
+                continue
+            req = w.get("required") or {}
+            if req.get("videos") or req.get("audios"):
+                continue
+            if not w.get("runnable", True):
+                continue
+            local.append({"id": w.get("id"), "name": w.get("name") or w.get("id"),
+                          "desc": w.get("description") or "", "images": int(req.get("images") or 0)})
+    except Exception:
+        pass
+    rows = db.query("SELECT * FROM providers ORDER BY created_at")
+    api = []
+    for r in rows:
+        if (r.get("kind") or "") != "video":
+            continue
+        ms = db.jload(r.get("models"), [])
+        if ms:
+            api.append({"provider_id": r["id"], "provider_name": r.get("name") or "", "models": ms, "base_url": r.get("base_url") or ""})
+    return {"local": local, "api": api, "active": db.get_setting("active_video", {}) or {}}
+
+
 @router.get("/api/assets")
 def list_assets(project_id: Optional[str] = None, kind: Optional[str] = None):
     if project_id:

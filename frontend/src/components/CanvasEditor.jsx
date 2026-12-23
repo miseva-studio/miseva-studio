@@ -9,6 +9,9 @@ import CanvasGenPanel from './CanvasGenPanel.jsx'
 import CanvasCinemaModal from './CanvasCinemaModal.jsx'
 import CanvasCropModal from './CanvasCropModal.jsx'
 import CanvasSubjectModal from './CanvasSubjectModal.jsx'
+import CanvasTimeline from './CanvasTimeline.jsx'
+import Canvas3DModal from './Canvas3DModal.jsx'
+import CanvasNewFx from './CanvasNewFx.jsx'
 import { TOOL_PRESETS, MARKETING_PRESETS } from '../hooks/useCanvasGen.js'
 import { PRESET_LIST, MORE_TOOLS } from '../canvasTools.js'
 
@@ -110,6 +113,8 @@ export default function CanvasEditor(P) {
   const [searchModels, setSearchModels] = useState(null)
   const [searchWfs, setSearchWfs] = useState(null)
   const [moreSub, setMoreSub] = useState('')
+  const [timelineOpen, setTimelineOpen] = useState(false)
+  const [box3d, setBox3d] = useState(null)
   const downloadText = (n) => {
     try {
       const blob = new Blob([n.text || ''], { type: 'text/plain;charset=utf-8' })
@@ -340,6 +345,23 @@ export default function CanvasEditor(P) {
     try { await navigator.clipboard.writeText(txt); flashTip(okMsg || '已复制到剪贴板') }
     catch (e) { flashTip('复制失败，请手动复制：' + (e.message || '')) }
   }
+  const reorderClip = (id, dir, track) => {
+    const list = nodes.filter(n => n.type === track && n.url).slice().sort((a, b) => (a.x - b.x) || (a.y - b.y))
+    const i = list.findIndex(x => x.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= list.length) return
+    const a = list[i], b = list[j]
+    setNodes(ns => ns.map(x => x.id === a.id ? { ...x, x: b.x, y: b.y } : (x.id === b.id ? { ...x, x: a.x, y: a.y } : x)))
+  }
+  const timelineExport = (urls) => {
+    if (!urls || urls.length < 2) { flashTip('至少需要 2 段视频才能拼接导出'); return }
+    runConcat(urls)
+  }
+  const open3d = () => {
+    const img = (selNodeObj && selNodeObj.type === 'image' && selNodeObj.url) ? selNodeObj : nodes.slice().reverse().find(x => x.type === 'image' && x.url)
+    if (!img) { flashTip('请先生成或选中一张图片，再用 3D 预览'); return }
+    setBox3d({ url: img.url, name: img.name || '图片', id: img.id })
+  }
   const recentNodes = nodes.filter(n => n.url || (n.text || '').trim()).slice().reverse()
   const SEARCH_CMDS = [
     { ic: '▧', t: '新建图片节点', fn: () => toolAction('image') },
@@ -524,6 +546,7 @@ export default function CanvasEditor(P) {
                   {n.locked && <div className="cxe-lockdot" title="已锁定" />}
                   <div className="cxe-node-head">
                     <span className="cxe-node-tag">{tagIcon[n.type] || '◇'}</span>
+                    {(n.planLocked || n.source === 'studio') && <span className="cxe-node-lock" title="来自项目 / 短剧工作室：生成参数跟随项目创作方案">🔒</span>}
                     {nameEdit === n.id ? (
                       <input className="cxe-node-name-in" autoFocus value={n.name || ''} placeholder="输入名称…" title="回车保存，Esc 取消"
                         onFocus={e => e.target.select()}
@@ -779,6 +802,7 @@ export default function CanvasEditor(P) {
                   else if (s.k === '模板') openWf()
                   else startFrom(s.k)
                 }}>
+                  <CanvasNewFx card />
                   <div className="cxe-start-ic" style={{ background: s.g }}>{s.ic}</div>
                   <div className="cxe-start-t">{s.t}</div>
                   <div className="cxe-start-s">{s.s}</div>
@@ -790,7 +814,7 @@ export default function CanvasEditor(P) {
 
         <div className="cxe-rail">
           <div className="cxe-rail-icons">
-              {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); return } if (t.k === 'timeline' || t.k === '3d') { flashTip('该功能暂不可用'); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
+              {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '') + (t.k === 'timeline' && timelineOpen ? ' on' : '') + (t.k === '3d' && box3d ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); return } if (t.k === 'timeline') { setTimelineOpen(v => !v); return } if (t.k === '3d') { open3d(); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
             <div className="cxe-rail-sp" />
             {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
           </div>
@@ -840,6 +864,11 @@ export default function CanvasEditor(P) {
             <button title="重置视图（回到原点）" onClick={resetView}>⟲</button>
           </div>
         )}
+        {timelineOpen && (
+          <CanvasTimeline nodes={nodes} onClose={() => setTimelineOpen(false)} onReorder={reorderClip} onDelete={(id) => delNode(id)}
+            onPreview={(url) => { const n = nodes.find(x => x.url === url); if (n) focusNode(n) }}
+            onSelect={(id) => setSelNode(id)} onExport={timelineExport} />
+        )}
         {!dragging && (() => {
           const gn = nodes.find(x => x.id === gen.nodeId)
           if (!gn || !['image', 'video', 'audio', 'text'].includes(gn.type)) return null
@@ -856,7 +885,7 @@ export default function CanvasEditor(P) {
             const above = (gn.y * zoom + pan.y) - ph - 22
             py = above > 12 ? above : Math.max(12, sh - ph - 10)
           }
-          return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pos={{ left: Math.round(px), top: Math.round(py) }} />
+          return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pid={pid} pos={{ left: Math.round(px), top: Math.round(py) }} />
         })()}
         <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="与 AI 对话">
           <span className="cxe-ai-ic">✦</span> 与 AI 对话
@@ -1172,6 +1201,10 @@ export default function CanvasEditor(P) {
             </div>
           </div>
         </div>
+      )}
+      {box3d && (
+        <Canvas3DModal url={box3d.url} name={box3d.name} onClose={() => setBox3d(null)}
+          onPanorama={() => { const n = nodes.find(x => x.id === box3d.id); setBox3d(null); if (n) activateTool(n, 'panorama') }} />
       )}
       {preview && (
         <div className="cxe-mask preview" onMouseDown={() => setPreview('')}>

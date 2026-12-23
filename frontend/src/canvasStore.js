@@ -163,6 +163,7 @@ export function cvScriptNode(script, x, y) {
   return {
     id: 'ns_' + script.id, type: 'script', x: Math.round(x), y: Math.round(y),
     scriptId: script.id, title: script.title || '未命名剧本', text: String(script.content || '').slice(0, 4000),
+    source: 'studio', planLocked: true,
   }
 }
 export function cvShotNode(s, x, y, thumb) {
@@ -171,6 +172,7 @@ export function cvShotNode(s, x, y, thumb) {
     shotId: s.id, idx: s.idx, title: s.title || '', scene: s.scene || '', shotSize: s.shot_size || '',
     prompt: s.prompt || '', description: s.description || '', dialogue: s.dialogue || '',
     assetId: s.asset_id || '', thumb: thumb || '',
+    source: 'studio', planLocked: true,
   }
 }
 export function cvMergeNodes(oldNodes, newNodes) {
