@@ -209,7 +209,7 @@ def list_experts():
     return rows
 
 
-EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@e6c7985/seed/experts.json"
+EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@3bf2708/seed/experts.json"
 EXPERT_SEED_FALLBACK_URLS = [
     EXPERT_SEED_URL,
     "https://ghproxy.net/https://raw.githubusercontent.com/miseva-studio/miseva-studio/main/seed/experts.json",
