@@ -315,10 +315,16 @@ if os.path.isdir(os.path.join(FRONTEND_DIST, "assets")):
 def spa(full_path: str):
     if full_path.startswith("api/"):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
-    target = os.path.join(FRONTEND_DIST, full_path) if full_path else os.path.join(FRONTEND_DIST, "index.html")
-    if full_path and os.path.isfile(target):
+    # 仅允许返回前端构建目录内的真实文件（防路径穿越，如 /../../etc/passwd）
+    try:
+        base = os.path.realpath(FRONTEND_DIST)
+        target = os.path.realpath(os.path.join(base, full_path)) if full_path else os.path.join(base, "index.html")
+        inside = target == base or target.startswith(base + os.sep)
+    except Exception:
+        inside, target = False, ""
+    if full_path and inside and os.path.isfile(target):
         return FileResponse(target)
-    index = os.path.join(FRONTEND_DIST, "index.html")
+    index = os.path.join(base, "index.html")
     if os.path.isfile(index):
         return FileResponse(index, headers={"Cache-Control": "no-cache, no-store, must-revalidate"})
     return JSONResponse({"detail": "frontend not built"})

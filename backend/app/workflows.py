@@ -329,13 +329,16 @@ def _decode_images(project_id, images):
             except Exception:
                 continue
         elif s.startswith("/media/"):
-            p = os.path.join(db.DATA_DIR, "assets", s[len("/media/"):])
-            if os.path.isfile(p):
+            # 仅允许读取素材目录内的真实文件（防路径穿越）
+            try:
+                base = os.path.realpath(os.path.join(db.DATA_DIR, "assets"))
+                p = os.path.realpath(os.path.join(base, s[len("/media/"):]))
+                ok = (p == base or p.startswith(base + os.sep)) and os.path.isfile(p)
+            except Exception:
+                ok, p = False, ""
+            if ok:
                 data = open(p, "rb").read()
                 ext = os.path.splitext(p)[1].lstrip(".") or "png"
-        elif os.path.isfile(s):
-            data = open(s, "rb").read()
-            ext = os.path.splitext(s)[1].lstrip(".") or "png"
         if data:
             out.append((data, f"ai_{db.uid()}_{i}.{ext}", ext))
     return out

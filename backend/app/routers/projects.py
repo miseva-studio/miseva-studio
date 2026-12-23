@@ -1,4 +1,4 @@
-﻿"""设置与项目路由。"""
+"""设置与项目路由。"""
 import json
 import os
 import re

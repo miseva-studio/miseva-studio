@@ -1,4 +1,4 @@
-﻿"""导演台：模型目录、动态参数、提示词机检/修正、多版本选片（takes）。"""
+"""导演台：模型目录、动态参数、提示词机检/修正、多版本选片（takes）。"""
 import asyncio
 import json
 import os

@@ -415,6 +415,26 @@ def _all_roots(files):
     return out
 
 
+def _assert_public_url(u: str):
+    """SSRF 防护：仅允许公网 http(s) 地址，拒绝本机 / 内网 / 链路本地地址。"""
+    import ipaddress, socket
+    from urllib.parse import urlparse
+    p = urlparse(u)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise HTTPException(400, "请输入以 http(s):// 开头的技能 URL")
+    try:
+        infos = socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == "https" else 80))
+    except Exception:
+        raise HTTPException(400, "无法解析该域名")
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except Exception:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise HTTPException(400, "不支持访问本机或内网地址")
+
+
 def _fetch_url_files(url: str):
     """从 URL 抓取技能文件：支持 GitHub tree/blob 链接、raw 链接与直链 SKILL.md。"""
     u = url.strip()
@@ -447,6 +467,7 @@ def _fetch_url_files(url: str):
         return {"SKILL.md": text}
     if not re.match(r"^https?://", u):
         raise HTTPException(400, "请输入以 http(s):// 开头的技能 URL")
+    _assert_public_url(u)
     try:
         req = urllib.request.Request(u, headers={"User-Agent": "aistudio-skills/1.0"})
         with urllib.request.urlopen(req, timeout=15) as r:

@@ -41,10 +41,18 @@ def _ver_tuple(v):
 
 
 async def _fetch_manifest(url):
+    from urllib.parse import urlparse
+    u = urlparse(url)
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" and not (u.scheme == "http" and host in ("127.0.0.1", "localhost")):
+        raise RuntimeError("清单地址必须为 https")
     async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
         r = await client.get(url)
         r.raise_for_status()
         return r.json()
+
+
+_UPDATE_TRUSTED_HOSTS = {"github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"}
 
 
 @router.get("/api/update/check")
@@ -73,11 +81,17 @@ async def update_apply(req: Request):
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
     url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
+    from urllib.parse import urlparse
     try:
         b = await req.json()
     except Exception:
         b = {}
     if b.get("manifest"):
+        mu = urlparse(str(b["manifest"]))
+        mh = (mu.hostname or "").lower()
+        cfg_h = (urlparse(url).hostname or "").lower() if url else ""
+        if mu.scheme != "https" or (mh not in _UPDATE_TRUSTED_HOSTS and mh != cfg_h):
+            raise HTTPException(400, "不受信任的升级清单地址")
         url = b["manifest"]
     if not url:
         raise HTTPException(400, "未配置更新源（manifest URL）")
@@ -91,14 +105,23 @@ async def update_apply(req: Request):
         return {"ok": True, "changed": False, "version": cur}
     if not pkg:
         raise HTTPException(400, "清单未提供升级包地址（url）")
+    pu = urlparse(pkg)
+    ph = (pu.hostname or "").lower()
+    mh2 = (urlparse(url).hostname or "").lower()
+    if pu.scheme != "https" or (ph not in _UPDATE_TRUSTED_HOSTS and ph != mh2):
+        raise HTTPException(400, "清单中的升级包地址不受信任")
     tmp = "/tmp/aistudio_update_%d.tgz" % int(time.time())
     try:
+        total = 0
         async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
             async with client.stream("GET", pkg) as r:
                 if r.status_code >= 400:
                     raise RuntimeError("HTTP %d" % r.status_code)
                 with open(tmp, "wb") as f:
                     async for chunk in r.aiter_bytes():
+                        total += len(chunk)
+                        if total > 200 * 1024 * 1024:
+                            raise RuntimeError("升级包过大")
                         f.write(chunk)
     except Exception as e:
         raise HTTPException(502, "下载升级包失败：" + str(e)[:160])
@@ -118,7 +141,12 @@ async def update_apply(req: Request):
                     nm = mem.name.lstrip("./")
                     if nm.startswith("/") or ".." in nm.split("/"):
                         raise RuntimeError("升级包包含非法路径")
-                tf.extractall("/opt/aistudio")
+                    if not (mem.isfile() or mem.isdir()):
+                        raise RuntimeError("升级包包含非法成员（链接/设备）")
+                try:
+                    tf.extractall("/opt/aistudio", filter="data")
+                except TypeError:
+                    tf.extractall("/opt/aistudio")
         finally:
             try: os.remove(tmp)
             except Exception: pass

@@ -584,7 +584,14 @@ async def _run_concat(tid, project_id, videos, name):
         for v in videos:
             if not v.startswith("/media/"):
                 raise RuntimeError("仅支持画布/素材库内的视频（/media/...）")
-            p = os.path.join(cfg.ASSET_DIR, v[len("/media/"):])
+            try:
+                _abase = os.path.realpath(cfg.ASSET_DIR)
+                p = os.path.realpath(os.path.join(_abase, v[len("/media/"):]))
+                _inside = p == _abase or p.startswith(_abase + os.sep)
+            except Exception:
+                _inside, p = False, ""
+            if not _inside:
+                raise RuntimeError("非法视频路径：" + v)
             if not os.path.isfile(p):
                 raise RuntimeError("视频文件不存在：" + v)
             dur, has_a = _ffprobe_info(p)
