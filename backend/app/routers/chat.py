@@ -6,7 +6,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from .. import db, llm
+from .. import db, llm, skill_engine
 from ..common import _CANCELLED, _is_cancelled, _llm_done, _llm_fail, _llm_task, sse
 
 router = APIRouter()
@@ -787,9 +787,6 @@ def _build_system(expert_id, kb_id, query, note="", project_brief="", studio_bri
         project_brief = ""
     if project_brief:
         parts.append(project_brief)
-    ep = _expert_prompt(expert_id, query)
-    if ep:
-        parts.append(ep)
     kp = _kb_prompt(kb_id, query)
     if kp:
         parts.append(kp)
@@ -972,6 +969,18 @@ async def chat(req: Request):
                 base_sys = base_sys + _cc["text"]
         except Exception:
             pass
+        # 统一技能引擎：对话页手选专家；剧本医生按用途自动映射（项目可覆盖）
+        _eff_expert = ""
+        if studio:
+            if not (expert_id and db.one("SELECT id FROM experts WHERE id=?", (expert_id,))):
+                _eff_expert = skill_engine.resolve_expert("studio_doctor", pid)
+            else:
+                _eff_expert = expert_id
+        else:
+            _eff_expert = expert_id
+        _skill_ctx = skill_engine.build_context(_eff_expert, content, pipeline=studio, mode="tools") if _eff_expert else None
+        if _skill_ctx:
+            base_sys = base_sys + "\n\n" + _skill_ctx["text"]
         msgs = [{"role": "system", "content": base_sys}] + history
         images = b.get("images") or []
         if images and isinstance(images, list):
@@ -983,13 +992,16 @@ async def chat(req: Request):
                 msgs[-1] = {**msgs[-1], "content": part}
             else:
                 images = []
-        msgs_plain = [{"role": "system", "content": base_sys}] + history
+        _sys_plain = skill_engine.with_fallback_text(base_sys, _skill_ctx) if _skill_ctx else base_sys
+        msgs_plain = [{"role": "system", "content": _sys_plain}] + history
         full = ""
         reasoning = ""
         got = False
         _gone = False
         try:
-            async for _kind, delta in llm.chat_stream_events(provider, model, msgs):
+            _stream_iter = (skill_engine.stream_chat(provider, model, msgs, _skill_ctx)
+                            if _skill_ctx else llm.chat_stream_events(provider, model, msgs))
+            async for _kind, delta in _stream_iter:
                 if _is_cancelled(_tid_chat):
                     break
                 try:
@@ -1001,6 +1013,9 @@ async def chat(req: Request):
                 if _kind == "reasoning":
                     reasoning += delta
                     yield sse("reasoning", {"text": delta})
+                    continue
+                if _kind == "info":
+                    yield sse("info", delta if isinstance(delta, dict) else {"message": str(delta)})
                     continue
                 got = True
                 full += delta

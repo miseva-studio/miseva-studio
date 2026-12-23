@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import db, kb_sync, llm, seg_archive, stale
+from .. import db, kb_sync, llm, seg_archive, skill_engine, stale
 from ..common import _chk_cancel, _llm_done, _llm_fail, _llm_task, create_task, extract_json
 from ..rules import _preset_prompt, _rules
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx
@@ -254,19 +254,23 @@ async def gen_storyboard(pid: str, req: Request):
         raise HTTPException(400, "请先在「接口配置 → 写作与分镜」配置大模型")
     instruction = b.get("instruction") or "按剧情节奏拆分，每个镜头 2-5 秒，镜头数量按内容自适应。"
     _ctx_sb = compose_prompt_context("storyboard", script=script)
+    _sk_sb = skill_engine.prepare("storyboard", pid, (script.get("title") or "") + " " + (script.get("content") or "")[:1500])
+    _sys_sb = ((_rules().get("storyboard_prompt") or "").strip() or STORYBOARD_SYSTEM) + _ctx_sb["text"]
+    if _sk_sb:
+        _sys_sb += "\n\n" + _sk_sb["text"]
     msgs = [
-        {"role": "system", "content": ((_rules().get("storyboard_prompt") or "").strip() or STORYBOARD_SYSTEM) + _ctx_sb["text"]},
+        {"role": "system", "content": _sys_sb},
         {"role": "user", "content": f"剧本标题：{script['title']}\n\n{script['content']}\n\n分镜要求：{instruction}"},
     ]
     try:
-        text = await llm.chat_once(provider, model, msgs, temperature=0.4)
+        text = await skill_engine.run_once(provider, model, msgs, _sk_sb, temperature=0.4)
     except Exception as e:
         bk = db.get_setting("backup_llm", {}) or {}
         bk_p = llm.get_provider(bk.get("provider_id")) if bk.get("provider_id") else None
         bk_model = (bk.get("model") or (bk_p["models"][0] if bk_p and bk_p.get("models") else "")) if bk_p else ""
         if bk.get("enabled") and bk_p and bk_model:
             try:
-                text = await llm.chat_once(bk_p, bk_model, msgs, temperature=0.4)
+                text = await skill_engine.run_once(bk_p, bk_model, msgs, _sk_sb, temperature=0.4)
             except Exception as e2:
                 _llm_fail(_tid_sb, f"主接口 {str(e)[:100]}；备用接口 {str(e2)[:100]}")
                 raise HTTPException(500, f"生成分镜失败：主接口 {str(e)[:100]}；备用接口 {str(e2)[:100]}")
@@ -466,6 +470,9 @@ async def resplit_scripts(pid: str, req: Request):
         chunks = _script_chunks(content, 9000)
         sys_prompt = (rules.get("resplit_prompt") or "").strip() or RESPLIT_SYSTEM
         sys_prompt += compose_prompt_context("resplit", rules=rules, extra={"pid": pid, "text": content[:3000]})["text"]
+        _sk_rs = skill_engine.prepare("resplit", pid, content[:2000])
+        if _sk_rs:
+            sys_prompt += "\n\n" + _sk_rs["text"]
         for ci, chunk in enumerate(chunks, 1):
             msgs = [
                 {"role": "system", "content": sys_prompt},
@@ -474,7 +481,7 @@ async def resplit_scripts(pid: str, req: Request):
             eps, last_err = [], ""
             for attempt in range(2):
                 try:
-                    text = await llm.chat_once(provider, model, msgs, temperature=0.4, max_tokens=8000 if attempt == 0 else 4096)
+                    text = await skill_engine.run_once(provider, model, msgs, _sk_rs, temperature=0.4, max_tokens=8000 if attempt == 0 else 4096)
                     data = extract_json(text)
                     eps = [e for e in (data.get("episodes") or []) if isinstance(e, dict) and (e.get("content") or "").strip()]
                     if eps:

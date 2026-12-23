@@ -31,10 +31,17 @@ const SOURCES = [
   ['prompts', '已有 H3 提示词', '导入完整提示词，直接建段', '⌘'],
 ]
 const DEFAULTS_KEY = 'aistudio_plan_defaults_v1'
+const EXPERT_ROLE_ROWS = [
+  ['script', '剧本 / 剧本医生', '剧本创作类 Agent（拆集、剧本医生、重新分集）'],
+  ['storyboard', '分镜 / 拆镜', '一键解析剧本、剧本转分镜'],
+  ['prompt', '提示词', '镜头提示词生成 / 修正、资产提取与优化'],
+  ['video', '视频与声音', '动作、审片等视频相关 Agent'],
+]
 const EMPTY = {
   mode: 'quick', source: 'import', text: '', idea: '', promptText: '',
   projectName: '', workType: '', aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '',
   videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '',
+  expertMap: {},
 }
 const DEFAULT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'action', 'seam', 'promptStyle', 'promptNote']
 
@@ -46,6 +53,7 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
   const [provs, setProvs] = useState([])
   const [wfList, setWfList] = useState([])
   const [promptModels, setPromptModels] = useState([])
+  const [experts, setExperts] = useState([])
   const [savedDefaults, setSavedDefaults] = useState(null)
   const [busy, setBusy] = useState('')
   const [checkOpen, setCheckOpen] = useState(false)
@@ -67,6 +75,7 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
       if (!srv.text && cur && !cur.__draft && cur.content) base.text = cur.content
       base.projectName = (project && project.name) || srv.projectName || base.projectName || ''
       base.aspects = Array.isArray(base.aspects) && base.aspects.length ? base.aspects : [base.aspect || '9:16']
+      base.expertMap = (base.expertMap && typeof base.expertMap === 'object' && !Array.isArray(base.expertMap)) ? base.expertMap : {}
       if (!base.aspect) base.aspect = base.aspects[0] || '9:16'
       if (base.source === 'prompts') base.source = 'prompts'
       stRef.current = base
@@ -94,6 +103,9 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
     })
     get('/api/rules/models').catch(() => null).then(m => {
       if (alive && m) setPromptModels(((m.models) || []).filter(Boolean))
+    })
+    get('/api/experts').catch(() => []).then(list => {
+      if (alive) setExperts(Array.isArray(list) ? list : [])
     })
     return () => { alive = false }
   }, [pid])
@@ -532,6 +544,26 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
               )}
               <span className="pw-hint">使用当前模型的写法与格式；需要时可给分集单独设置写法。</span>
             </div>
+
+            <div className="pw-sep" />
+            <div className="pw-sub-head"><b>专家技能映射</b><span>各 Agent 默认自动挂载对应专家技能；可单独指定或关闭</span></div>
+            <div className="pw-grid2">
+              {EXPERT_ROLE_ROWS.map(([role, label, desc]) => {
+                const em = (st.expertMap && typeof st.expertMap === 'object') ? st.expertMap : {}
+                return (
+                  <div className="pw-field-col" key={role}>
+                    <span className="pw-flabel">{label}</span>
+                    <select className="pw-input" value={em[role] || ''} onChange={e => applySt({ expertMap: { ...em, [role]: e.target.value } })} aria-label={label + ' 专家技能'}>
+                      <option value="">自动（按专家名匹配）</option>
+                      <option value="none">不使用技能</option>
+                      {experts.map(ex => <option key={ex.id} value={ex.id}>{(ex.avatar ? ex.avatar + ' ' : '') + (ex.name || ex.id)}{ex.skills != null ? '（' + ex.skills + ' 技能）' : ''}</option>)}
+                    </select>
+                    <span className="pw-hint">{desc}</span>
+                  </div>
+                )
+              })}
+            </div>
+            {!experts.length && <span className="pw-hint">还没有专家：可先到「专家 Skill」页点「⚡ 获取官方专家与技能」。</span>}
           </div>
           <div className="pw-foot-hint">设置只保存为项目偏好，不会调用接口或生成内容；格式：{fmtLabel}。真正制作仍在「导演台」按段进行。</div>
         </>

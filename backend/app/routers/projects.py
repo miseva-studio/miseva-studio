@@ -177,6 +177,8 @@ async def set_project_plan(pid: str, req: Request):
     for k, v in b.items():
         if k in ("mode", "source", "text", "idea", "promptText", "projectName", "workType", "aspect", "language", "region", "videoModel", "promptModel", "format", "aesthetic", "styleNote", "action", "seam", "promptStyle", "promptNote"):
             safe[k] = str(v)[:2000000] if isinstance(v, str) else v
+        elif k == "expertMap" and isinstance(v, dict):
+            safe[k] = {str(kk)[:24]: str(vv)[:64] for kk, vv in v.items() if isinstance(kk, str) and isinstance(vv, (str, int))}
         elif k == "aspects" and isinstance(v, list):
             safe[k] = [str(x)[:16] for x in v][:12]
     cur = db.get_setting("plan_" + pid, {}) or {}

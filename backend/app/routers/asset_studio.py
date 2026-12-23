@@ -7,7 +7,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import assets_lib, comfy, config as cfg, db, kb_sync, llm
+from .. import assets_lib, comfy, config as cfg, db, kb_sync, llm, skill_engine
 from ..common import _llm_done, _llm_fail, _llm_task, create_task, update_task
 from ..rules import _rules
 from ..preset_engine import asset_preset_hint, compose_prompt_context, negative_prompts
@@ -162,14 +162,17 @@ async def extract_assets(pid: str, req: Request):
     )
     _r_ext = _rules()
     sys_prompt = sys_prompt + compose_prompt_context("asset_extract", rules=_r_ext, script=script, extra={"pid": pid})["text"] + asset_preset_hint(_r_ext)
+    _sk_ex = skill_engine.prepare("asset_extract", pid, (script.get("title") or "") + " " + content[:1500])
+    if _sk_ex:
+        sys_prompt += "\n\n" + _sk_ex["text"]
     user_prompt = f"剧本标题：{script.get('title') or ''}\n\n【剧本正文】\n{content[:12000]}\n"
     if shot_txt:
         user_prompt += f"\n【本集分镜（供参考）】\n{shot_txt[:6000]}\n"
     try:
-        text = await llm.chat_once(
+        text = await skill_engine.run_once(
             provider, model,
             [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user_prompt}],
-            temperature=0.3, max_tokens=16000,
+            _sk_ex, temperature=0.3, max_tokens=16000,
         )
     except Exception as e:
         _llm_fail(_tid_ex, f"素材清单分析失败：{str(e)[:200]}")
@@ -313,6 +316,9 @@ async def optimize_assets(pid: str, req: Request):
     )
     _r_opt = _rules()
     sys_prompt = sys_prompt + compose_prompt_context("asset_optimize", rules=_r_opt, extra={"pid": pid, "text": " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)})["text"] + asset_preset_hint(_r_opt)
+    _sk_opt = skill_engine.prepare("asset_optimize", pid, " ".join(((a.get("name") or "") + " " + ((db.jload(a.get("meta"), {}) or {}).get("desc") or "")) for a in targets)[:1500])
+    if _sk_opt:
+        sys_prompt += "\n\n" + _sk_opt["text"]
     for i in range(0, len(targets), 12):
         batch = targets[i:i + 12]
         arr = []
@@ -323,10 +329,10 @@ async def optimize_assets(pid: str, req: Request):
                 "name": a.get("name") or "", "desc": m.get("desc") or "", "prompt": a.get("prompt") or "",
             })
         try:
-            text = await llm.chat_once(
+            text = await skill_engine.run_once(
                 provider, model,
                 [{"role": "system", "content": sys_prompt}, {"role": "user", "content": json.dumps(arr, ensure_ascii=False)}],
-                temperature=0.4, max_tokens=10000,
+                _sk_opt, temperature=0.4, max_tokens=10000,
             )
             data = _parse_json(text)
         except Exception as e:

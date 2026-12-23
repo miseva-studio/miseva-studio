@@ -6,7 +6,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import comfy, config as cfg, db, kb_sync, llm, seg_archive, stale
+from .. import comfy, config as cfg, db, kb_sync, llm, seg_archive, skill_engine, stale
 from ..common import _chk_cancel, _is_cancelled, _llm_done, _llm_fail, _llm_task, add_asset, create_task, extract_json, normalize_prompt_sections, translate_prompt_cn, update_task
 from ..rules import _rules
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -970,6 +970,9 @@ async def shot_prompt_generate(sid: str, req: Request):
         ) % (_fmt_zh, (" " + _frame_rule) if _frame_rule else "")
     _ctx_pg = compose_prompt_context("prompt", rules=_rules_pg, shot=s, script=sc, model=_pg_model)
     sys = sys + _ctx_pg["text"]
+    _sk_pg = skill_engine.prepare("prompt", s.get("project_id"), ((seg.get("content") or s.get("description") or "")[:800] + " " + instruction))
+    if _sk_pg:
+        sys = sys + "\n\n" + _sk_pg["text"]
     user_txt = (
         f"项目：{proj.get('name') or '未命名项目'}\n剧集：{sc.get('title') or '未命名'}\n"
         f"段落 {seg.get('idx') or ''}：{seg.get('title') or s.get('title') or ''}\n"
@@ -1000,7 +1003,7 @@ async def shot_prompt_generate(sid: str, req: Request):
     else:
         user_txt += "请直接输出 H3 三栏提示词正文（integrated_multimodal_description / overall_soundscape / non_diegetic_music，栏名各起一行加英文冒号）："
     try:
-        out = await llm.chat_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user_txt}], temperature=0.5)
+        out = await skill_engine.run_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user_txt}], _sk_pg, temperature=0.5)
     except Exception as e:
         _llm_fail(_tid_pg, f"生成提示词失败：{str(e)[:200]}")
         raise HTTPException(502, f"生成提示词失败：{str(e)[:200]}")

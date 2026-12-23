@@ -7,7 +7,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, llm, model_catalog, video_ai, workflows, stale
+from .. import config as cfg, db, llm, model_catalog, skill_engine, video_ai, workflows, stale
 from ..rules import _rules
 from ..common import _llm_done, _llm_fail, _llm_task, normalize_prompt_sections, translate_prompt_cn
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -381,9 +381,12 @@ async def prompt_fix(sid: str, req: Request):
         )
     _ctx_pf = compose_prompt_context("prompt_fix", rules=_rules_pf, shot=shot, model=_model_pf)
     sys = sys + _ctx_pf["text"]
+    _sk_pf = skill_engine.prepare("prompt_fix", shot.get("project_id"), prompt[:1200])
+    if _sk_pf:
+        sys = sys + "\n\n" + _sk_pf["text"]
     user = f"当前提示词：\n{prompt[:6000]}\n\n本段可用参考素材：\n" + ("\n".join(slot_lines) or "（暂无绑定素材）")
     try:
-        out = await llm.chat_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user}], temperature=0.3)
+        out = await skill_engine.run_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user}], _sk_pf, temperature=0.3)
     except Exception as e:
         _llm_fail(_tid_pf, f"提示词修正失败：{str(e)[:200]}")
         raise HTTPException(502, f"提示词修正失败：{str(e)[:200]}")

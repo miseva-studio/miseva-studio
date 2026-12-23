@@ -292,7 +292,7 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
     if task in ("asset_optimize", "asset_extract") and isinstance(extra, dict) and extra.get("kind"):
         rlines.append("- 本次资产类型：%s（按该类型模板写提示词/描述）" % extra.get("kind"))
     if rlines:
-        blocks.append("【写作规则（当前设置，必须遵守）】\n" + "\n".join(rlines))
+        blocks.append("【写作规则（当前设置，必须遵守；输出格式类要求以技能/调用方的格式为准）】\n" + "\n".join(rlines))
 
     # 2) 预设库（已启用/默认预设 + 方案指定 + 按剧本/镜头文本自动适配）
     cats = TASK_PRESET_CATS.get(task, [])

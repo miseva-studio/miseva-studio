@@ -80,6 +80,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')
+  const [note, setNote] = useState('')
   const [jump, setJump] = useState(null)
   const cidRef = useRef('')
   const taRef = useRef(null)
@@ -131,6 +132,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
     setJump(null)
     const mySid = script.id || ''
     setErr('')
+    setNote('')
     if (raw === undefined) setInput('')
     setSending(true)
     setMsgs(m => [...m, { role: 'user', content: raw === undefined ? text : text.split('\n')[0] }, { role: 'assistant', content: '', _stream: true, sid: mySid }])
@@ -152,6 +154,7 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
           acc += d.text || ''
           setMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + d.text }; return c })
         }
+        if (ev === 'info') setNote((d && (d.message || d)) || '')
         if (ev === 'error') setErr(d.message || '调用失败，请重试')
       })
       if (sidRef.current !== mySid) return
@@ -205,7 +208,8 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
             )}
           </div>
         ))}
-        {err && <div className="sbx-as-err">{err}</div>}
+        {note && sending && <div className="scr-apply-hint" style={{ padding: '2px 10px' }}>{note}</div>}
+        {err && <div className="sbx-as-err">{err}</div>}}
         {jump && jump.idx >= 0 && (
           <div className="scr-jump-tip">
             <span>跳转到第 {jump.n} 集后即可修改</span>
