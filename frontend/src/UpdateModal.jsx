@@ -137,7 +137,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings, relo
                 <div className="upd-b-title">
                   {hasUpd ? '有可用更新' : (upd && upd.error ? '无法检查更新' : '已是最新版本')}
                 </div>
-                <div className="upd-b-sub">
+                <div className="upd-b-sub" title={hasUpd ? `升级包已就绪 · v${upd.latest}` : (upd && upd.error ? upd.error : `当前 v${cur}，暂无可用更新`)}>
                   {hasUpd ? `升级包已就绪 · v${upd.latest}` : (upd && upd.error ? upd.error : `当前 v${cur}，暂无可用更新`)}
                 </div>
               </div>

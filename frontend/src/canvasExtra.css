@@ -1488,3 +1488,10 @@ body:has(.page.cxe) .side-mask { display: none !important; }
 .agent-pop-go:hover { background: rgba(124, 140, 255, .26); border-style: solid; color: #fff; }
 body.light .agent-pop-go { color: #3550a8; background: #eef3ff; border-color: #b9c9f5; }
 body.light .agent-pop-go:hover { background: #dde8ff; color: #17335f; }
+
+/* 版本管理：状态卡按钮固定右侧不随文案/错误信息错位 */
+.upd-banner { align-items: center; }
+.upd-b-main { flex: 1 1 auto; min-width: 0; }
+.upd-b-sub { overflow-wrap: anywhere; word-break: break-word; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.upd-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.upd-actions .upd-btn { flex: 0 0 auto; min-width: 82px; text-align: center; justify-content: center; }
