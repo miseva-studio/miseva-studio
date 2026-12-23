@@ -24,14 +24,14 @@ export default function CanvasEditor(P) {
     selectAll, setActive, setCtx, setCtxSub, setEdges, setEditFor, setEditPrompt, setImpOpen, setImpTab, setNodes, setOpAspect,
     setOpFor, setOpPrompt, setPickOpen, setPreview, setSel, setSelNode, setShowGrid, showGrid, stageRef, startFrom, startLink, toast,
     toolAction, undo, uploadRef, zoom, zoomBy, zoomShow, compareOpen, setCompareOpen, versionsOpen, setVersionsOpen, maskFor,
-    setMaskFor, restoreSnapshot, exportCanvasJSON, importCanvasJSON, runConcat, gen, setGen, activateTool, generate, closeGen, addMenu, setAddMenu, addConnectedNode, gridSplit, multiSize, nodeCtx, setNodeCtx, startConnect, dragging,
+    setMaskFor, restoreSnapshot, exportCanvasJSON, importCanvasJSON, runConcat, gen, setGen, activateTool, generate, closeGen, addMenu, setAddMenu, addConnectedNode, gridSplit, multiSize, nodeCtx, setNodeCtx, startConnect, dragging, setPan,
   } = P
   const A = ArrowIcon || Arrow
   const selNodeObj = nodes.find(n => n.id === selNode)
   /* 画布编辑页固定主题：不随主菜单配色切换 */
   useEffect(() => {
-    document.body.classList.add('cvs-fixed-theme')
-    return () => { document.body.classList.remove('cvs-fixed-theme') }
+    document.body.classList.add('cvs-fixed-theme', 'cvs-editing')
+    return () => { document.body.classList.remove('cvs-fixed-theme', 'cvs-editing') }
   }, [])
   const [menu, setMenu] = useState('')          // 节点工具条下拉：preset | more | marketing
   const [topMore, setTopMore] = useState(false) // 顶部 ⋯ 菜单
@@ -74,7 +74,19 @@ export default function CanvasEditor(P) {
   const [subjModal, setSubjModal] = useState(null)  // 主体弹窗：{ mode, node }
   const [subjMenu, setSubjMenu] = useState(null)    // 主体·添加素材二级菜单：{ nodeId, x, y }
   const [subjRename, setSubjRename] = useState(null)
-  const [fullscreen, setFullscreen] = useState(false) // 画布全屏（默认关闭，点按钮才全屏）
+  /* 画布编辑页沉浸式：顶部栏菜单 / 搜索 / 历史 / 分享 / 工作流模板 / 帮助 */
+  const [titleMenu, setTitleMenu] = useState(false)
+  const [assetMenu, setAssetMenu] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQ, setSearchQ] = useState('')
+  const [histOpen, setHistOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [userMenu, setUserMenu] = useState(false)
+  const [wfOpen, setWfOpen] = useState(false)
+  const [wfList, setWfList] = useState([])
+  const [wfTab, setWfTab] = useState('all')
+  const [wfQ, setWfQ] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
   const downloadText = (n) => {
     try {
       const blob = new Blob([n.text || ''], { type: 'text/plain;charset=utf-8' })
@@ -255,6 +267,60 @@ export default function CanvasEditor(P) {
     setGen(g => ({ ...g, cinema: val }))
     flashTip('已应用 Cinema Kit 参数，点 ↑ 生成时自动拼入提示词')
   }
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') { e.preventDefault(); setSearchQ(''); setSearchOpen(v => !v) }
+      if (e.key === 'Escape') { setSearchOpen(false); setHelpOpen(false); setWfOpen(false); setHistOpen(false); setShareOpen(false); setAssetMenu(false); setTopMore(false); setUserMenu(false); setTitleMenu(false) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const goHome = () => { setActive(null); if (location.hash !== '#/canvas') location.hash = '#/canvas' }
+  const openWf = async () => {
+    setWfOpen(true); setWfQ('')
+    if (!wfList.length) {
+      try { const r = await get('/api/workflows'); setWfList(Array.isArray(r) ? r : []) } catch (e) { flashTip('工作流加载失败：' + e.message) }
+    }
+  }
+  const concatVideos = () => {
+    const concatJob = jobs && jobs.__concat__
+    if (concatJob && concatJob.state === 'running') return
+    const vids = nodes.filter(n => n.type === 'video' && n.url).sort((a, b) => (a.x - b.x) || (a.y - b.y))
+    const pickedV = vids.filter(n => sel.includes(n.id))
+    const use = pickedV.length >= 2 ? pickedV : vids
+    if (use.length < 2) { flashTip('至少需要 2 个有画面的视频节点（按从左到右顺序拼接）'); return }
+    runConcat(use.map(n => n.url))
+  }
+  const focusNode = (n) => {
+    const el = stageRef.current
+    if (n) {
+      const sz = nodeSize(n)
+      if (el) setPan({ x: Math.round(el.clientWidth / 2 - (n.x + sz.w / 2) * zoom), y: Math.round(el.clientHeight / 2 - (n.y + sz.h / 2) * zoom) })
+      setSel([n.id]); setSelNode(n.id)
+    }
+    setSearchOpen(false); setHistOpen(false)
+  }
+  const copyText = async (txt, okMsg) => {
+    try { await navigator.clipboard.writeText(txt); flashTip(okMsg || '已复制到剪贴板') }
+    catch (e) { flashTip('复制失败，请手动复制：' + (e.message || '')) }
+  }
+  const recentNodes = nodes.filter(n => n.url || (n.text || '').trim()).slice().reverse()
+  const SEARCH_CMDS = [
+    { ic: '▧', t: '新建图片节点', fn: () => toolAction('image') },
+    { ic: 'T', t: '新建文本节点', fn: () => toolAction('text') },
+    { ic: '▶', t: '新建视频节点', fn: () => toolAction('video') },
+    { ic: '♪', t: '新建音频节点', fn: () => toolAction('audio') },
+    { ic: '⇩', t: '导入剧本 / 分镜', fn: openImport },
+    { ic: '▦', t: '从资产库选择', fn: () => openAssetPick() },
+    { ic: '▤', t: '工作流模板', fn: openWf },
+    { ic: '◷', t: '版本快照', fn: () => setVersionsOpen(true) },
+    { ic: '⇄', t: '并排对比', fn: () => setCompareOpen(true) },
+    { ic: '⤢', t: '适应视图', fn: fitView },
+    { ic: '▦', t: '切换网格背景', fn: () => setShowGrid(v => !v) },
+    { ic: '⇧', t: '导出 JSON', fn: exportCanvasJSON },
+    { ic: '⇩', t: '导入 JSON', fn: importCanvasJSON },
+  ]
+  const TYPE_CN = { image: '图片', video: '视频', audio: '音频', text: '文本', script: '剧本', shot: '分镜', subject: '主体' }
   const applyCrop = async (data) => {
     const n = cropFor
     setCropFor(null)
@@ -270,44 +336,101 @@ export default function CanvasEditor(P) {
   }
 
   return (
-    <div className={'page cxe' + (fullscreen ? ' fullscreen' : '')}>
+    <div className="page cxe">
       <input ref={uploadRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onUploadNode(e.target.files); e.target.value = '' }} />
       <div className="cxe-topi">
         <div className="cxe-topi-l">
-          <button className="cxe-topi-back" title="返回画布首页" onClick={() => { setActive(null); if (location.hash !== '#/canvas') location.hash = '#/canvas' }}>←</button>
-          <input className="cxe-topi-title" value={active.title}
-            onChange={e => {
-              const t = e.target.value
-              setActive({ ...active, title: t })
-              if (active.draft) return
-              cvRename(active.id, t)
-              saveCanvases(canvases.map(c => c.id === active.id ? { ...c, title: t } : c))
-            }} />
-          <span className="cxe-topi-meta">{nodes.length} 节点{sel.length > 1 ? ` · 已选 ${sel.length}` : ''} · 已自动保存</span>
+          <button className="cxe-topi-back" title="返回画布首页" onClick={goHome}>←</button>
+          <img className="cxe-topi-logo" src="/favicon.svg" alt="" draggable="false" onClick={goHome} />
+          <div className="cxe-topi-tw" onMouseLeave={() => setTitleMenu(false)}>
+            <input className="cxe-topi-title" value={active.title}
+              onChange={e => {
+                const t = e.target.value
+                setActive({ ...active, title: t })
+                if (active.draft) return
+                cvRename(active.id, t)
+                saveCanvases(canvases.map(c => c.id === active.id ? { ...c, title: t } : c))
+              }} />
+            <button className={'cxe-topi-chev' + (titleMenu ? ' on' : '')} title="画布菜单" onClick={() => setTitleMenu(v => !v)}>▾</button>
+            {titleMenu && (
+              <div className="cxe-topi-menu left" onMouseDown={e => e.stopPropagation()}>
+                <button onClick={() => { setTitleMenu(false); goHome() }}>← 返回画布首页</button>
+                <button onClick={() => { setTitleMenu(false); setVersionsOpen(true) }}>◷ 版本快照</button>
+                <button onClick={() => { setTitleMenu(false); setShareOpen(true) }}>↗ 分享 / 复制链接</button>
+              </div>
+            )}
+          </div>
+          <div className="cxe-topi-aw" onMouseLeave={() => setAssetMenu(false)}>
+            <button className={'cxe-topi-btn ghost' + (assetMenu ? ' on' : '')} title="资产管理：导入 / 上传 / 资产库 / 导出" onClick={() => setAssetMenu(v => !v)}>▦ 资产管理</button>
+            {assetMenu && (
+              <div className="cxe-topi-menu left wide" onMouseDown={e => e.stopPropagation()}>
+                <button onClick={() => { setAssetMenu(false); openImport() }}>⇩ 导入剧本 / 分镜</button>
+                <button onClick={() => { setAssetMenu(false); openAssetPick() }}>▦ 从资产库选择</button>
+                <button onClick={() => { setAssetMenu(false); pendingPosRef.current = null; uploadRef.current?.click() }}>⇪ 本地上传</button>
+                <button onClick={() => { setAssetMenu(false); openWf() }}>▤ 工作流模板</button>
+                <div className="sep" />
+                <button onClick={() => { setAssetMenu(false); setVersionsOpen(true) }}>◷ 版本快照</button>
+                <button onClick={() => { setAssetMenu(false); setCompareOpen(true) }}>⇄ 并排对比</button>
+                <button onClick={() => { setAssetMenu(false); concatVideos() }}>🎞 拼接导出视频</button>
+                <div className="sep" />
+                <button onClick={() => { setAssetMenu(false); exportCanvasJSON() }}>⇧ 导出 JSON</button>
+                <button onClick={() => { setAssetMenu(false); importCanvasJSON() }}>⇩ 导入 JSON</button>
+              </div>
+            )}
+          </div>
+          <span className="cxe-topi-div" />
+          <span className="cxe-topi-meta">{nodes.length} 节点{sel.length > 1 ? ` · 已选 ${sel.length}` : ''} · 已保存</span>
         </div>
         <div className="cxe-topi-r">
-          <button className="cxe-topi-btn" onClick={openImport} title="从短剧工作室 / 分镜台导入剧本与分镜">导入剧本 / 分镜</button>
+          <div className="cxe-topi-pill">
+            <button className="cxe-topi-ic" title="搜索节点与功能 (Ctrl+K)" onClick={() => { setSearchQ(''); setSearchOpen(true) }}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
+            </button>
+            <button className={'cxe-topi-ic' + (histOpen ? ' on' : '')} title="生成历史" onClick={() => setHistOpen(v => !v)}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+            </button>
+          </div>
+          <div className="cxe-topi-more-wrap" onMouseLeave={() => setShareOpen(false)}>
+            <button className={'cxe-topi-btn share' + (shareOpen ? ' on' : '')} onClick={() => setShareOpen(v => !v)} title="分享画布">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12v7h16v-7" /><path d="M12 15V4" /><path d="M7.5 8.5 12 4l4.5 4.5" /></svg>分享
+            </button>
+            {shareOpen && (
+              <div className="cxe-topi-menu" onMouseDown={e => e.stopPropagation()}>
+                <button onClick={() => { setShareOpen(false); copyText(location.href, '已复制画布链接') }}>🔗 复制画布链接</button>
+                <button onClick={() => { setShareOpen(false); copyText(JSON.stringify({ title: active.title, nodes, edges }), '已复制画布内容（JSON）') }}>⧉ 复制画布内容</button>
+                <button onClick={() => { setShareOpen(false); exportCanvasJSON() }}>⇧ 导出 JSON 文件</button>
+              </div>
+            )}
+          </div>
           <div className="cxe-topi-more-wrap" onMouseLeave={() => setTopMore(false)}>
             <button className={'cxe-topi-btn icon' + (topMore ? ' on' : '')} title="更多操作" onClick={() => setTopMore(v => !v)}>⋯</button>
             {topMore && (
               <div className="cxe-topi-menu" onMouseDown={e => e.stopPropagation()}>
-                <button onClick={() => { setTopMore(false); fitView() }}>适应视图</button>
-                <button onClick={() => { setTopMore(false); setVersionsOpen(true) }}>版本快照</button>
-                <button onClick={() => { setTopMore(false); setCompareOpen(true) }}>并排对比</button>
-                <button onClick={() => {
-                  setTopMore(false)
-                  const concatJob = jobs && jobs.__concat__
-                  if (concatJob && concatJob.state === 'running') return
-                  const vids = nodes.filter(n => n.type === 'video' && n.url).sort((a, b) => (a.x - b.x) || (a.y - b.y))
-                  const pickedV = vids.filter(n => sel.includes(n.id))
-                  const use = pickedV.length >= 2 ? pickedV : vids
-                  if (use.length < 2) { flashTip('至少需要 2 个有画面的视频节点（按从左到右顺序拼接）'); return }
-                  runConcat(use.map(n => n.url))
-                }}>拼接导出视频</button>
+                <button onClick={() => { setTopMore(false); fitView() }}>⤢ 适应视图</button>
+                <button onClick={() => { setTopMore(false); setShowGrid(v => !v) }}>▦ {showGrid ? '隐藏' : '显示'}网格背景</button>
+                <button onClick={() => { setTopMore(false); setHelpOpen(true) }}>? 快捷键与帮助</button>
                 <div className="sep" />
-                <button onClick={() => { setTopMore(false); exportCanvasJSON() }}>导出 JSON</button>
-                <button onClick={() => { setTopMore(false); importCanvasJSON() }}>导入 JSON</button>
-                <button onClick={() => { setTopMore(false); setFullscreen(v => !v) }}>{fullscreen ? '退出全屏' : '全屏画布'}</button>
+                <button onClick={() => { setTopMore(false); setVersionsOpen(true) }}>◷ 版本快照</button>
+                <button onClick={() => { setTopMore(false); setCompareOpen(true) }}>⇄ 并排对比</button>
+                <button onClick={() => { setTopMore(false); concatVideos() }}>🎞 拼接导出视频</button>
+              </div>
+            )}
+          </div>
+          <div className="cxe-topi-pill two">
+            <button className="cxe-topi-ic" title="快捷键与帮助" onClick={() => setHelpOpen(true)}>?</button>
+            <button className="cxe-topi-ic" title="工作流库" onClick={() => { location.hash = '#/workflows' }}>⌘</button>
+          </div>
+          <div className="cxe-topi-uw" onMouseLeave={() => setUserMenu(false)}>
+            <button className="cxe-topi-user" title="觅映 · 账户" onClick={() => setUserMenu(v => !v)}>
+              <span className="cxe-topi-credits">✦ 觅映</span>
+              <span className="cxe-topi-av">觅</span>
+            </button>
+            {userMenu && (
+              <div className="cxe-topi-menu" onMouseDown={e => e.stopPropagation()}>
+                <button onClick={() => { setUserMenu(false); goHome() }}>▦ 画布首页</button>
+                <button onClick={() => { setUserMenu(false); location.hash = '#/workflows' }}>▤ 工作流库</button>
+                <button onClick={() => { setUserMenu(false); location.hash = '#/assets' }}>🗂 资产库</button>
+                <button onClick={() => { setUserMenu(false); location.hash = '#/home' }}>⌂ 返回主界面</button>
               </div>
             )}
           </div>
@@ -373,10 +496,13 @@ export default function CanvasEditor(P) {
                         onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); setNameEdit(null) } }}
                         onMouseDown={e => e.stopPropagation()} />
                     ) : (
-                      <span className={'cxe-node-name' + (n.name ? '' : ' ph')} title="双击重命名节点"
-                        onDoubleClick={e => { e.stopPropagation(); setNameEdit(n.id) }}>{n.name || '未命名'}</span>
+                      <>
+                        <span className={'cxe-node-name' + (n.name ? '' : ' ph')} title="双击重命名节点"
+                          onDoubleClick={e => { e.stopPropagation(); setNameEdit(n.id) }}>{n.name || '未命名'}</span>
+                        <button className="cxe-node-edit" title="重命名节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setNameEdit(n.id) }}>✎</button>
+                      </>
                     )}
-                    <button className="cxe-node-x" title="删除节点" onClick={stop(null, () => delNode(n.id))}>×</button>
+                    <button className="cxe-node-add" title="添加相连节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAddMenu({ nodeId: n.id, side: 'after' }) }}>＋</button>
                   </div>
                   {nodeBody(n)}
                   {job && (
@@ -608,7 +734,14 @@ export default function CanvasEditor(P) {
             <div className="cxe-hint"><span>双击画布</span><i>✦</i><span>创建节点</span></div>
             <div className="cxe-start">
               {STARTERS.map(s => (
-                <div key={s.k} className="cxe-start-card" onClick={() => startFrom(s.k)}>
+                <div key={s.k} className="cxe-start-card" onClick={() => {
+                  if (s.k === '灵感') {
+                    setAiOpen(true)
+                    setAiMsgs(m => m.length ? m : [{ role: 'assistant', content: '想做什么样的画面或短片？告诉我题材、角色或一句灵感，我来帮你拆成提示词和分镜思路。' }])
+                  } else if (s.k === '素材') { pendingPosRef.current = null; uploadRef.current?.click() }
+                  else if (s.k === '角色') pickSubjectNode()
+                  else startFrom(s.k)
+                }}>
                   <div className="cxe-start-ic" style={{ background: s.g }}>{s.ic}</div>
                   <div className="cxe-start-t">{s.t}</div>
                   <div className="cxe-start-s">{s.s}</div>
@@ -620,9 +753,9 @@ export default function CanvasEditor(P) {
 
         <div className="cxe-rail">
           <div className="cxe-rail-icons">
-            {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); return } if (t.k === 'timeline' || t.k === '3d') { flashTip('该功能暂不可用'); return } toolAction(t.k) }}>{t.ic}</button>)}
+            {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); return } if (t.k === 'timeline' || t.k === '3d') { flashTip('该功能暂不可用'); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}>{t.ic}</button>)}
             <div className="cxe-rail-sp" />
-            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => toolAction(t.k)}>{t.ic}</button>)}
+            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}>{t.ic}</button>)}
           </div>
           {moreMenu && (
             <div className="cxe-more-menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => setMoreMenu(false)}>
@@ -673,7 +806,7 @@ export default function CanvasEditor(P) {
             const above = (gn.y * zoom + pan.y) - ph - 22
             py = above > 12 ? above : Math.max(12, sh - ph - 10)
           }
-          return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} pos={{ left: Math.round(px), top: Math.round(py) }} />
+          return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pos={{ left: Math.round(px), top: Math.round(py) }} />
         })()}
         <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="与 AI 对话">
           <span className="cxe-ai-ic">✦</span> 与 AI 对话
@@ -841,6 +974,134 @@ export default function CanvasEditor(P) {
           </div>
         )
       })()}
+      {histOpen && (
+        <div className="cxe-hist" onMouseDown={e => e.stopPropagation()}>
+          <div className="cxe-hist-h"><b>生成历史</b><button onClick={() => setHistOpen(false)} title="关闭">×</button></div>
+          {recentNodes.length ? (
+            <div className="cxe-hist-list">
+              {recentNodes.map(n => (
+                <button key={n.id} className="cxe-hist-i" onClick={() => focusNode(n)} title="点击定位到该节点">
+                  <span className="cxe-hist-th">
+                    {n.url && n.type === 'image' ? <img src={n.url} alt="" /> : (n.url && n.type === 'video' ? <video src={n.url} muted preload="metadata" /> : <i>{tagIcon[n.type] || '◇'}</i>)}
+                  </span>
+                  <span className="cxe-hist-tx"><b>{n.name || TYPE_CN[n.type] || '未命名'}</b><em>{TYPE_CN[n.type] || n.type}{n.text ? ' · ' + String(n.text).slice(0, 26) : ''}</em></span>
+                </button>
+              ))}
+            </div>
+          ) : <div className="cxe-hist-empty">还没有生成内容，先在画布上创建一个节点吧。</div>}
+          <div className="cxe-hist-f"><button onClick={() => { setHistOpen(false); setVersionsOpen(true) }}>◷ 版本快照</button></div>
+        </div>
+      )}
+      {searchOpen && (
+        <div className="cxe-mask srch" onMouseDown={e => { if (e.target === e.currentTarget) setSearchOpen(false) }}>
+          <div className="cxe-search" onMouseDown={e => e.stopPropagation()}>
+            <div className="cxe-search-top">
+              <span className="cxe-search-ic">⌕</span>
+              <input autoFocus placeholder="搜索节点、素材与功能…" value={searchQ} onChange={e => setSearchQ(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Escape') setSearchOpen(false)
+                  if (e.key === 'Enter') { const q = searchQ.trim().toLowerCase(); const hit = nodes.find(n => q && (n.name || '').toLowerCase().includes(q)); if (hit) focusNode(hit) }
+                }} />
+              <kbd>Esc</kbd>
+            </div>
+            {(() => {
+              const q = searchQ.trim().toLowerCase()
+              const cmds = SEARCH_CMDS.filter(c => !q || c.t.toLowerCase().includes(q))
+              const hitNodes = nodes.filter(n => !q || [n.name, n.text, n.prompt, TYPE_CN[n.type]].some(x => String(x || '').toLowerCase().includes(q)))
+              if (!q) return (
+                <>
+                  <div className="cxe-search-sec">功能</div>
+                  <div className="cxe-search-grid">
+                    {cmds.slice(0, 8).map(c => <button key={c.t} className="cxe-search-cmd" onClick={() => { setSearchOpen(false); c.fn() }}><i>{c.ic}</i>{c.t}</button>)}
+                  </div>
+                  <div className="cxe-search-sec">最近节点</div>
+                  {hitNodes.slice().reverse().slice(0, 6).map(n => (
+                    <button key={n.id} className="cxe-search-row" onClick={() => focusNode(n)}>
+                      <span className="cxe-search-th">{n.url && n.type === 'image' ? <img src={n.url} alt="" /> : <i>{tagIcon[n.type] || '◇'}</i>}</span>
+                      <span className="cxe-search-tx"><b>{n.name || '未命名'}</b><em>{TYPE_CN[n.type] || n.type}</em></span>
+                    </button>
+                  ))}
+                  {!hitNodes.length && <div className="cxe-search-empty">画布还是空的</div>}
+                </>
+              )
+              return (
+                <>
+                  {hitNodes.length > 0 && (
+                    <>
+                      <div className="cxe-search-sec">节点（{hitNodes.length}）</div>
+                      {hitNodes.slice(0, 12).map(n => (
+                        <button key={n.id} className="cxe-search-row" onClick={() => focusNode(n)}>
+                          <span className="cxe-search-th">{n.url && n.type === 'image' ? <img src={n.url} alt="" /> : <i>{tagIcon[n.type] || '◇'}</i>}</span>
+                          <span className="cxe-search-tx"><b>{n.name || '未命名'}</b><em>{TYPE_CN[n.type] || n.type}{n.text ? ' · ' + String(n.text).slice(0, 30) : ''}</em></span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {cmds.length > 0 && (
+                    <>
+                      <div className="cxe-search-sec">功能（{cmds.length}）</div>
+                      {cmds.map(c => <button key={c.t} className="cxe-search-row cmd" onClick={() => { setSearchOpen(false); c.fn() }}><span className="cxe-search-th"><i>{c.ic}</i></span><span className="cxe-search-tx"><b>{c.t}</b></span></button>)}
+                    </>
+                  )}
+                  {!hitNodes.length && !cmds.length && <div className="cxe-search-empty">没有找到「{searchQ}」相关内容</div>}
+                </>
+              )
+            })()}
+          </div>
+        </div>
+      )}
+      {wfOpen && (
+        <div className="cxe-mask" onMouseDown={e => { if (e.target === e.currentTarget) setWfOpen(false) }}>
+          <div className="cxe-wfbox" onMouseDown={e => e.stopPropagation()}>
+            <div className="cxe-wf-h">
+              <b>工作流模板</b>
+              <input className="cxe-wf-q" placeholder="搜索工作流…" value={wfQ} onChange={e => setWfQ(e.target.value)} />
+              <button className="cxe-pv-x" style={{ position: 'static' }} onClick={() => setWfOpen(false)}>✕</button>
+            </div>
+            <div className="cxe-wf-tabs">
+              {[['all', '全部'], ['image', '图片'], ['video', '视频'], ['audio', '音频'], ['recent', '最近使用']].map(([k, lb]) => (
+                <button key={k} className={'cvs-back' + (wfTab === k ? ' on' : '')} onClick={() => setWfTab(k)}>{lb}</button>
+              ))}
+              <span className="cxe-gp-spacer" />
+              <button className="cvs-back" onClick={() => { setWfOpen(false); location.hash = '#/workflows' }}>↗ 打开工作流库</button>
+            </div>
+            <div className="cxe-wf-list">
+              {(() => {
+                let recentIds = []
+                try { recentIds = JSON.parse(localStorage.getItem('aistudio_recent_wf') || '[]') } catch (e) {}
+                let list = wfList
+                if (wfTab === 'recent') list = recentIds.map(id => wfList.find(w => w.id === id)).filter(Boolean)
+                else if (wfTab !== 'all') list = list.filter(w => w.use === wfTab)
+                const q = wfQ.trim().toLowerCase()
+                if (q) list = list.filter(w => (w.name || '').toLowerCase().includes(q) || (w.description || '').toLowerCase().includes(q))
+                if (!list.length) return <div className="upd-empty">{wfTab === 'recent' ? '还没有最近使用的工作流' : '没有匹配的工作流'}</div>
+                return list.map(w => (
+                  <button key={w.id} className="cxe-wf-i" onClick={() => {
+                    try { const r = JSON.parse(localStorage.getItem('aistudio_recent_wf') || '[]'); localStorage.setItem('aistudio_recent_wf', JSON.stringify([w.id, ...r.filter(x => x !== w.id)].slice(0, 8))) } catch (e) {}
+                    setWfOpen(false); location.hash = '#/workflows?select=' + encodeURIComponent(w.id)
+                  }}>
+                    <span className={'cxe-wf-use ' + (w.use || 'image')}>{w.use === 'video' ? '▶' : w.use === 'audio' ? '♪' : w.use === 'text' ? 'T' : '▧'}</span>
+                    <span className="cxe-wf-tx"><b>{w.name}</b><em>{w.description || ''}</em></span>
+                    <span className="cxe-wf-tag">{(TYPE_CN[w.use] || '图片') + (w.nodeCount ? ' · ' + w.nodeCount + ' 节点' : '')}</span>
+                  </button>
+                ))
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+      {helpOpen && (
+        <div className="cxe-mask" onMouseDown={e => { if (e.target === e.currentTarget) setHelpOpen(false) }}>
+          <div className="cxe-helpbox" onMouseDown={e => e.stopPropagation()}>
+            <div className="cxe-cinema-head"><div><div className="cxe-cinema-t">快捷键与帮助</div><div className="cxe-cinema-s">画布常用操作与快捷键</div></div><button className="cxe-cinema-x" onClick={() => setHelpOpen(false)}>×</button></div>
+            <div className="cxe-help-list">
+              {[['Ctrl+K', '全局搜索（节点 / 功能）'], ['Ctrl+A', '全选节点'], ['Ctrl+C / V', '复制 / 粘贴节点'], ['Ctrl+D', '复制所选'], ['Ctrl+Z / Shift+Z', '撤销 / 重做'], ['Delete / Backspace', '删除所选'], ['双击画布', '在落点创建节点'], ['滚轮', '缩放画布'], ['空格 / 拖空白', '平移画布'], ['Ctrl+Enter', '在生成器中提交生成'], ['Esc', '取消选择 / 关闭弹层']].map(([k, t]) => (
+                <div key={k} className="cxe-help-row"><kbd>{k}</kbd><span>{t}</span></div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       {preview && (
         <div className="cxe-mask preview" onMouseDown={() => setPreview('')}>
           <img src={preview} alt="" />

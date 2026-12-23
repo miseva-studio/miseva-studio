@@ -11,11 +11,12 @@ const CARDS = [
 ]
 
 /* 即梦式吸底生成器：跟随当前选中节点（图片/视频/音频），选风格/配色/构图与提示词后点 ↑ 直接生成 */
-export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, onGenerate, onClose, onAddRef, pos }) {
+export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, onGenerate, onClose, onAddRef, onCamera, onAssets, pos }) {
   const [autoLink, setAutoLink] = useState(true)
   const [openCard, setOpenCard] = useState('')
+  const [collapsed, setCollapsed] = useState(false)
   const nodeId = node && node.id
-  useEffect(() => { setAutoLink(true); setOpenCard('') }, [nodeId])
+  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false) }, [nodeId])
   if (!node || !gen || gen.nodeId !== node.id) return null
   const type = node.type
   const def = IMG_OPS[gen.mode] ? TOOL_DEFS[gen.mode] : null
@@ -80,12 +81,21 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
           </span>
         )}
         <span className="cxe-gp-hint">{hint}</span>
+        <button className="cxe-gp-fold" title={collapsed ? '展开生成器' : '收起生成器'} onClick={() => setCollapsed(v => !v)}>{collapsed ? '▴' : '▾'}</button>
         <button className="cxe-gp-x" title="关闭生成面板（Esc）" onClick={onClose}>×</button>
       </div>
       )}
-
+      {!collapsed && (<>
       {type === 'image' && !noPrompt && (
         <div className="cxe-gp-cards">
+          <button className={'cxe-gp-card cam' + (gen.cinema ? ' on' : '')} title="Cinema Kit：机型 / 镜头 / 焦段 / 光圈" onClick={() => onCamera && onCamera()}>
+            <span className="cxe-gp-cardic camera">🎥</span>
+            <span className="cxe-gp-cardtx">
+              <b>相机</b>
+              <em>{gen.cinema ? [gen.cinema.camera, gen.cinema.lens, gen.cinema.focal, gen.cinema.aperture].filter(x => x && x !== '自动').join(' · ') || '已配置' : '不指定'}</em>
+            </span>
+            <i className="cxe-gp-cardcaret">▾</i>
+          </button>
           {CARDS.map(c => {
             const val = gen[c.key] || ''
             const cur = c.list.find(x => x.label === val)
@@ -132,6 +142,10 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
       )}
 
       <div className="cxe-gp-bottom">
+        <div className="cxe-gp-mini">
+          <button title="添加参考图 / 上传素材" onClick={() => onAddRef && onAddRef()}>＋</button>
+          <button title="从资产库选择" onClick={() => onAssets && onAssets()}>▤</button>
+        </div>
         {running && (
           <span className="cxe-gp-prog"><span className="cxe-spin" /> {job.label || label} {job.progress ? Math.round(job.progress) + '%' : '…'}</span>
         )}
@@ -181,6 +195,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
         <span className="cxe-gp-kbd">Ctrl+Enter</span>
         <button className="cxe-gp-send" disabled={!canRun} onClick={submit} title="生成（Ctrl+Enter）">{running ? <span className="cxe-spin" /> : '↑'}</button>
       </div>
+      </>)}
     </div>
   )
 }
