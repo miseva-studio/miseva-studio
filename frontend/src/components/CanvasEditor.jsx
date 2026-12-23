@@ -28,6 +28,11 @@ export default function CanvasEditor(P) {
   } = P
   const A = ArrowIcon || Arrow
   const selNodeObj = nodes.find(n => n.id === selNode)
+  /* 画布编辑页固定主题：不随主菜单配色切换 */
+  useEffect(() => {
+    document.body.classList.add('cvs-fixed-theme')
+    return () => { document.body.classList.remove('cvs-fixed-theme') }
+  }, [])
   const [menu, setMenu] = useState('')          // 节点工具条下拉：preset | more | marketing
   const [hoverId, setHoverId] = useState(null)  // 悬停节点：显示左右 ⊕
   const hoverTimer = useRef(null)

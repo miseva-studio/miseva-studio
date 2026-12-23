@@ -2,6 +2,7 @@
 import { get, post, patch, del } from './api.js'
 import { uiConfirm, uiPrompt, uiAlert, toast } from './ui.js'
 import { syncReminders } from './reminders.js'
+import { ACCENT_THEMES, applyAccentTheme, initAccentTheme } from './theme.js'
 import Home from './pages/Home.jsx'
 import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
@@ -92,6 +93,9 @@ export default function App() {
     document.body.classList.toggle('light', theme === 'light')
     localStorage.setItem('aistudio_theme', theme)
   }, [theme])
+  const [accent, setAccent] = useState(() => { try { return localStorage.getItem('aistudio_accent') || 'default' } catch (e) { return 'default' } })
+  useEffect(() => { initAccentTheme() }, [])
+  useEffect(() => { applyAccentTheme(accent) }, [accent])
 
   const loadProjects = useCallback(async () => {
     try {
@@ -480,6 +484,12 @@ export default function App() {
           </button>
         </nav>
         <div className="side-sep" />
+        <div className="side-swatches" title="整体配色">
+          {ACCENT_THEMES.map(t => (
+            <button key={t.id} className={'sw-dot' + (accent === t.id ? ' on' : '')} style={{ background: t.dot }}
+              title={t.name} aria-label={t.name} onClick={() => setAccent(t.id)} />
+          ))}
+        </div>
       </aside>
       {mobileNav && <div className="side-mask" onClick={() => setMobileNav(false)} />}
       {projFly && projOpen && (

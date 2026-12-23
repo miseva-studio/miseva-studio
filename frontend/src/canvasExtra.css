@@ -871,7 +871,7 @@ body.light .snav-new:hover { background: #f1f4fa; color: #0f172a; }
 
 /* ===== 左侧主菜单：更大间隔 + 项目悬停展开 ===== */
 .side-nav { gap: 6px; }
-.side-nav .snav-item { padding: 10px 11px; }
+.side-nav .snav-item { padding: 6px 11px; }
 .side-nav .snav-ic { font-size: 15px; }
 .snav-expand { display: flex; flex-direction: column; gap: 6px; }
 .snav-sub { gap: 5px; margin: 4px 0 6px 15px; padding-left: 12px; }
