@@ -83,7 +83,7 @@ def test_make_release_manifest(tmp_path):
                         "--access-password", "pw-x"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     m = json.loads((out / "update-manifest.json").read_text(encoding="utf-8"))
-    assert m["version"] == "9.9.9" and m["title"] == "AI 创作台 9.9.9"
+    assert m["version"] == "9.9.9" and m["title"] == "觅映 Miseva 9.9.9"
     assert m["url"] == "https://example.com/rel/aistudio-9.9.9.tgz" and len(m["sha256"]) == 64
     with tarfile.open(out / "aistudio-9.9.9.tgz") as tf:
         names = tf.getnames()
