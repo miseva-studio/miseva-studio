@@ -6,7 +6,7 @@
       --base-url https://example.com/aistudio/releases --out /opt/aistudio/release
 
 可选：
-  --title "标题"              清单标题（默认「AI 创作台 <version>」）
+  --title "标题"              清单标题（默认「觅映 Miseva <version>」）
   --access-password <口令>     把访问口令随包写入 deploy/access_password.txt（首次启动自动启用，已有口令的实例不会被覆盖）
   --with-workflows            同时打包 workflows/workflow-pack（体积较大，默认不打包）
   --source /opt/aistudio      源目录（默认 /opt/aistudio）
@@ -34,7 +34,6 @@ INCLUDE = [
     ("backend/requirements.txt", ()),
     ("backend/pytest.ini", ()),
     ("deploy", ("*.py", "*.sh", "*.ini")),
-    ("deploy/fi_models", None),
     ("frontend/dist", None),
 ]
 
@@ -96,13 +95,18 @@ def build(source, out_dir, version, title="", notes="", base_url="", access_pass
     sha = _sha256(pkg)
     manifest = {
         "version": version,
-        "title": title or ("AI 创作台 " + version),
+        "title": title or ("觅映 Miseva " + version),
         "notes": notes or "",
         "url": (base_url.rstrip("/") + "/" + pkg_name) if base_url else pkg_name,
         "sha256": sha,
         "size": os.path.getsize(pkg),
         "published_at": int(time.time() * 1000),
     }
+    try:
+        with open(os.path.join(source, "VERSION"), "w", encoding="utf-8") as vf:
+            vf.write(version + "\n")
+    except Exception:
+        pass
     mpath = os.path.join(out_dir, "update-manifest.json")
     with open(mpath, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
@@ -110,7 +114,7 @@ def build(source, out_dir, version, title="", notes="", base_url="", access_pass
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="构建 AI 创作台发布包与更新清单")
+    ap = argparse.ArgumentParser(description="构建觅映 Miseva 发布包与更新清单")
     ap.add_argument("--version", required=True)
     ap.add_argument("--title", default="")
     ap.add_argument("--notes", default="")
