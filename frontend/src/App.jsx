@@ -416,6 +416,7 @@ export default function App() {
           </button>
         </div>
 
+        <div className="side-scroll">
         <nav className="side-nav main-nav">
           {link('home', '创作', '✦')}
           <div className={'snav-expand' + (projOpen ? ' open' : '')}
@@ -476,6 +477,8 @@ export default function App() {
           {link('chat', 'AI 对话', '💬')}
         </nav>
 
+        </div>
+        <div className="side-bottom">
         <div className="side-sep" />
         <nav className="side-nav">
           <button className="snav-comfy" onClick={openComfy} title={sys?.comfy?.online ? '在新标签打开 ComfyUI' : 'ComfyUI 当前离线，点击查看提示'}>
@@ -484,11 +487,12 @@ export default function App() {
           </button>
         </nav>
         <div className="side-sep" />
-        <div className="side-swatches" title="整体配色">
-          {ACCENT_THEMES.map(t => (
+        <div className="side-swatches" title="整体配色（仅深色模式）">
+          {ACCENT_THEMES.map((t, i) => (
             <button key={t.id} className={'sw-dot' + (accent === t.id ? ' on' : '')} style={{ background: t.dot }}
-              title={t.name} aria-label={t.name} onClick={() => setAccent(t.id)} />
+              title={t.name} aria-label={t.name} onClick={() => setAccent(t.id)}>{i === 0 ? <span className="sw-tx">原</span> : null}</button>
           ))}
+        </div>
         </div>
       </aside>
       {mobileNav && <div className="side-mask" onClick={() => setMobileNav(false)} />}

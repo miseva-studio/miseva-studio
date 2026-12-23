@@ -1,15 +1,15 @@
-/* 全局主题配色：主菜单底部 8 色卡（第 1 个为原色 · 保持当前配色不变）
- * 运行时把界面 CSS 里的主色 / 强调色按色相映射到所选主题；语义绿/红保留，图片与画布编辑页不受影响。
+/* 全局主题配色：主菜单底部 8 色卡（仅深色模式生效；第 1 个「原」为当前配色方案）
+ * 点击后对界面 CSS 的主色 / 强调色 / 背景色做色相映射，语义绿红保留，图片与画布编辑页不受影响。
  */
 export const ACCENT_THEMES = [
-  { id: 'default', name: '经典蓝（原色）', dot: '#4c8dff', hue: null },
-  { id: 'amber', name: '琥珀金', dot: '#f5a623', hue: 36 },
-  { id: 'orange', name: '珊瑚橙', dot: '#ff7a45', hue: 18 },
-  { id: 'rose', name: '玫红', dot: '#f43f5e', hue: 346 },
-  { id: 'pink', name: '樱花粉', dot: '#ec6fb5', hue: 326 },
-  { id: 'violet', name: '紫罗兰', dot: '#8b7bff', hue: 262 },
-  { id: 'cyan', name: '松石青', dot: '#22d3ee', hue: 190 },
-  { id: 'mint', name: '薄荷绿', dot: '#34d399', hue: 162 },
+  { id: 'default', name: '原 · 经典蓝', dot: '#4c8dff', hue: null },
+  { id: 'violet', name: '紫罗兰', dot: '#8b5cf6', hue: 262 },
+  { id: 'pink', name: '樱花粉', dot: '#ec4899', hue: 328 },
+  { id: 'rose', name: '玫红', dot: '#f43f5e', hue: 350 },
+  { id: 'orange', name: '珊瑚橙', dot: '#f97316', hue: 22 },
+  { id: 'amber', name: '琥珀金', dot: '#f59e0b', hue: 38 },
+  { id: 'emerald', name: '翠绿', dot: '#10b981', hue: 160 },
+  { id: 'cyan', name: '青碧', dot: '#06b6d4', hue: 190 },
 ]
 
 let _baseCss = null
@@ -43,7 +43,7 @@ function hsvToRgb(h, s, v) {
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)]
 }
 
-/* 色相映射：把主色/强调色映射到目标色相；语义绿(90-164)与纯红(345-12)不动 */
+/* 色相映射：主色 / 强调色 / 暗背景统一映射到目标色相；语义绿(90-164)与纯红(345-12)保留 */
 function mapHue(h, hue) {
   if (h >= 13 && h <= 89) return hue + (h - 45) * 0.12
   if (h >= 165 && h <= 265) return hue + (h - 210) * 0.12
@@ -53,7 +53,7 @@ function mapHue(h, hue) {
 
 function shiftColor(r, g, b, hue) {
   const [h, s, v] = rgbToHsv(r, g, b)
-  if (s < 0.15 || v < 0.18) return null
+  if (s < 0.10 || v < 0.02) return null
   const nh = mapHue(h, hue)
   if (nh == null) return null
   const nn = ((nh % 360) + 360) % 360
@@ -91,11 +91,12 @@ async function loadBaseCss() {
   return txt
 }
 
+/* 画布编辑页固定主题；浅色模式固定原配色（不生效） */
 function syncLock() {
   const st = document.getElementById('accent-theme-css')
   if (!st) return
   const th = ACCENT_THEMES.find(t => t.id === _current)
-  const locked = document.body.classList.contains('cvs-fixed-theme')
+  const locked = document.body.classList.contains('cvs-fixed-theme') || document.body.classList.contains('light')
   st.disabled = !th || !th.hue || locked
 }
 
