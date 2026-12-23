@@ -627,10 +627,10 @@ export default function App() {
                 </div>
               )}
             </span>
-<span className={'sp-item ' + (sys?.upscale ? (sys.upscale.ok ? 'st-on' : 'st-off') : '')} title={sys?.upscale ? (`超分能力：${sys.upscale.summary}` + ((sys.upscale.missing || []).length ? '；缺：' + sys.upscale.missing.join('、') : '；模型 / 节点 / 显卡齐全') + `（RTX VSR：${sys.gpu?.rtx_vsr ? '支持' : '不支持'}）`) : '超分检测中'}>✦ <b>{!sys?.upscale ? '检测中' : `${sys.upscale.ready}/${sys.upscale.total}`}</b> <em>超分</em></span>
-            <span className={'sp-item clickable ' + (sys?.comfy?.online ? 'st-on' : 'st-off')} title="点击打开 ComfyUI" onClick={openComfy}>⚡ <b>{sys?.comfy?.online ? '在线' : '离线'}</b> <em>Comfy</em></span>
+<span className={'sp-item ' + (!sys?.upscale ? '' : (sys.upscale.ok ? 'st-on' : 'st-gray'))} title={sys?.upscale ? (`超分能力：${sys.upscale.summary}` + ((sys.upscale.missing || []).length ? '；缺：' + sys.upscale.missing.join('、') : '；模型 / 节点 / 显卡齐全') + `（RTX VSR：${sys.gpu?.rtx_vsr ? '支持' : '不支持'}）`) : '超分检测中'}>✦ <b>{!sys?.upscale ? '检测中' : '超分'}</b> <em>{!sys?.upscale ? '' : (sys.upscale.ok ? '开启' : '关闭')}</em></span>
+<span className={'sp-item ' + (sys?.comfy?.online ? 'st-on' : 'st-off')} title={sys?.comfy?.online ? 'ComfyUI 在线' : 'ComfyUI 离线'}>⚡ <b>{sys?.comfy?.online ? '在线' : '离线'}</b> <em>Comfy</em></span>
             <span className={'sp-item ' + (sys?.comfy?.online ? 'st-on' : 'st-off')} title={sys?.queue?.source === 'comfy' ? 'ComfyUI 实时队列（运行中 · 排队）' : '本应用任务队列（运行中 · 排队）'}>☰ <b>{sys?.queue?.running ?? 0} · {sys?.queue?.pending ?? 0}</b> <em>队列</em></span>
-            <span className="sp-item">⇄ <b>{sys?.models?.ready ?? 0}/{sys?.models?.total ?? 3}</b> <em>接口</em></span>
+<span className={'sp-item ' + (sys?.models && sys.models.total > 0 && sys.models.ready >= sys.models.total ? 'st-on' : 'st-gray')} title={`模型接口：${sys?.models?.ready ?? 0}/${sys?.models?.total ?? 3} 就绪`}>⇄ <b>{sys?.models?.ready ?? 0}/{sys?.models?.total ?? 3}</b> <em>接口</em></span>
             <span className={'sp-item clickable' + (sys?.academic && sys?.academic_available !== false ? (sys?.academic_ok ? ' ac-on' : ' ac-err') : '')} title={sys?.academic_scope || '学术加速（点击设置，会弹窗确认）'} onClick={() => setAcOpen(true)}>⚡ <b>{sys?.academic_available === false ? '不可用' : sys?.academic ? (sys?.academic_ok ? '已开启' : '未就绪') : '未开启'}</b> <em>加速</em></span>
             <button className="sb-btn" disabled={restarting} onClick={async () => {
               if (!(await uiConfirm('重启引擎？将重启应用与 ComfyUI，正在进行的任务会中断。'))) return

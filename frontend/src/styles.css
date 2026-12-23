@@ -5861,3 +5861,7 @@ body.light .scr-page .btn.accent { border-color: #e0c89a; color: #92400e; }
 .scr-jump-tip button:hover { background: #362a1a; }
 body.light .scr-jump-tip { color: #8a560d; background: #fdf6e9; border-color: #e6d3b0; }
 body.light .scr-jump-tip button { color: #8a560d; border-color: #d9bd8a; }
+
+/* 底栏状态：灰色（未开启 / 未配置齐全） */
+.footer-row .sp-item.st-gray b { color: var(--muted); }
+.footer-row .sp-item.st-gray em { color: var(--muted); opacity: .88; }
