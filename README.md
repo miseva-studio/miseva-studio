@@ -80,7 +80,7 @@ cd /root/miseva-studio/backend && /root/miniconda3/bin/python -m pytest -q
 打更新包：
 
 ```bash
-/root/miniconda3/bin/python /opt/aistudio/deploy/make_release.py   --version 0.2.0 --notes "更新说明"   --base-url https://github.com/<user>/miseva-studio/releases/download/v0.2.0   --out /opt/aistudio/release/0.2.0
+/root/miniconda3/bin/python /opt/aistudio/deploy/make_release.py   --version 0.2.0 --notes "更新说明"   --base-url https://github.com/miseva-studio/miseva-studio/releases/download/v0.2.0   --out /opt/aistudio/release/0.2.0
 ```
 
 产物：`aistudio-0.2.0.tgz`（**不含 `data/` 与 `logs/`**，升级不覆盖数据库、素材、口令）与 `update-manifest.json`。
