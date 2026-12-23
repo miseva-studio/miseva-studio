@@ -183,8 +183,9 @@ export default function CanvasHome(P) {
             <div className="cvs-works">
               {assets.map(a => (
                 <div className="cvs-work" key={a.id} onClick={() => setView(a)}>
-                  {(a.kind || 'image') === 'image' && <img src={a.url} loading="lazy" />}
-                  {a.kind === 'video' && <video src={a.url} muted preload="metadata" />}
+                  {(a.kind || 'image') === 'image' && a.url && <img src={a.url} loading="lazy" />}
+                  {a.kind === 'video' && a.url && <video src={a.url} muted preload="metadata" />}
+                  {a.kind === 'audio' && <div className="cvs-work-aud"><i>♪</i><span>{a.name || a.prompt || '音频'}</span></div>}
                   <div className="cvs-work-t">{a.prompt || a.name || '作品'}</div>
                 </div>
               ))}

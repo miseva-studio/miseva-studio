@@ -19,7 +19,15 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
 
   useEffect(() => { get('/api/providers').then(setProviders).catch(() => {}) }, [])
   useEffect(() => {
-    get('/api/assets' + (pid ? '?project_id=' + pid : '')).then(a => setAssets((a || []).slice(0, 12))).catch(() => {})
+    /* 画布作品：只展示真实已生成的文件（图片 / 视频 / 音频）；排除短剧工作室「制作素材」里未出图的资产清单占位项 */
+    get('/api/assets').then(a => {
+      const list = (Array.isArray(a) ? a : []).filter(x => {
+        if (!x || !x.path || x.exists === false) return false
+        const k = String(x.kind || '').toLowerCase()
+        return k === 'image' || k === 'video' || k === 'audio'
+      })
+      setAssets(list.slice(0, 12))
+    }).catch(() => {})
   }, [pid])
   useEffect(() => {
     const h = (e) => {
