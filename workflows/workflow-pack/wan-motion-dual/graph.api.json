@@ -1,0 +1,1806 @@
+{
+ "57": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": ""
+  }
+ },
+ "64": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "pad_edge",
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "57",
+    0
+   ]
+  }
+ },
+ "177": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "lora_name": "Wan/WanAnimate_relight_lora_fp16.safetensors",
+   "strength_model": 0.75,
+   "model": [
+    "219",
+    0
+   ]
+  }
+ },
+ "178": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "type": "wan",
+   "device": "default"
+  }
+ },
+ "180": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "wan_2.1_vae.safetensors"
+  }
+ },
+ "181": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "shift": 5,
+   "model": [
+    "312",
+    0
+   ]
+  }
+ },
+ "183": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": [
+    "281",
+    0
+   ],
+   "steps": 8,
+   "cfg": 1,
+   "sampler_name": "dpmpp_sde",
+   "scheduler": "normal",
+   "denoise": 1,
+   "model": [
+    "399",
+    0
+   ],
+   "positive": [
+    "456",
+    0
+   ],
+   "negative": [
+    "456",
+    1
+   ],
+   "latent_image": [
+    "456",
+    2
+   ]
+  }
+ },
+ "184": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": " 头不像参考图, 脸不像参考图, 视频脸型影响, 视频人物头型, 真人脸型, 头变小, 头被裁切, 头顶被裁切, 发型改变, 眼睛变小, 眼距改变, 脸变长, 下巴变尖, 五官变真人, 表情捕捉改变身份, face capture changes identity, head shape drift, face identity drift, 左右手反了, 手掌朝向反了, 手势镜像, 手指方向反, 手腕翻转, 手掌内外翻错, 左右手互换, 对齐后手势改变, 不对齐手势改变,成人比例, 长身长腿, 头身比变高, 写实人体比例, 被动作视频身材带偏, Q版变成人, 头变小, 脸型变成人脸, 身体拉长, 腿变长, 肩膀变宽, 胯部变宽, 脖子过长, 参考图服装改变, 耳朵丢失, 尾巴丢失, 发型改变, 背景变换, 身份变化, 换脸, 人数错误, 新增人物, 丢人物, 位置互换, 串脸, 双人同表情, 双人脸部互相干扰, 1挡骨骼表情参与, 2挡骨骼表情参与, 视频面捕改变脸型, 表情源抢控制, 模糊, 虚焦, 拖影, 残影, 重影, 闪烁, 背景漂移, 地面滑动, 颜色突变, 画面拉伸, 多手指, 少手指, 断指, 手腕扭曲, 小臂反向, 脑补缺失小臂, 手穿身体, 腿脚错位, 脚底悬空, 滑步, 嘴巴异常张开, 运镜剧烈, 人物出画。, 双头, 多头, 额外小头, 漂浮脸, 额外脸, 断脖子, 脖子粘连, 细长脖子, 脖子扭曲, 头颈分离, 脸叠脸, 头部重复, 脖子上有人脸, 脖子长脸, 胸前长脸, 胸前小头, 头部重复生成, 视频脸贴到脖子, 人脸贴图错误, face pasted on neck, face on chest, duplicate face on neck",
+   "clip": [
+    "178",
+    0
+   ]
+  }
+ },
+ "185": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": [
+    "673",
+    0
+   ],
+   "clip": [
+    "178",
+    0
+   ]
+  }
+ },
+ "186": {
+  "class_type": "CLIPVisionEncode",
+  "inputs": {
+   "crop": "none",
+   "clip_vision": [
+    "187",
+    0
+   ],
+   "image": [
+    "667",
+    0
+   ]
+  }
+ },
+ "187": {
+  "class_type": "CLIPVisionLoader",
+  "inputs": {
+   "clip_name": "clip_vision_h.safetensors"
+  }
+ },
+ "188": {
+  "class_type": "TrimVideoLatent",
+  "inputs": {
+   "trim_amount": [
+    "456",
+    3
+   ],
+   "samples": [
+    "183",
+    0
+   ]
+  }
+ },
+ "189": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "188",
+    0
+   ],
+   "vae": [
+    "180",
+    0
+   ]
+  }
+ },
+ "192": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": [
+    "281",
+    0
+   ],
+   "steps": 8,
+   "cfg": 1,
+   "sampler_name": "dpmpp_sde",
+   "scheduler": "normal",
+   "denoise": 1,
+   "model": [
+    "399",
+    0
+   ],
+   "positive": [
+    "455",
+    0
+   ],
+   "negative": [
+    "455",
+    1
+   ],
+   "latent_image": [
+    "455",
+    2
+   ]
+  }
+ },
+ "193": {
+  "class_type": "TrimVideoLatent",
+  "inputs": {
+   "trim_amount": [
+    "455",
+    3
+   ],
+   "samples": [
+    "192",
+    0
+   ]
+  }
+ },
+ "194": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "193",
+    0
+   ],
+   "vae": [
+    "180",
+    0
+   ]
+  }
+ },
+ "205": {
+  "class_type": "GetImageRangeFromBatch",
+  "inputs": {
+   "start_index": 0,
+   "num_frames": [
+    "285",
+    0
+   ],
+   "images": [
+    "189",
+    0
+   ]
+  }
+ },
+ "206": {
+  "class_type": "GetImageRangeFromBatch",
+  "inputs": {
+   "start_index": 1,
+   "num_frames": [
+    "286",
+    0
+   ],
+   "images": [
+    "194",
+    0
+   ]
+  }
+ },
+ "207": {
+  "class_type": "ImageBatchMulti",
+  "inputs": {
+   "inputcount": 3,
+   "image_1": [
+    "205",
+    0
+   ],
+   "image_2": [
+    "206",
+    0
+   ],
+   "image_3": [
+    "275",
+    0
+   ]
+  }
+ },
+ "219": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "Wan/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "220": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "frame_rate": [
+    "280",
+    0
+   ],
+   "loop_count": 0,
+   "filename_prefix": "cinecore/wan22-motion",
+   "format": "video/h264-mp4",
+   "pix_fmt": "yuv420p",
+   "crf": 14,
+   "save_metadata": true,
+   "trim_to_audio": false,
+   "pingpong": false,
+   "save_output": true,
+   "images": [
+    "207",
+    0
+   ],
+   "audio": [
+    "255",
+    2
+   ]
+  }
+ },
+ "255": {
+  "class_type": "VHS_LoadVideo",
+  "inputs": {
+   "video": "",
+   "force_rate": [
+    "278",
+    0
+   ],
+   "custom_width": [
+    "633",
+    0
+   ],
+   "custom_height": [
+    "634",
+    0
+   ],
+   "frame_load_cap": 480,
+   "skip_first_frames": [
+    "258",
+    0
+   ],
+   "select_every_nth": 1,
+   "format": "AnimateDiff"
+  }
+ },
+ "258": {
+  "class_type": "INTConstant",
+  "inputs": {
+   "value": 0
+  }
+ },
+ "264": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": [
+    "281",
+    0
+   ],
+   "steps": 8,
+   "cfg": 1,
+   "sampler_name": "dpmpp_sde",
+   "scheduler": "normal",
+   "denoise": 1,
+   "model": [
+    "399",
+    0
+   ],
+   "positive": [
+    "454",
+    0
+   ],
+   "negative": [
+    "454",
+    1
+   ],
+   "latent_image": [
+    "454",
+    2
+   ]
+  }
+ },
+ "265": {
+  "class_type": "TrimVideoLatent",
+  "inputs": {
+   "trim_amount": [
+    "454",
+    3
+   ],
+   "samples": [
+    "264",
+    0
+   ]
+  }
+ },
+ "266": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "265",
+    0
+   ],
+   "vae": [
+    "180",
+    0
+   ]
+  }
+ },
+ "275": {
+  "class_type": "GetImageRangeFromBatch",
+  "inputs": {
+   "start_index": 1,
+   "num_frames": [
+    "287",
+    0
+   ],
+   "images": [
+    "266",
+    0
+   ]
+  }
+ },
+ "278": {
+  "class_type": "INTConstant",
+  "inputs": {
+   "value": 24
+  }
+ },
+ "280": {
+  "class_type": "CM_IntToFloat",
+  "inputs": {
+   "a": [
+    "278",
+    0
+   ]
+  }
+ },
+ "281": {
+  "class_type": "easy seed",
+  "inputs": {
+   "seed": 872708482933133
+  }
+ },
+ "283": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a-b*2",
+   "a": [
+    "288",
+    1
+   ],
+   "b": [
+    "410",
+    0
+   ]
+  }
+ },
+ "285": {
+  "class_type": "VHS_GetImageCount",
+  "inputs": {
+   "images": [
+    "189",
+    0
+   ]
+  }
+ },
+ "286": {
+  "class_type": "VHS_GetImageCount",
+  "inputs": {
+   "images": [
+    "194",
+    0
+   ]
+  }
+ },
+ "287": {
+  "class_type": "VHS_GetImageCount",
+  "inputs": {
+   "images": [
+    "266",
+    0
+   ]
+  }
+ },
+ "288": {
+  "class_type": "VHS_VideoInfoLoaded",
+  "inputs": {
+   "video_info": [
+    "255",
+    3
+   ]
+  }
+ },
+ "312": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "lora_name": "Wan/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors",
+   "strength_model": 0.85,
+   "model": [
+    "177",
+    0
+   ]
+  }
+ },
+ "367": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "upscale_method": "lanczos",
+   "width": [
+    "647",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "crop": "center",
+   "image": [
+    "583",
+    0
+   ]
+  }
+ },
+ "399": {
+  "class_type": "PathchSageAttentionKJ",
+  "inputs": {
+   "sage_attention": "auto",
+   "allow_compile": false,
+   "model": [
+    "181",
+    0
+   ]
+  }
+ },
+ "410": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a/3",
+   "a": [
+    "288",
+    1
+   ]
+  }
+ },
+ "454": {
+  "class_type": "WanAnimateToVideo",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "length": [
+    "283",
+    0
+   ],
+   "batch_size": 1,
+   "continue_motion_max_frames": 1,
+   "video_frame_offset": [
+    "455",
+    5
+   ],
+   "positive": [
+    "185",
+    0
+   ],
+   "negative": [
+    "675",
+    0
+   ],
+   "vae": [
+    "180",
+    0
+   ],
+   "clip_vision_output": [
+    "186",
+    0
+   ],
+   "reference_image": [
+    "667",
+    0
+   ],
+   "face_video": [
+    "495",
+    0
+   ],
+   "pose_video": [
+    "596",
+    0
+   ],
+   "continue_motion": [
+    "194",
+    0
+   ]
+  }
+ },
+ "455": {
+  "class_type": "WanAnimateToVideo",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "length": [
+    "410",
+    0
+   ],
+   "batch_size": 1,
+   "continue_motion_max_frames": 1,
+   "video_frame_offset": [
+    "456",
+    5
+   ],
+   "positive": [
+    "185",
+    0
+   ],
+   "negative": [
+    "675",
+    0
+   ],
+   "vae": [
+    "180",
+    0
+   ],
+   "clip_vision_output": [
+    "186",
+    0
+   ],
+   "reference_image": [
+    "667",
+    0
+   ],
+   "face_video": [
+    "495",
+    0
+   ],
+   "pose_video": [
+    "596",
+    0
+   ],
+   "continue_motion": [
+    "189",
+    0
+   ]
+  }
+ },
+ "456": {
+  "class_type": "WanAnimateToVideo",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "length": [
+    "410",
+    0
+   ],
+   "batch_size": 1,
+   "continue_motion_max_frames": 1,
+   "video_frame_offset": 0,
+   "positive": [
+    "185",
+    0
+   ],
+   "negative": [
+    "675",
+    0
+   ],
+   "vae": [
+    "180",
+    0
+   ],
+   "clip_vision_output": [
+    "186",
+    0
+   ],
+   "reference_image": [
+    "667",
+    0
+   ],
+   "face_video": [
+    "495",
+    0
+   ],
+   "pose_video": [
+    "596",
+    0
+   ]
+  }
+ },
+ "490": {
+  "class_type": "VHS_GetImageCount",
+  "inputs": {
+   "images": [
+    "678",
+    0
+   ]
+  }
+ },
+ "491": {
+  "class_type": "CreateShapeMask",
+  "inputs": {
+   "shape": "square",
+   "frames": [
+    "490",
+    0
+   ],
+   "location_x": 190,
+   "location_y": 320,
+   "grow": 0,
+   "frame_width": 512,
+   "frame_height": 512,
+   "shape_width": 340,
+   "shape_height": 315
+  }
+ },
+ "492": {
+  "class_type": "GrowMaskWithBlur",
+  "inputs": {
+   "expand": 6,
+   "incremental_expandrate": 0,
+   "tapered_corners": true,
+   "flip_input": false,
+   "blur_radius": 4,
+   "lerp_alpha": 1,
+   "decay_factor": 1,
+   "fill_holes": false,
+   "mask": [
+    "491",
+    0
+   ]
+  }
+ },
+ "493": {
+  "class_type": "ImageCompositeMasked",
+  "inputs": {
+   "x": 0,
+   "y": 0,
+   "resize_source": true,
+   "destination": [
+    "678",
+    0
+   ],
+   "source": [
+    "667",
+    0
+   ],
+   "mask": [
+    "492",
+    0
+   ]
+  }
+ },
+ "494": {
+  "class_type": "BOOLConstant",
+  "inputs": {
+   "value": false
+  }
+ },
+ "495": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "494",
+    0
+   ],
+   "on_false": [
+    "678",
+    0
+   ],
+   "on_true": [
+    "493",
+    0
+   ]
+  }
+ },
+ "498": {
+  "class_type": "StringConstantMultiline",
+  "inputs": {
+   "string": "严格以参考图作为唯一外观、身份、比例和风格基准。参考视频只提供动作节奏、肢体方向、站位、手势和表情运动，不继承视频人物身材、脸型、服装、背景和光色。若参考图是Q版、大头短身、短腿短臂、玩偶比例，必须保持参考图头身比、脸型、眼睛大小、耳朵、尾巴、发型、服装、腰带、袖口、靴子、配色和背景风格。1挡单人和2挡双人只用视频面部捕捉提供表情运动，不使用骨骼表情；2挡双人按每个人自己的脸部运动分别保持表情差异，避免串脸和同表情。3挡多人只用骨骼表情同源，视频面捕不参与。骨骼对齐优先参考图肩宽、胯宽、腿长、脚底落点、重心和头身比例；脚底贴地，身体不漂移，四肢长度自然贴合参考图。画面清晰稳定，光色一致。 手势方向严格跟随参考视频骨骼，左手右手不互换，手掌朝向、拳头方向、手指弯曲方向保持一致；对齐和不对齐都不能镜像手势。 手部必须保持参考视频真实方向和当前帧高置信手势，左右手不能互换，手掌朝向不能反向，手腕和小臂连续稳定。 头脸必须严格参考图片：头部轮廓、脸型、眼睛大小与位置、眉眼比例、鼻口位置、耳朵/发饰/头发体积、头身比完全以参考图为准。 视频面部捕捉只能提供眨眼、嘴部开合、基础表情运动，不能改变头型、脸型、五官身份、头部大小、发型和Q版比例。 参考图必须完整保留，不裁切头顶，不拉长头部，不缩小头。 单人Q版时必须只有一个头、一个脸，头和脖子自然连接，不能出现额外小头、双头、漂浮脸、断脖子、脖子过细、脖子过长、头部悬空。表情变化保持轻微自然，只做眨眼、嘴角、口型的小幅运动。 单人Q版安全模式：Q版开关开启且人数为1时，不使用视频人脸面捕作为脸部控制，face_video使用骨骼同源安全图，只保留动作与头身比例，避免真人脸贴到脖子或胸口。人物只能有一个头一个脸，脖子必须干净自然，头部不能在脖子或胸前重复生成。",
+   "strip_newlines": false
+  }
+ },
+ "583": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "pad_edge",
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "255",
+    0
+   ]
+  }
+ },
+ "584": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "pad_edge",
+   "pad_color": "0, 0, 0",
+   "crop_position": "center",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "667",
+    0
+   ]
+  }
+ },
+ "585": {
+  "class_type": "ZLVideoCleanForPose",
+  "inputs": {
+   "clean_mode": "ultra",
+   "strength": 0.78,
+   "desaturate": 0.25,
+   "highlight_threshold": 0.8,
+   "particle_threshold": 0.48,
+   "median_ksize": 5,
+   "temporal_smooth": 0.12,
+   "images": [
+    "583",
+    0
+   ]
+  }
+ },
+ "586": {
+  "class_type": "DWPreprocessor",
+  "inputs": {
+   "detect_hand": "enable",
+   "detect_body": "enable",
+   "detect_face": "enable",
+   "resolution": 1024,
+   "bbox_detector": "yolox_l.torchscript.pt",
+   "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt",
+   "scale_stick_for_xinsr_cn": "disable",
+   "image": [
+    "606",
+    0
+   ]
+  }
+ },
+ "587": {
+  "class_type": "DWPreprocessor",
+  "inputs": {
+   "detect_hand": "enable",
+   "detect_body": "enable",
+   "detect_face": "enable",
+   "resolution": 1024,
+   "bbox_detector": "yolox_l.torchscript.pt",
+   "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt",
+   "scale_stick_for_xinsr_cn": "disable",
+   "image": [
+    "584",
+    0
+   ]
+  }
+ },
+ "588": {
+  "class_type": "ZLMultiPassPoseSlotLocker",
+  "inputs": {
+   "num_people": 3,
+   "confidence_threshold": 0.1,
+   "prev_weight": 4.2,
+   "ref_weight": 1.8,
+   "size_weight": 0.65,
+   "max_match_cost": 5,
+   "max_jump": 1.6,
+   "pose_keypoint": [
+    "586",
+    1
+   ],
+   "ref_pose_keypoint": [
+    "587",
+    1
+   ],
+   "max_hold_frames": 8,
+   "strict_slot_only": true,
+   "hold_missing": true
+  }
+ },
+ "589": {
+  "class_type": "BodyRatioMapperProportionTransfer",
+  "inputs": {
+   "hand_scaling": false,
+   "foot_scaling": true,
+   "offset_stabilizer_x": true,
+   "best_hand_search": false,
+   "use_shoulder_fk_for_hand": false,
+   "best_neck_search": [
+    "668",
+    2
+   ],
+   "final_offset_alignment": true,
+   "anchor_output_mode": "single_frame_multi_person",
+   "print_detailed_logs": false,
+   "confidence_threshold": 0.04,
+   "output_absolute_coordinates": true,
+   "pose_keypoint": [
+    "619",
+    0
+   ],
+   "ref_pose_keypoint": [
+    "587",
+    1
+   ],
+   "enable_rpca": [
+    "602",
+    0
+   ],
+   "offset_stabilizer_y": true,
+   "base_offset_mode": true
+  }
+ },
+ "590": {
+  "class_type": "BodyRatioMapperSDPoseRender",
+  "inputs": {
+   "resolution_x": [
+    "633",
+    0
+   ],
+   "score_threshold": 0.012,
+   "scale_for_xinsir": false,
+   "stick_width": 4,
+   "face_point_size": 3,
+   "draw_face": true,
+   "draw_mouth": true,
+   "draw_hands": true,
+   "draw_feet": true,
+   "pose_keypoint": [
+    "651",
+    0
+   ]
+  }
+ },
+ "595": {
+  "class_type": "BOOLConstant",
+  "inputs": {
+   "value": [
+    "623",
+    2
+   ]
+  }
+ },
+ "596": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "595",
+    0
+   ],
+   "on_false": [
+    "654",
+    0
+   ],
+   "on_true": [
+    "655",
+    0
+   ]
+  }
+ },
+ "597": {
+  "class_type": "BodyRatioMapperProportionTransfer",
+  "inputs": {
+   "hand_scaling": false,
+   "foot_scaling": true,
+   "offset_stabilizer_x": true,
+   "best_hand_search": false,
+   "use_shoulder_fk_for_hand": false,
+   "best_neck_search": [
+    "668",
+    2
+   ],
+   "final_offset_alignment": true,
+   "anchor_output_mode": "multi_frame_single_person",
+   "print_detailed_logs": false,
+   "confidence_threshold": 0.04,
+   "output_absolute_coordinates": true,
+   "pose_keypoint": [
+    "586",
+    1
+   ],
+   "ref_pose_keypoint": [
+    "587",
+    1
+   ],
+   "enable_rpca": [
+    "602",
+    0
+   ],
+   "offset_stabilizer_y": true,
+   "base_offset_mode": true
+  }
+ },
+ "598": {
+  "class_type": "BodyRatioMapperSDPoseRender",
+  "inputs": {
+   "resolution_x": [
+    "633",
+    0
+   ],
+   "score_threshold": 0.012,
+   "scale_for_xinsir": false,
+   "stick_width": 4,
+   "face_point_size": 3,
+   "draw_face": true,
+   "draw_mouth": true,
+   "draw_hands": true,
+   "draw_feet": true,
+   "pose_keypoint": [
+    "597",
+    0
+   ]
+  }
+ },
+ "602": {
+  "class_type": "BOOLConstant",
+  "inputs": {
+   "value": true
+  }
+ },
+ "605": {
+  "class_type": "BOOLConstant",
+  "inputs": {
+   "value": false
+  }
+ },
+ "606": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "605",
+    0
+   ],
+   "on_false": [
+    "583",
+    0
+   ],
+   "on_true": [
+    "585",
+    0
+   ]
+  }
+ },
+ "610": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "611",
+    0
+   ],
+   "on_false": [
+    "596",
+    0
+   ],
+   "on_true": [
+    "642",
+    0
+   ]
+  }
+ },
+ "611": {
+  "class_type": "BOOLConstant",
+  "inputs": {
+   "value": [
+    "624",
+    2
+   ]
+  }
+ },
+ "614": {
+  "class_type": "OnnxDetectionModelLoader",
+  "inputs": {
+   "vitpose_model": "vitpose-l-wholebody.onnx",
+   "yolo_model": "yolov10m.onnx",
+   "onnx_device": "CPUExecutionProvider"
+  }
+ },
+ "615": {
+  "class_type": "PoseAndFaceDetection",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "face_padding": 0,
+   "model": [
+    "614",
+    0
+   ],
+   "images": [
+    "367",
+    0
+   ]
+  }
+ },
+ "619": {
+  "class_type": "ZLOneEuroSameFrameForearmGateV13",
+  "inputs": {
+   "target_arm": "both_arms",
+   "coordinate_conf_floor": 0.008,
+   "elbow_conf_threshold": 0.035,
+   "wrist_conf_threshold": 0.055,
+   "hand_conf_threshold": 0.016,
+   "match_center_distance_ratio": 0.85,
+   "min_forearm_px": 3,
+   "max_forearm_body_ratio": 0.4,
+   "max_forearm_upper_ratio": 2.05,
+   "render_conf_boost": 0.105,
+   "keep_elbow_when_missing": true,
+   "require_current_hand": true,
+   "valid_only_smooth": true,
+   "smooth_alpha": 0.38,
+   "max_valid_jump_px": 90,
+   "hand_near_wrist_ratio": 0.62,
+   "debug_report": true,
+   "pose_keypoint": [
+    "588",
+    0
+   ],
+   "evidence_pose_keypoint": [
+    "586",
+    1
+   ]
+  }
+ },
+ "620": {
+  "class_type": "INTConstant",
+  "inputs": {
+   "value": 2
+  }
+ },
+ "623": {
+  "class_type": "math_calculate",
+  "inputs": {
+   "preset": "custom",
+   "expression": "a>=2",
+   "a": [
+    "620",
+    0
+   ]
+  }
+ },
+ "624": {
+  "class_type": "math_calculate",
+  "inputs": {
+   "preset": "custom",
+   "expression": "a<3",
+   "a": [
+    "620",
+    0
+   ]
+  }
+ },
+ "626": {
+  "class_type": "BOOLConstant",
+  "inputs": {
+   "value": false
+  }
+ },
+ "627": {
+  "class_type": "GetImageSize+",
+  "inputs": {
+   "image": [
+    "57",
+    0
+   ]
+  }
+ },
+ "630": {
+  "class_type": "INTConstant",
+  "inputs": {
+   "value": 576
+  }
+ },
+ "631": {
+  "class_type": "INTConstant",
+  "inputs": {
+   "value": 320
+  }
+ },
+ "632": {
+  "class_type": "math_calculate",
+  "inputs": {
+   "preset": "custom",
+   "expression": "a>=b",
+   "a": [
+    "627",
+    0
+   ],
+   "b": [
+    "627",
+    1
+   ]
+  }
+ },
+ "633": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "632",
+    2
+   ],
+   "on_false": [
+    "630",
+    0
+   ],
+   "on_true": [
+    "645",
+    0
+   ]
+  }
+ },
+ "634": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "632",
+    2
+   ],
+   "on_false": [
+    "645",
+    0
+   ],
+   "on_true": [
+    "630",
+    0
+   ]
+  }
+ },
+ "635": {
+  "class_type": "math_calculate",
+  "inputs": {
+   "preset": "custom",
+   "expression": "a==2",
+   "a": [
+    "620",
+    0
+   ]
+  }
+ },
+ "636": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a//2//16*16",
+   "a": [
+    "647",
+    0
+   ]
+  }
+ },
+ "637": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "636",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "crop",
+   "pad_color": "0, 0, 0",
+   "crop_position": "left",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "367",
+    0
+   ]
+  }
+ },
+ "638": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "636",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "crop",
+   "pad_color": "0, 0, 0",
+   "crop_position": "right",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "367",
+    0
+   ]
+  }
+ },
+ "639": {
+  "class_type": "PoseAndFaceDetection",
+  "inputs": {
+   "width": [
+    "636",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "face_padding": 0,
+   "model": [
+    "614",
+    0
+   ],
+   "images": [
+    "637",
+    0
+   ],
+   "retarget_image": [
+    "367",
+    0
+   ]
+  }
+ },
+ "640": {
+  "class_type": "PoseAndFaceDetection",
+  "inputs": {
+   "width": [
+    "636",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "face_padding": 0,
+   "model": [
+    "614",
+    0
+   ],
+   "images": [
+    "638",
+    0
+   ],
+   "retarget_image": [
+    "367",
+    0
+   ]
+  }
+ },
+ "642": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "635",
+    2
+   ],
+   "on_false": [
+    "677",
+    0
+   ],
+   "on_true": [
+    "665",
+    0
+   ]
+  }
+ },
+ "645": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a*16//9//16*16",
+   "a": [
+    "630",
+    0
+   ]
+  }
+ },
+ "646": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a*16//9//16*16",
+   "a": [
+    "631",
+    0
+   ]
+  }
+ },
+ "647": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "632",
+    2
+   ],
+   "on_false": [
+    "631",
+    0
+   ],
+   "on_true": [
+    "646",
+    0
+   ]
+  }
+ },
+ "648": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "632",
+    2
+   ],
+   "on_false": [
+    "646",
+    0
+   ],
+   "on_true": [
+    "631",
+    0
+   ]
+  }
+ },
+ "651": {
+  "class_type": "ZLOneEuroSameFrameForearmGateV13",
+  "inputs": {
+   "target_arm": "both_arms",
+   "coordinate_conf_floor": 0.008,
+   "elbow_conf_threshold": 0.035,
+   "wrist_conf_threshold": 0.055,
+   "hand_conf_threshold": 0.016,
+   "match_center_distance_ratio": 0.85,
+   "min_forearm_px": 3,
+   "max_forearm_body_ratio": 0.4,
+   "max_forearm_upper_ratio": 2.05,
+   "render_conf_boost": 0.105,
+   "keep_elbow_when_missing": true,
+   "require_current_hand": true,
+   "valid_only_smooth": true,
+   "smooth_alpha": 0.38,
+   "max_valid_jump_px": 90,
+   "hand_near_wrist_ratio": 0.62,
+   "debug_report": true,
+   "pose_keypoint": [
+    "589",
+    0
+   ],
+   "evidence_pose_keypoint": [
+    "619",
+    0
+   ]
+  }
+ },
+ "652": {
+  "class_type": "BodyRatioMapperSDPoseRender",
+  "inputs": {
+   "resolution_x": [
+    "633",
+    0
+   ],
+   "score_threshold": 0.012,
+   "scale_for_xinsir": false,
+   "stick_width": 4,
+   "face_point_size": 3,
+   "draw_face": true,
+   "draw_mouth": true,
+   "draw_hands": true,
+   "draw_feet": true,
+   "pose_keypoint": [
+    "586",
+    1
+   ]
+  }
+ },
+ "653": {
+  "class_type": "BodyRatioMapperSDPoseRender",
+  "inputs": {
+   "resolution_x": [
+    "633",
+    0
+   ],
+   "score_threshold": 0.012,
+   "scale_for_xinsir": false,
+   "stick_width": 4,
+   "face_point_size": 3,
+   "draw_face": true,
+   "draw_mouth": true,
+   "draw_hands": true,
+   "draw_feet": true,
+   "pose_keypoint": [
+    "619",
+    0
+   ]
+  }
+ },
+ "654": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "602",
+    0
+   ],
+   "on_false": [
+    "652",
+    0
+   ],
+   "on_true": [
+    "598",
+    0
+   ]
+  }
+ },
+ "655": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "602",
+    0
+   ],
+   "on_false": [
+    "653",
+    0
+   ],
+   "on_true": [
+    "590",
+    0
+   ]
+  }
+ },
+ "659": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "647",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "pad_edge",
+   "pad_color": "0, 0, 0",
+   "crop_position": "left",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "639",
+    1
+   ]
+  }
+ },
+ "660": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "647",
+    0
+   ],
+   "height": [
+    "648",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "pad_edge",
+   "pad_color": "0, 0, 0",
+   "crop_position": "right",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "640",
+    1
+   ]
+  }
+ },
+ "661": {
+  "class_type": "VHS_GetImageCount",
+  "inputs": {
+   "images": [
+    "660",
+    0
+   ]
+  }
+ },
+ "662": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a*3//4",
+   "a": [
+    "647",
+    0
+   ]
+  }
+ },
+ "663": {
+  "class_type": "SimpleMath+",
+  "inputs": {
+   "value": "a//2",
+   "a": [
+    "648",
+    0
+   ]
+  }
+ },
+ "664": {
+  "class_type": "CreateShapeMask",
+  "inputs": {
+   "shape": "square",
+   "frames": [
+    "661",
+    0
+   ],
+   "location_x": [
+    "662",
+    0
+   ],
+   "location_y": [
+    "663",
+    0
+   ],
+   "grow": 0,
+   "frame_width": [
+    "647",
+    0
+   ],
+   "frame_height": [
+    "648",
+    0
+   ],
+   "shape_width": [
+    "636",
+    0
+   ],
+   "shape_height": [
+    "648",
+    0
+   ]
+  }
+ },
+ "665": {
+  "class_type": "ImageCompositeMasked",
+  "inputs": {
+   "x": 0,
+   "y": 0,
+   "resize_source": true,
+   "destination": [
+    "659",
+    0
+   ],
+   "source": [
+    "660",
+    0
+   ],
+   "mask": [
+    "664",
+    0
+   ]
+  }
+ },
+ "666": {
+  "class_type": "ImageResizeKJv2",
+  "inputs": {
+   "width": [
+    "633",
+    0
+   ],
+   "height": [
+    "634",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "keep_proportion": "crop",
+   "pad_color": "0, 0, 0",
+   "crop_position": "bottom",
+   "divisible_by": 16,
+   "device": "cpu",
+   "image": [
+    "57",
+    0
+   ]
+  }
+ },
+ "667": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "626",
+    0
+   ],
+   "on_false": [
+    "666",
+    0
+   ],
+   "on_true": [
+    "64",
+    0
+   ]
+  }
+ },
+ "668": {
+  "class_type": "math_calculate",
+  "inputs": {
+   "preset": "custom",
+   "expression": "not a",
+   "a": [
+    "626",
+    0
+   ]
+  }
+ },
+ "671": {
+  "class_type": "StringConstantMultiline",
+  "inputs": {
+   "string": "严格以参考图作为外观、身份、服装、发型、配饰、身体比例和画面风格基准。参考视频只提供动作节奏、肢体方向、站位、手势和基础表情运动，不继承视频人物身份、服装和背景。1挡单人和2挡双人使用视频面部捕捉提供表情运动，不使用骨骼表情；3挡多人只用骨骼表情同源。保持人物数量、站位、脸部身份、服装细节、手势方向、脚底落点稳定。左手右手不互换，手掌朝向、拳头方向、手指弯曲方向跟随参考视频骨骼。画面清晰稳定，光色一致。",
+   "strip_newlines": false
+  }
+ },
+ "673": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "626",
+    0
+   ],
+   "on_false": [
+    "671",
+    0
+   ],
+   "on_true": [
+    "498",
+    0
+   ]
+  }
+ },
+ "674": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "text": "换脸, 身份变化, 服装改变, 发型改变, 背景变化, 人数错误, 新增人物, 丢人物, 位置互换, 串脸, 双人同表情, 双人脸部互相干扰, 视频面捕改变身份, 表情源抢控制, 手势反向, 左右手互换, 手掌方向错误, 手部闪烁, 手部抖动, 手指跳变, 手腕跳变, 小臂反向, 脑补缺失小臂, 手穿身体, 多手指, 少手指, 断指, 腿脚错位, 脚底悬空, 滑步, 模糊, 虚焦, 拖影, 残影, 闪烁, 背景漂移, 地面滑动, 颜色突变, 画面拉伸, 人物出画。",
+   "clip": [
+    "178",
+    0
+   ]
+  }
+ },
+ "675": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "626",
+    0
+   ],
+   "on_false": [
+    "674",
+    0
+   ],
+   "on_true": [
+    "184",
+    0
+   ]
+  }
+ },
+ "677": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "626",
+    0
+   ],
+   "on_false": [
+    "615",
+    1
+   ],
+   "on_true": [
+    "596",
+    0
+   ]
+  }
+ },
+ "678": {
+  "class_type": "LazySwitchKJ",
+  "inputs": {
+   "switch": [
+    "626",
+    0
+   ],
+   "on_false": [
+    "610",
+    0
+   ],
+   "on_true": [
+    "596",
+    0
+   ]
+  }
+ }
+}

@@ -1,0 +1,197 @@
+{
+ "id": "cinecore-v30",
+ "name": "V4 · 超双采放大",
+ "apiId": "API-S6-超双采放大",
+ "use": "video",
+ "mapping": {
+  "prompt": "84:value",
+  "seconds": "74:value",
+  "images": [
+   "170:image",
+   "172:image",
+   "cc_ref_image_2:image",
+   "cc_ref_image_3:image",
+   "cc_ref_image_4:image",
+   "cc_ref_image_5:image",
+   "cc_ref_image_6:image",
+   "cc_ref_image_7:image",
+   "cc_ref_image_8:image"
+  ],
+  "audios": [
+   "cc_ref_audio_0:audio",
+   "cc_ref_audio_1:audio",
+   "cc_ref_audio_2:audio"
+  ],
+  "videos": [
+   "cc_ref_video_0:video",
+   "cc_ref_video_1:video",
+   "cc_ref_video_2:video"
+  ],
+  "seed": "63:noise_seed",
+  "aspect": "73:aspect_ratio"
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "ready": true,
+ "durationMin": 1,
+ "durationMax": 15,
+ "outputNode": "141",
+ "catalog": {
+  "desc": "超双采放大；本实例 GPU 生成"
+ },
+ "detail": {
+  "provider": "zealman",
+  "id": "cinecore-v30",
+  "name": "V4 · 超双采放大",
+  "images": 2,
+  "audios": 0,
+  "imagesRequired": [
+   "ref_image_0",
+   "ref_image_1"
+  ],
+  "audiosRequired": [],
+  "durationMin": 1,
+  "durationMax": 15,
+  "paramKeys": [
+   "prompt",
+   "duration",
+   "seed",
+   "ref_image_0",
+   "ref_image_1"
+  ],
+  "resolutions": [],
+  "textOnly": false,
+  "hasFirstLast": false
+ },
+ "validatedAt": "2026-10-10",
+ "projectOutput": true,
+ "category": "video-generation",
+ "coverFeature": "参考生成 · 视频放大",
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "170:image",
+    "links": [
+     "56:ref_images.ref_image_0"
+    ],
+    "loader": "170"
+   },
+   {
+    "target": "172:image",
+    "links": [
+     "56:ref_images.ref_image_1"
+    ],
+    "loader": "172"
+   },
+   {
+    "target": "cc_ref_image_2:image",
+    "links": [
+     "56:ref_images.ref_image_2"
+    ],
+    "loader": "cc_ref_image_2"
+   },
+   {
+    "target": "cc_ref_image_3:image",
+    "links": [
+     "56:ref_images.ref_image_3"
+    ],
+    "loader": "cc_ref_image_3"
+   },
+   {
+    "target": "cc_ref_image_4:image",
+    "links": [
+     "56:ref_images.ref_image_4"
+    ],
+    "loader": "cc_ref_image_4"
+   },
+   {
+    "target": "cc_ref_image_5:image",
+    "links": [
+     "56:ref_images.ref_image_5"
+    ],
+    "loader": "cc_ref_image_5"
+   },
+   {
+    "target": "cc_ref_image_6:image",
+    "links": [
+     "56:ref_images.ref_image_6"
+    ],
+    "loader": "cc_ref_image_6"
+   },
+   {
+    "target": "cc_ref_image_7:image",
+    "links": [
+     "56:ref_images.ref_image_7"
+    ],
+    "loader": "cc_ref_image_7"
+   },
+   {
+    "target": "cc_ref_image_8:image",
+    "links": [
+     "56:ref_images.ref_image_8"
+    ],
+    "loader": "cc_ref_image_8"
+   }
+  ],
+  "audios": [
+   {
+    "target": "cc_ref_audio_0:audio",
+    "links": [
+     "56:ref_audios.ref_audio_0"
+    ],
+    "loader": "cc_ref_audio_0"
+   },
+   {
+    "target": "cc_ref_audio_1:audio",
+    "links": [
+     "56:ref_audios.ref_audio_1"
+    ],
+    "loader": "cc_ref_audio_1"
+   },
+   {
+    "target": "cc_ref_audio_2:audio",
+    "links": [
+     "56:ref_audios.ref_audio_2"
+    ],
+    "loader": "cc_ref_audio_2"
+   }
+  ],
+  "videos": [
+   {
+    "target": "cc_ref_video_0:video",
+    "links": [
+     "56:ref_videos.ref_video_0",
+     "56:ref_video_audios.ref_video_audio_0"
+    ],
+    "loader": "cc_ref_video_0"
+   },
+   {
+    "target": "cc_ref_video_1:video",
+    "links": [
+     "56:ref_videos.ref_video_1",
+     "56:ref_video_audios.ref_video_audio_1"
+    ],
+    "loader": "cc_ref_video_1"
+   },
+   {
+    "target": "cc_ref_video_2:video",
+    "links": [
+     "56:ref_videos.ref_video_2",
+     "56:ref_video_audios.ref_video_audio_2"
+    ],
+    "loader": "cc_ref_video_2"
+   }
+  ]
+ },
+ "code": "V4"
+}

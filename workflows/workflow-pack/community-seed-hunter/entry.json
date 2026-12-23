@@ -1,0 +1,182 @@
+{
+ "id": "community-seed-hunter",
+ "code": "V7",
+ "name": "V7 · SEED HUNTER",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "ready": true,
+ "coverFeature": "多参考 · 两遍采样 · 潜空间放大",
+ "durationMin": 1,
+ "durationMax": 15,
+ "mapping": {
+  "prompt": "13:value",
+  "seconds": "11:value",
+  "seed": "14:value",
+  "aspect": "10:aspect_ratio",
+  "images": [
+   "cc_ref_image_0:image",
+   "cc_ref_image_1:image",
+   "cc_ref_image_2:image",
+   "cc_ref_image_3:image",
+   "cc_ref_image_4:image",
+   "cc_ref_image_5:image",
+   "cc_ref_image_6:image",
+   "cc_ref_image_7:image",
+   "cc_ref_image_8:image"
+  ],
+  "audios": [
+   "cc_ref_audio_0:audio",
+   "cc_ref_audio_1:audio",
+   "cc_ref_audio_2:audio"
+  ],
+  "videos": [
+   "cc_ref_video_0:video",
+   "cc_ref_video_1:video",
+   "cc_ref_video_2:video"
+  ]
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "catalog": {
+  "desc": "SEED HUNTER 多参考：最多 9 张图、3 段音频、3 段视频参考；一采 0.4MP 6 步（DMAD 4 步加速 LoRA），3D 潜空间放大到约 2MP 后二采 2 步精修。",
+  "sourceLine": "foxydits · Civitai · v2.5.1（2026-10-04）"
+ },
+ "source": {
+  "author": "foxydits",
+  "platform": "Civitai",
+  "version": "v2.5.1（2026-10-04）",
+  "url": "https://civitai.com/models/2881362",
+  "licenseNote": "Civitai 许可：允许商用与改编、可不署名（工作台仍署名）；底层 MiniMax H3 / Singularity 模型按各自许可。"
+ },
+ "community": true,
+ "ownerAgent": "claude",
+ "validatedAt": null,
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "cc_ref_image_0:image",
+    "links": [
+     "20:ref_images.ref_image_0"
+    ],
+    "loader": "cc_ref_image_0"
+   },
+   {
+    "target": "cc_ref_image_1:image",
+    "links": [
+     "20:ref_images.ref_image_1"
+    ],
+    "loader": "cc_ref_image_1"
+   },
+   {
+    "target": "cc_ref_image_2:image",
+    "links": [
+     "20:ref_images.ref_image_2"
+    ],
+    "loader": "cc_ref_image_2"
+   },
+   {
+    "target": "cc_ref_image_3:image",
+    "links": [
+     "20:ref_images.ref_image_3"
+    ],
+    "loader": "cc_ref_image_3"
+   },
+   {
+    "target": "cc_ref_image_4:image",
+    "links": [
+     "20:ref_images.ref_image_4"
+    ],
+    "loader": "cc_ref_image_4"
+   },
+   {
+    "target": "cc_ref_image_5:image",
+    "links": [
+     "20:ref_images.ref_image_5"
+    ],
+    "loader": "cc_ref_image_5"
+   },
+   {
+    "target": "cc_ref_image_6:image",
+    "links": [
+     "20:ref_images.ref_image_6"
+    ],
+    "loader": "cc_ref_image_6"
+   },
+   {
+    "target": "cc_ref_image_7:image",
+    "links": [
+     "20:ref_images.ref_image_7"
+    ],
+    "loader": "cc_ref_image_7"
+   },
+   {
+    "target": "cc_ref_image_8:image",
+    "links": [
+     "20:ref_images.ref_image_8"
+    ],
+    "loader": "cc_ref_image_8"
+   }
+  ],
+  "audios": [
+   {
+    "target": "cc_ref_audio_0:audio",
+    "links": [
+     "20:ref_audios.ref_audio_0"
+    ],
+    "loader": "cc_ref_audio_0"
+   },
+   {
+    "target": "cc_ref_audio_1:audio",
+    "links": [
+     "20:ref_audios.ref_audio_1"
+    ],
+    "loader": "cc_ref_audio_1"
+   },
+   {
+    "target": "cc_ref_audio_2:audio",
+    "links": [
+     "20:ref_audios.ref_audio_2"
+    ],
+    "loader": "cc_ref_audio_2"
+   }
+  ],
+  "videos": [
+   {
+    "target": "cc_ref_video_0:video",
+    "links": [
+     "20:ref_videos.ref_video_0",
+     "20:ref_video_audios.ref_video_audio_0"
+    ],
+    "loader": "cc_ref_video_0"
+   },
+   {
+    "target": "cc_ref_video_1:video",
+    "links": [
+     "20:ref_videos.ref_video_1",
+     "20:ref_video_audios.ref_video_audio_1"
+    ],
+    "loader": "cc_ref_video_1"
+   },
+   {
+    "target": "cc_ref_video_2:video",
+    "links": [
+     "20:ref_videos.ref_video_2",
+     "20:ref_video_audios.ref_video_audio_2"
+    ],
+    "loader": "cc_ref_video_2"
+   }
+  ]
+ },
+ "outputNode": "50"
+}

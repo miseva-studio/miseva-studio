@@ -1,0 +1,195 @@
+{
+ "id": "cinecore-v25",
+ "name": "V2 · 文戏极速单采",
+ "apiId": "API-S2-文戏极速单采",
+ "use": "video",
+ "mapping": {
+  "prompt": "19:prompt",
+  "seconds": "18:value",
+  "images": [
+   "15:image",
+   "cc_ref_image_1:image",
+   "cc_ref_image_2:image",
+   "cc_ref_image_3:image",
+   "cc_ref_image_4:image",
+   "cc_ref_image_5:image",
+   "cc_ref_image_6:image",
+   "cc_ref_image_7:image",
+   "cc_ref_image_8:image"
+  ],
+  "audios": [
+   "cc_ref_audio_0:audio",
+   "cc_ref_audio_1:audio",
+   "cc_ref_audio_2:audio"
+  ],
+  "videos": [
+   "cc_ref_video_0:video",
+   "cc_ref_video_1:video",
+   "cc_ref_video_2:video"
+  ],
+  "seed": "9:noise_seed",
+  "aspect": "16:aspect_ratio"
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "ready": true,
+ "durationMin": 1,
+ "durationMax": 15,
+ "outputNode": "26",
+ "catalog": {
+  "desc": "文戏极速单采；本实例 GPU 生成"
+ },
+ "detail": {
+  "provider": "zealman",
+  "id": "cinecore-v25",
+  "name": "V2 · 文戏极速单采",
+  "images": 1,
+  "audios": 0,
+  "imagesRequired": [
+   "ref_image_0"
+  ],
+  "audiosRequired": [],
+  "durationMin": 1,
+  "durationMax": 15,
+  "paramKeys": [
+   "prompt",
+   "duration",
+   "seed",
+   "ref_image_0"
+  ],
+  "resolutions": [],
+  "textOnly": false,
+  "hasFirstLast": false
+ },
+ "validatedAt": "2026-10-10",
+ "projectOutput": true,
+ "category": "video-generation",
+ "coverFeature": "单图参考 · 人物表演",
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "15:image",
+    "links": [
+     "6:ref_images.ref_image_0"
+    ],
+    "loader": "15"
+   },
+   {
+    "target": "cc_ref_image_1:image",
+    "links": [
+     "6:ref_images.ref_image_1"
+    ],
+    "loader": "cc_ref_image_1"
+   },
+   {
+    "target": "cc_ref_image_2:image",
+    "links": [
+     "6:ref_images.ref_image_2"
+    ],
+    "loader": "cc_ref_image_2"
+   },
+   {
+    "target": "cc_ref_image_3:image",
+    "links": [
+     "6:ref_images.ref_image_3"
+    ],
+    "loader": "cc_ref_image_3"
+   },
+   {
+    "target": "cc_ref_image_4:image",
+    "links": [
+     "6:ref_images.ref_image_4"
+    ],
+    "loader": "cc_ref_image_4"
+   },
+   {
+    "target": "cc_ref_image_5:image",
+    "links": [
+     "6:ref_images.ref_image_5"
+    ],
+    "loader": "cc_ref_image_5"
+   },
+   {
+    "target": "cc_ref_image_6:image",
+    "links": [
+     "6:ref_images.ref_image_6"
+    ],
+    "loader": "cc_ref_image_6"
+   },
+   {
+    "target": "cc_ref_image_7:image",
+    "links": [
+     "6:ref_images.ref_image_7"
+    ],
+    "loader": "cc_ref_image_7"
+   },
+   {
+    "target": "cc_ref_image_8:image",
+    "links": [
+     "6:ref_images.ref_image_8"
+    ],
+    "loader": "cc_ref_image_8"
+   }
+  ],
+  "audios": [
+   {
+    "target": "cc_ref_audio_0:audio",
+    "links": [
+     "6:ref_audios.ref_audio_0"
+    ],
+    "loader": "cc_ref_audio_0"
+   },
+   {
+    "target": "cc_ref_audio_1:audio",
+    "links": [
+     "6:ref_audios.ref_audio_1"
+    ],
+    "loader": "cc_ref_audio_1"
+   },
+   {
+    "target": "cc_ref_audio_2:audio",
+    "links": [
+     "6:ref_audios.ref_audio_2"
+    ],
+    "loader": "cc_ref_audio_2"
+   }
+  ],
+  "videos": [
+   {
+    "target": "cc_ref_video_0:video",
+    "links": [
+     "6:ref_videos.ref_video_0",
+     "6:ref_video_audios.ref_video_audio_0"
+    ],
+    "loader": "cc_ref_video_0"
+   },
+   {
+    "target": "cc_ref_video_1:video",
+    "links": [
+     "6:ref_videos.ref_video_1",
+     "6:ref_video_audios.ref_video_audio_1"
+    ],
+    "loader": "cc_ref_video_1"
+   },
+   {
+    "target": "cc_ref_video_2:video",
+    "links": [
+     "6:ref_videos.ref_video_2",
+     "6:ref_video_audios.ref_video_audio_2"
+    ],
+    "loader": "cc_ref_video_2"
+   }
+  ]
+ },
+ "code": "V2"
+}

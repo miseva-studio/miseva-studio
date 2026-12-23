@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "policy": "按工作流声明模式(mode)，主模型/编码器候选=本机已安装文件 ∩ 该模式推荐清单（通用 H3 模式放宽到同族已安装但按张量结构/固定 LoRA 过滤）。展示用 displayOptions，实际保存值不做静默改写。",
+  "modes": {
+    "fl2va": {
+      "models": [
+        {"file": "minimax/minimax_h3_fl2va_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "FL2VA 剪枝 INT8：显存友好，匹配常见固定 Turbo LoRA 结构"},
+        {"file": "minimax/minimax_h3_fl2va_pruned_bf16.safetensors", "structure": "pruned", "reason": "FL2VA 剪枝 BF16：画质优先"},
+        {"file": "minimax/minimax_h3_fl2va_pruned_fp8_scaled.safetensors", "structure": "pruned", "reason": "FL2VA 剪枝 FP8"},
+        {"file": "minimax/minimax_h3_fl2va_int8_convrot.safetensors", "structure": "full", "reason": "FL2VA 完整 AdaLN 结构 INT8"},
+        {"file": "minimax/minimax_h3_fl2va_bf16.safetensors", "structure": "full", "reason": "FL2VA 完整 AdaLN 结构 BF16 原精度"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["官方 FL2VA（首尾帧）家族推荐清单"]
+    },
+    "ref2va": {
+      "models": [
+        {"file": "minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "Ref2VA 剪枝 INT8：显存友好，匹配常见固定 Turbo LoRA 结构"},
+        {"file": "minimax/minimax_h3_ref2va_pruned_bf16.safetensors", "structure": "pruned", "reason": "Ref2VA 剪枝 BF16：画质优先"},
+        {"file": "minimax/minimax_h3_ref2va_pruned_fp8_scaled.safetensors", "structure": "pruned", "reason": "Ref2VA 剪枝 FP8"},
+        {"file": "minimax/minimax_h3_ref2va_int8_convrot.safetensors", "structure": "full", "reason": "Ref2VA 完整 AdaLN 结构 INT8"},
+        {"file": "minimax/minimax_h3_ref2va_bf16.safetensors", "structure": "full", "reason": "Ref2VA 完整 AdaLN 结构 BF16 原精度"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["官方 Ref2VA（多参考）家族推荐清单；FastH3 未蒸馏 Ref2VA，禁止列入"]
+    },
+    "hybrid": {
+      "models": [
+        {"file": "minimax/minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors", "structure": "pruned", "reason": "Hybrid 剪枝 INT8（b25-49）：V1/V5 文武双修原配"},
+        {"file": "minimax/minimax_h3_hybrid_fl2va_ref2va_b30-49-int8.safetensors", "structure": "pruned", "reason": "Hybrid 剪枝 INT8（b30-49）：V6 纹理增强原配"},
+        {"file": "minimax/minimax_h3_hybrid_fl2va_ref2va_b25-49-bf16.safetensors", "structure": "pruned", "reason": "Hybrid 剪枝 BF16：画质优先"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["Hybrid（FL2VA+Ref2VA 双修）家族；固定 LoRA 结构不一致的档位会标不兼容"]
+    },
+    "ref2va_singularity": {
+      "models": [
+        {"file": "minimax/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors", "structure": "pruned", "reason": "Singularity Ref2VA 剪枝 v1.3 INT8：V4 超双采/社区二采原配"},
+        {"file": "minimax/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors", "structure": "full", "reason": "Singularity Ref2VA 完整 v1.3 INT8"},
+        {"file": "minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "官方 Ref2VA 剪枝 INT8：同结构备选"},
+        {"file": "minimax/minimax_h3_ref2va_int8_convrot.safetensors", "structure": "full", "reason": "官方 Ref2VA 完整 INT8：同结构备选"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["Singularity Ref2VA 专用清单，不混普通 ref2va 之外的社区改版"]
+    },
+    "vdn": {
+      "models": [
+        {"file": "minimax/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors", "structure": "full", "reason": "VDNComposer 配套：Singularity Ref2VA v1.3 完整 INT8"},
+        {"file": "minimax/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors", "structure": "pruned", "reason": "VDNComposer 配套：Singularity Ref2VA v1.3 剪枝 INT8"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["VDNComposer + Singularity 专用链路：主模型只在 Singularity v1.3 完整/剪枝两档里选"]
+    },
+    "viggle": {
+      "models": [
+        {"file": "minimax/minimax_h3_ref2va_viggle_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "Viggle 专用微调主模型，必须与 viggle_animate_dmd LoRA 成对使用"}
+      ],
+      "encoders": [],
+      "notes": ["Viggle 动作迁移专用：主模型与 DMD LoRA 成对，不列普通 H3"]
+    },
+    "fasth3": {
+      "models": [
+        {"file": "minimax/fastvideo_fasth3_8step_v2_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "FastH3 8 步 V2 剪枝 INT8"},
+        {"file": "minimax/fastvideo_fasth3_8step_v2_pruned_bf16.safetensors", "structure": "pruned", "reason": "FastH3 8 步 V2 剪枝 BF16"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["FastH3 官方仅蒸馏文生/首尾帧，不支持多参考"]
+    },
+    "hyperflow_fl2va": {
+      "models": [
+        {"file": "minimax/minimax_h3_fl2va_hyperflow_flash_int8_convrot.safetensors", "structure": "", "reason": "HyperFlow Flash 专用 FL2VA 基座 INT8（safetensors）"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["HyperFlow Flash 专用基座，仅兼容配套 safetensors（原图默认 GGUF 不在此列）"]
+    },
+    "hyperflow_ref2va": {
+      "models": [
+        {"file": "minimax/minimax_h3_ref2va_hyperflow_flash_int8_convrot.safetensors", "structure": "", "reason": "HyperFlow Flash 专用 Ref2VA 基座 INT8（safetensors）"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["HyperFlow Flash 专用基座，仅兼容配套 safetensors"]
+    },
+    "pika_fl2va": {
+      "models": [
+        {"file": "minimax_h3_fl2va_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "Pika Flex FL2VA 原配基座（剪枝 INT8）"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["Pika Flex 专用：基座与 pika_h3_flex_fl2va LoRA 配套"]
+    },
+    "pika_ref2va": {
+      "models": [
+        {"file": "minimax_h3_ref2va_pruned_int8_convrot.safetensors", "structure": "pruned", "reason": "Pika Flex Ref2VA 原配基座（剪枝 INT8）"}
+      ],
+      "encoders": [
+        {"file": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "reason": "NVFP4 AWQ 编码器：占用最小，Blackwell 最佳"},
+        {"file": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "reason": "INT8 编码器：精度与显存均衡"},
+        {"file": "qwen3vl_32b_minimax_h3_bf16.safetensors", "reason": "BF16 原精度编码器：显存占用最大"}
+      ],
+      "notes": ["Pika Flex 专用：基座与 pika_h3_flex_ref2va LoRA 配套"]
+    },
+    "preserve": {
+      "preserveCurrentOnly": true,
+      "models": [],
+      "encoders": [],
+      "loras": [],
+      "notes": ["该工作流使用自带加载器/默认模型，不做模型替换"]
+    }
+  },
+  "resolutionDefaults": {
+    "tiers": [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98, 1, 1.2, 1.5, 1.8, 2, 2.5],
+    "safeLoad32": 16,
+    "tightLoad32": 22.5
+  },
+  "workflows": {
+    "cinecore-v24": {"mode": "hybrid", "notes": ["文武双修双采；固定 LoRA 依赖剪枝结构，按 pruned 过滤"], "resolution": {"chain": {"kind": "scale", "target": "54:value", "label": "二采", "choices": [1.2, 1.5, 1.8, 2], "default": 1.5, "hint": "二采潜空间放大：宽和高各乘这个倍数（1.5 ≈ 面积 2.25 倍）；超过 1.5 伪影/畸变风险变大，显存和耗时也明显增加"}}},
+    "cinecore-v25": {"mode": "vdn", "notes": ["文戏极速单采；VDNComposer + Singularity v1.3"], "resolution": {"extras": [{"param": "refImageSize", "label": "参考图", "target": "6:ref_image_size", "choices": [["match", "按输出尺寸"], ["max", "参考图保持最大"]], "default": "match", "hint": "参考图送入模型时的尺寸策略"}]}},
+    "cinecore-v27": {"mode": "hybrid", "notes": ["视频纹理增强；LMS LoRA 为剪枝结构，按 pruned 过滤"]},
+    "cinecore-v28a": {"mode": "fl2va", "notes": ["数字人双采；FL2VA 家族 + 固定 Turbo LoRA"], "resolution": {"chain": {"kind": "lowres", "target": "78:lowres_scale", "label": "低清比例", "choices": [0.4, 0.5, 0.6], "default": 0.5, "hint": "SelfLift 一采低清比例：一采分辨率 = 成片分辨率 × 该比例，越小越快越省显存"}, "extras": [{"param": "lowresSteps", "label": "低清步数", "target": "78:transition_step", "choices": [3, 4, 5, 6], "default": 4, "hint": "低清段步数，必须小于总步数"}]}},
+    "cinecore-v28b": {"mode": "fl2va", "notes": ["高速双采；FL2VA 家族 + 固定 Turbo LoRA"], "resolution": {"chain": {"kind": "lowres", "target": "235:lowres_scale", "label": "低清比例", "choices": [0.3, 0.4, 0.5], "default": 0.4, "hint": "SelfLift 一采低清比例：一采分辨率 = 成片分辨率 × 该比例"}, "extras": [{"param": "lowresSteps", "label": "低清步数", "target": "235:transition_step", "choices": [4, 5, 6, 7], "default": 6, "hint": "低清段步数，必须小于总步数"}]}},
+    "cinecore-v30": {"mode": "ref2va_singularity", "notes": ["超双采放大；Singularity Ref2VA + LMS 剪枝 LoRA"], "resolution": {"chain": {"kind": "scale", "target": "198:value", "label": "二采", "choices": [1.2, 1.5, 1.8, 2], "default": 1.5, "hint": "二采潜空间放大：宽和高各乘这个倍数；超过 1.5 伪影/畸变风险变大"}, "extras": [{"param": "refImageSize", "label": "参考图", "target": "56:ref_image_size", "choices": [["match", "按输出尺寸"], ["max", "参考图保持最大"]], "default": "max", "hint": "参考图送入模型时的尺寸策略"}]}},
+    "cinecore-v31": {"mode": "viggle", "notes": ["动作替换迁移；Viggle 专用主模型"]},
+    "cinecore-v32": {"mode": "hybrid", "notes": ["1080P 高动态；Hybrid 家族"], "resolution": {"chain": {"kind": "lowres", "target": "79:lowres_scale", "label": "低清比例", "choices": [0.4, 0.5, 0.6], "default": 0.5, "hint": "SelfLift 一采低清比例：一采分辨率 = 成片分辨率 × 该比例"}, "extras": [{"param": "lowresSteps", "label": "低清步数", "target": "79:transition_step", "choices": [5, 6, 8], "default": 6, "hint": "低清段步数，必须小于总步数"}]}},
+    "community-astral-v5-latent2pass": {"mode": "ref2va_singularity", "notes": ["Astral 分块二采；Singularity Ref2VA 基座；二采放大固定为 2 倍"], "resolution": {"extras": [{"param": "pass2Steps", "label": "二采步数", "target": "21:steps", "choices": [3, 4, 6], "default": 4, "hint": "二采（分块精修）步数"}]}},
+    "community-astral-v5-single2k": {"mode": "ref2va_singularity", "notes": ["Astral 单采 2K；Singularity Ref2VA 基座"], "resolution": {"chain": {"kind": "lowres", "target": "14:lowres_scale", "label": "低清比例", "choices": [0.4, 0.5, 0.6], "default": 0.5, "hint": "SelfLift 一采低清比例：一采分辨率 = 成片分辨率 × 该比例"}, "extras": [{"param": "lowresSteps", "label": "低清步数", "target": "14:transition_step", "choices": [4, 5, 6, 7], "default": 6, "hint": "低清段步数，必须小于总步数"}]}},
+    "community-seed-hunter": {"mode": "ref2va_singularity", "notes": ["SEED HUNTER；Singularity Ref2VA 基座"]},
+    "community-lonecat-v8": {"mode": "preserve", "notes": ["自定义加载器，保留工作流默认模型"]},
+    "hyperflow-h3-flash-fl2va": {"mode": "hyperflow_fl2va", "notes": ["HyperFlow Flash 首尾帧"]},
+    "hyperflow-h3-flash-ref2va": {"mode": "hyperflow_ref2va", "notes": ["HyperFlow Flash 多参考"]},
+    "hyperflow-h3-flash-t2va": {"mode": "hyperflow_fl2va", "notes": ["HyperFlow Flash 文生"]},
+    "pika-h3-flex-fl2va": {"mode": "pika_fl2va", "notes": ["Pika Flex 首尾帧 6 步"]},
+    "pika-h3-flex-ref2va": {"mode": "pika_ref2va", "notes": ["Pika Flex 多参考 6 步"]},
+    "pika-h3-flex-t2v": {"mode": "pika_fl2va", "notes": ["Pika Flex 文生 6 步"]},
+    "wan-motion-dual": {"mode": "preserve", "notes": ["Wan2.2 双人动作迁移：保留工作流默认 Wan 模型"]},
+    "wan-motion-multi": {"mode": "preserve", "notes": ["Wan2.2 多人动作迁移：保留工作流默认 Wan 模型"]}
+  }
+}

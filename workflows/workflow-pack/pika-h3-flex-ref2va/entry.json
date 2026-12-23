@@ -1,0 +1,181 @@
+{
+ "id": "pika-h3-flex-ref2va",
+ "code": "V11",
+ "name": "V11 · Pika Flex 多参考 6步",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "ready": true,
+ "coverFeature": "多图/音频/视频参考 · 6 步极速",
+ "durationMin": 5,
+ "durationMax": 15,
+ "mapping": {
+  "prompt": "138:value",
+  "seconds": "132:value",
+  "seed": "129:noise_seed",
+  "aspect": "115:aspect_ratio",
+  "images": [
+   "cc_ref_image_0:image",
+   "cc_ref_image_1:image",
+   "cc_ref_image_2:image",
+   "cc_ref_image_3:image",
+   "cc_ref_image_4:image",
+   "cc_ref_image_5:image",
+   "cc_ref_image_6:image",
+   "cc_ref_image_7:image",
+   "cc_ref_image_8:image"
+  ],
+  "audios": [
+   "cc_ref_audio_0:audio",
+   "cc_ref_audio_1:audio",
+   "cc_ref_audio_2:audio"
+  ],
+  "videos": [
+   "cc_ref_video_0:video",
+   "cc_ref_video_1:video",
+   "cc_ref_video_2:video"
+  ]
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "catalog": {
+  "desc": "Pika H3 Flex 多参考：最多 9 张图、3 段音频、3 段视频参考（至少 1 张图），人物与音色一致性靠参考；6 步出片。",
+  "sourceLine": "Pika Labs · Hugging Face · ComfyUI 官方模板 · Pika H3 Flex v1（2026-10-29）"
+ },
+ "source": {
+  "author": "Pika Labs",
+  "platform": "Hugging Face · ComfyUI 官方模板",
+  "version": "Pika H3 Flex v1（2026-10-29）",
+  "url": "https://huggingface.co/Pika-Labs/Pika-H3-Flex",
+  "mirror": "https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras",
+  "tutorial": "https://docs.comfy.org/tutorials/video/pika/pika-h3-flex",
+  "licenseNote": "MiniMax H3 Community License（适配器为 MiniMax H3 衍生模型，与现用 H3 基座同一许可）；LoRA 放在 AutoDL 公共模型库软链引用。"
+ },
+ "community": true,
+ "ownerAgent": "claude",
+ "validatedAt": null,
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "cc_ref_image_0:image",
+    "links": [
+     "136:ref_images.ref_image_0"
+    ],
+    "loader": "cc_ref_image_0"
+   },
+   {
+    "target": "cc_ref_image_1:image",
+    "links": [
+     "136:ref_images.ref_image_1"
+    ],
+    "loader": "cc_ref_image_1"
+   },
+   {
+    "target": "cc_ref_image_2:image",
+    "links": [
+     "136:ref_images.ref_image_2"
+    ],
+    "loader": "cc_ref_image_2"
+   },
+   {
+    "target": "cc_ref_image_3:image",
+    "links": [
+     "136:ref_images.ref_image_3"
+    ],
+    "loader": "cc_ref_image_3"
+   },
+   {
+    "target": "cc_ref_image_4:image",
+    "links": [
+     "136:ref_images.ref_image_4"
+    ],
+    "loader": "cc_ref_image_4"
+   },
+   {
+    "target": "cc_ref_image_5:image",
+    "links": [
+     "136:ref_images.ref_image_5"
+    ],
+    "loader": "cc_ref_image_5"
+   },
+   {
+    "target": "cc_ref_image_6:image",
+    "links": [
+     "136:ref_images.ref_image_6"
+    ],
+    "loader": "cc_ref_image_6"
+   },
+   {
+    "target": "cc_ref_image_7:image",
+    "links": [
+     "136:ref_images.ref_image_7"
+    ],
+    "loader": "cc_ref_image_7"
+   },
+   {
+    "target": "cc_ref_image_8:image",
+    "links": [
+     "136:ref_images.ref_image_8"
+    ],
+    "loader": "cc_ref_image_8"
+   }
+  ],
+  "audios": [
+   {
+    "target": "cc_ref_audio_0:audio",
+    "links": [
+     "136:ref_audios.ref_audio_0"
+    ],
+    "loader": "cc_ref_audio_0"
+   },
+   {
+    "target": "cc_ref_audio_1:audio",
+    "links": [
+     "136:ref_audios.ref_audio_1"
+    ],
+    "loader": "cc_ref_audio_1"
+   },
+   {
+    "target": "cc_ref_audio_2:audio",
+    "links": [
+     "136:ref_audios.ref_audio_2"
+    ],
+    "loader": "cc_ref_audio_2"
+   }
+  ],
+  "videos": [
+   {
+    "target": "cc_ref_video_0:video",
+    "links": [
+     "136:ref_videos.ref_video_0"
+    ],
+    "loader": "cc_ref_video_0"
+   },
+   {
+    "target": "cc_ref_video_1:video",
+    "links": [
+     "136:ref_videos.ref_video_1"
+    ],
+    "loader": "cc_ref_video_1"
+   },
+   {
+    "target": "cc_ref_video_2:video",
+    "links": [
+     "136:ref_videos.ref_video_2"
+    ],
+    "loader": "cc_ref_video_2"
+   }
+  ]
+ },
+ "outputNode": "92"
+}

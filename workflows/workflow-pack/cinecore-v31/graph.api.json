@@ -1,0 +1,378 @@
+{
+  "2": {
+    "class_type": "ViggleTextCondLoader",
+    "inputs": {
+      "text_cond": "fixed_embed_fwd_anyframe.safetensors"
+    }
+  },
+  "3": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 362,
+      "skip_first_frames": 21,
+      "select_every_nth": 1,
+      "format": "AnimateDiff"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+    }
+  },
+  "5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "9": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "11": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "25",
+        0
+      ],
+      "conditioning": [
+        "46",
+        1
+      ]
+    }
+  },
+  "13": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "minimax/minimax_h3_ref2va_viggle_pruned_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "14": {
+    "class_type": "MiniMaxH3SigmaShift",
+    "inputs": {
+      "shift_video": 3,
+      "shift_audio": 3,
+      "model": [
+        "54",
+        0
+      ]
+    }
+  },
+  "16": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "minimax/viggle_animate_dmd_lora.safetensors",
+      "strength_model": 1,
+      "model": [
+        "13",
+        0
+      ]
+    }
+  },
+  "21": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "cinecore-release",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 16,
+      "save_metadata": false,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "55",
+        0
+      ],
+      "audio": [
+        "3",
+        2
+      ]
+    }
+  },
+  "22": {
+    "class_type": "ModelAttentionBackend",
+    "inputs": {
+      "attention": "comfy kitchen attention",
+      "model": [
+        "16",
+        0
+      ]
+    }
+  },
+  "25": {
+    "class_type": "ModelPreviewOverrideKJ",
+    "inputs": {
+      "max_resolution": 360,
+      "jpeg_quality": 80,
+      "suppress_default_preview": true,
+      "preview_frames": 124,
+      "preview_fps": 12,
+      "tiny_vae": "taeh3.safetensors",
+      "model": [
+        "14",
+        0
+      ]
+    }
+  },
+  "26": {
+    "class_type": "JWImageResizeToMegapixels",
+    "inputs": {
+      "megapixels": 1,
+      "divisible_by": 32,
+      "interpolation_mode": "nearest",
+      "image": [
+        "3",
+        0
+      ]
+    }
+  },
+  "29": {
+    "class_type": "ImageConcanate",
+    "inputs": {
+      "direction": "left",
+      "match_image_size": true,
+      "image1": [
+        "55",
+        0
+      ],
+      "image2": [
+        "3",
+        0
+      ]
+    }
+  },
+  "43": {
+    "class_type": "CustomSigmas",
+    "inputs": {
+      "sigmas_string": "1.0, 0.9473684210526315, 0.8823529411764706, 0.8, 0.6923076923076923, 0.5454545454545454, 0.3333333333333333, 0.0",
+      "interpolate_to_steps": 7
+    }
+  },
+  "46": {
+    "class_type": "ViggleAnimateConditioningWindowed",
+    "inputs": {
+      "width": 0,
+      "height": 0,
+      "chunk_frames": 124,
+      "overlap_frames": 22,
+      "continuation": "five_frame_anchor",
+      "cond_video": [
+        "26",
+        0
+      ],
+      "ref_image": [
+        "5",
+        0
+      ],
+      "text_cond": [
+        "2",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ]
+    }
+  },
+  "48": {
+    "class_type": "ShowText|pysssss",
+    "inputs": {
+      "text": [
+        "55",
+        1
+      ]
+    }
+  },
+  "54": {
+    "class_type": "BlockSparseAttention",
+    "inputs": {
+      "selection": "sol-attn",
+      "selection.tau": 1.3,
+      "start_percent": 0.2,
+      "end_percent": 1,
+      "dense_blocks": "",
+      "sink_conditioning": "exact_kv_and_rows",
+      "verbose": false,
+      "model": [
+        "22",
+        0
+      ],
+      "min_tokens": 12288,
+      "extra_tokens": 256
+    }
+  },
+  "55": {
+    "class_type": "ViggleChunkedSampler",
+    "inputs": {
+      "seed": [
+        "56",
+        0
+      ],
+      "rerender_chunk": 0,
+      "rerender_seed": 0,
+      "guider": [
+        "11",
+        0
+      ],
+      "sampler": [
+        "9",
+        0
+      ],
+      "sigmas": [
+        "43",
+        0
+      ],
+      "cond_set": [
+        "46",
+        0
+      ],
+      "vae": [
+        "4",
+        0
+      ]
+    }
+  },
+  "56": {
+    "class_type": "easy seed",
+    "inputs": {
+      "seed": 990230248520944
+    }
+  },
+  "_api_config": {
+    "enabledParams": {
+      "2:text_cond": true,
+      "3:video": true,
+      "3:force_rate": true,
+      "3:custom_width": true,
+      "3:custom_height": true,
+      "3:frame_load_cap": true,
+      "3:skip_first_frames": true,
+      "3:select_every_nth": true,
+      "3:format": true,
+      "4:vae_name": true,
+      "5:image": true,
+      "9:sampler_name": true,
+      "13:unet_name": true,
+      "13:weight_dtype": true,
+      "14:shift_video": true,
+      "14:shift_audio": true,
+      "16:lora_name": true,
+      "16:strength_model": true,
+      "21:frame_rate": true,
+      "21:loop_count": true,
+      "21:filename_prefix": true,
+      "21:format": true,
+      "21:pix_fmt": true,
+      "21:crf": true,
+      "21:save_metadata": true,
+      "21:trim_to_audio": true,
+      "21:pingpong": true,
+      "21:save_output": true,
+      "22:attention": true,
+      "25:max_resolution": true,
+      "25:jpeg_quality": true,
+      "25:suppress_default_preview": true,
+      "25:preview_frames": true,
+      "25:preview_fps": true,
+      "25:tiny_vae": true,
+      "26:megapixels": true,
+      "26:divisible_by": true,
+      "26:interpolation_mode": true,
+      "29:direction": true,
+      "29:match_image_size": true,
+      "43:sigmas_string": true,
+      "43:interpolate_to_steps": true,
+      "46:width": true,
+      "46:height": true,
+      "46:chunk_frames": true,
+      "46:overlap_frames": true,
+      "46:continuation": true,
+      "54:selection": true,
+      "54:selection.tau": true,
+      "54:start_percent": true,
+      "54:end_percent": true,
+      "54:dense_blocks": true,
+      "54:sink_conditioning": true,
+      "54:verbose": true,
+      "55:rerender_chunk": true,
+      "55:rerender_seed": true,
+      "56:seed": true
+    },
+    "customLabels": {
+      "55:seed": "随机种子",
+      "5:image": "参考图 1",
+      "3:video": "参考视频 1"
+    },
+    "formValues": {
+      "2:text_cond": "fixed_embed_fwd_anyframe.safetensors",
+      "3:video": "b55ab24fb6010788c234cf8f1a8c85c9.mp4",
+      "3:force_rate": 24,
+      "3:custom_width": 0,
+      "3:custom_height": 0,
+      "3:frame_load_cap": 362,
+      "3:skip_first_frames": 21,
+      "3:select_every_nth": 1,
+      "3:format": "AnimateDiff",
+      "4:vae_name": "minimax_h3_video_vae_int8_convrot.safetensors",
+      "5:image": "cn2.jpg",
+      "9:sampler_name": "euler",
+      "13:unet_name": "minimax/minimax_h3_ref2va_viggle_pruned_int8_convrot.safetensors",
+      "13:weight_dtype": "default",
+      "14:shift_video": 3,
+      "14:shift_audio": 3,
+      "16:lora_name": "minimax/viggle_animate_dmd_lora.safetensors",
+      "16:strength_model": 1,
+      "21:frame_rate": 24,
+      "21:loop_count": 0,
+      "21:filename_prefix": "comfyui",
+      "21:format": "video/h264-mp4",
+      "21:pix_fmt": "yuv420p",
+      "21:crf": 16,
+      "21:save_metadata": false,
+      "21:trim_to_audio": false,
+      "21:pingpong": false,
+      "21:save_output": true,
+      "22:attention": "comfy kitchen attention",
+      "25:max_resolution": 360,
+      "25:jpeg_quality": 80,
+      "25:suppress_default_preview": true,
+      "25:preview_frames": 124,
+      "25:preview_fps": 12,
+      "25:tiny_vae": "taeh3.safetensors",
+      "26:megapixels": 1,
+      "26:divisible_by": 32,
+      "26:interpolation_mode": "nearest",
+      "29:direction": "left",
+      "29:match_image_size": true,
+      "43:sigmas_string": "1.0, 0.9473684210526315, 0.8823529411764706, 0.8, 0.6923076923076923, 0.5454545454545454, 0.3333333333333333, 0.0",
+      "43:interpolate_to_steps": 7,
+      "46:width": 0,
+      "46:height": 0,
+      "46:chunk_frames": 124,
+      "46:overlap_frames": 22,
+      "46:continuation": "five_frame_anchor",
+      "54:selection": "sol-attn",
+      "54:selection.tau": 1.3,
+      "54:start_percent": 0.2,
+      "54:end_percent": 1,
+      "54:dense_blocks": "",
+      "54:sink_conditioning": "exact_kv_and_rows",
+      "54:verbose": false,
+      "55:rerender_chunk": 0,
+      "55:rerender_seed": 0,
+      "56:seed": 990230248520944
+    }
+  }
+}

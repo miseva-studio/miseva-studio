@@ -1,0 +1,41 @@
+{
+  "1": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "2": {
+    "class_type": "IndexTTS25BaseNode",
+    "inputs": {
+      "text": "",
+      "reference_audio": [
+        "1",
+        0
+      ],
+      "do_sample_mode": "on",
+      "temperature": 0.8,
+      "top_p": 0.8,
+      "top_k": 30,
+      "num_beams": 3,
+      "repetition_penalty": 10,
+      "length_penalty": 0,
+      "seed": 0,
+      "lang": "ZH",
+      "duration_factor": 1,
+      "interval_silence_ms": 200,
+      "max_mel_tokens": 1500,
+      "max_tokens_per_sentence": 120
+    }
+  },
+  "3": {
+    "class_type": "SaveAudio",
+    "inputs": {
+      "audio": [
+        "2",
+        0
+      ],
+      "filename_prefix": "cinecore-release"
+    }
+  }
+}

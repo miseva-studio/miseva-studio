@@ -1,0 +1,80 @@
+import React, { useEffect, useState } from 'react'
+import ScriptDoctor from '../components/ScriptDoctor.jsx'
+import ScriptsTabContent from '../components/ScriptsTabContent.jsx'
+import ScriptsHeader from '../components/ScriptsHeader.jsx'
+import ScriptsModals from '../components/ScriptsModals.jsx'
+import useScriptsStudio, { SCRIPTS_TABS } from '../hooks/useScriptsStudio.js'
+
+const pad2 = (n) => String(n).padStart(2, '0')
+
+export default function Scripts({ pid, now, query, projects, project, setProject, newProject, settings }) {
+  const studio = useScriptsStudio({ pid, now, query, settings })
+  const [fs, setFs] = useState(false)
+  const [docPop, setDocPop] = useState(false)
+
+  useEffect(() => {
+    document.body.classList.toggle('scr-fs-lock', fs)
+    return () => { document.body.classList.remove('scr-fs-lock') }
+  }, [fs])
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      if (docPop) setDocPop(false)
+      else if (fs) setFs(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fs, docPop])
+
+  if (!pid) return <div className="page"><div className="empty-tip">先在左侧新建或选择一个项目</div></div>
+
+  const { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading } = studio
+  const tabP = { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, project, now, list: studio.list, open: studio.open,
+    create: studio.create, createNext: studio.createNext, askResplit: studio.askResplit, resplitting: studio.resplitting, needContent: studio.needContent,
+    segments: studio.segments, linkMap: studio.linkMap, linkConfirmed: studio.linkConfirmed, linkBusy: studio.linkBusy, linkTip: studio.linkTip,
+    cycleLink: studio.cycleLink, autoLinks: studio.autoLinks, setAllLinks: studio.setAllLinks, confirmLinks: studio.confirmLinks, refreshLinks: studio.refreshLinks,
+    scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, openScriptHistory: studio.openScriptHistory, restoreScriptHistory: studio.restoreScriptHistory }
+
+  const doctor = <ScriptDoctor pid={pid} script={cur} scriptTitle={title} scriptContent={content} onApply={studio.applyDoctor} />
+  const toggleFs = () => {
+    setFs(v => {
+      const next = !v
+      if (next) setDocPop(false)
+      return next
+    })
+  }
+
+  return (
+    <div className={'page scr-page' + (fs ? ' scr-fs' : '')}>
+      <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
+
+      <ScriptsModals {...{ content, cur, delTarget: studio.delTarget, doRemove: studio.doRemove, doResplit: studio.doResplit, list: studio.list, mergeDuplicates: studio.mergeDuplicates, notice: studio.notice, resplitAsk: studio.resplitAsk, resplitTip: studio.resplitTip, resplitting: studio.resplitting, setDelTarget: studio.setDelTarget, setNotice: studio.setNotice, setResplitAsk: studio.setResplitAsk, setResplitTip: studio.setResplitTip,
+        scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, restoreScriptHistory: studio.restoreScriptHistory }} />
+
+      <div className="scr-tabs">
+        {SCRIPTS_TABS.map(([k, lb]) => (
+          <button key={k} className={'scr-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{lb}</button>
+        ))}
+      </div>
+
+      <div className="scr-body">
+        <div className="scr-main panel">
+          <ScriptsTabContent {...tabP} />
+        </div>
+        {fs ? (
+          <>
+            {/* 全屏模式：剧本医生用 JS 控制宽度滑出，推动左侧内容变窄（不遮罩、宽度保持 320px） */}
+            <div className={'scr-doc-slide' + (docPop ? ' open' : '')} aria-hidden={!docPop}>
+              <div className="scr-doc-slide-in">
+                <button className="scr-doc-pop-x" onClick={() => setDocPop(false)} title="收起剧本医生">×</button>
+                {doctor}
+              </div>
+            </div>
+            {!docPop && <button className="scr-doc-pop" onClick={() => setDocPop(true)} title="展开剧本医生">剧本医生</button>}
+          </>
+        ) : doctor}
+      </div>
+    </div>
+  )
+}

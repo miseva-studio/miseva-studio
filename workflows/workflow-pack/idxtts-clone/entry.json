@@ -1,0 +1,15 @@
+{
+ "id": "idxtts-clone",
+ "name": "IndexTTS 2.5 零样本克隆（本机 ComfyUI）",
+ "use": "tts",
+ "ready": true,
+ "mapping": {
+  "prompt": "2:text",
+  "audios": [
+   "1:audio"
+  ]
+ },
+ "required": {
+  "audios": 1
+ }
+}

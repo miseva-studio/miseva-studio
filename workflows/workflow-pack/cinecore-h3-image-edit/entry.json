@@ -1,0 +1,170 @@
+{
+ "id": "cinecore-h3-image-edit",
+ "name": "MiniMax H3 Image 参考编辑 · 6 步",
+ "use": "image",
+ "category": "image",
+ "mapping": {
+  "prompt": "5:prompt",
+  "seed": "7:seed",
+  "images": [
+   "20:image",
+   "21:image",
+   "22:image",
+   "23:image",
+   "24:image",
+   "25:image",
+   "26:image",
+   "27:image",
+   "28:image",
+   "29:image",
+   "30:image",
+   "31:image",
+   "32:image",
+   "33:image",
+   "34:image",
+   "35:image"
+  ],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "20:image",
+    "loader": "20",
+    "links": [
+     "5:images.image_1"
+    ],
+    "extraLoaders": [
+     "61",
+     "62"
+    ]
+   },
+   {
+    "target": "21:image",
+    "loader": "21",
+    "links": [
+     "5:images.image_2"
+    ]
+   },
+   {
+    "target": "22:image",
+    "loader": "22",
+    "links": [
+     "5:images.image_3"
+    ]
+   },
+   {
+    "target": "23:image",
+    "loader": "23",
+    "links": [
+     "5:images.image_4"
+    ]
+   },
+   {
+    "target": "24:image",
+    "loader": "24",
+    "links": [
+     "5:images.image_5"
+    ]
+   },
+   {
+    "target": "25:image",
+    "loader": "25",
+    "links": [
+     "5:images.image_6"
+    ]
+   },
+   {
+    "target": "26:image",
+    "loader": "26",
+    "links": [
+     "5:images.image_7"
+    ]
+   },
+   {
+    "target": "27:image",
+    "loader": "27",
+    "links": [
+     "5:images.image_8"
+    ]
+   },
+   {
+    "target": "28:image",
+    "loader": "28",
+    "links": [
+     "5:images.image_9"
+    ]
+   },
+   {
+    "target": "29:image",
+    "loader": "29",
+    "links": [
+     "5:images.image_10"
+    ]
+   },
+   {
+    "target": "30:image",
+    "loader": "30",
+    "links": [
+     "5:images.image_11"
+    ]
+   },
+   {
+    "target": "31:image",
+    "loader": "31",
+    "links": [
+     "5:images.image_12"
+    ]
+   },
+   {
+    "target": "32:image",
+    "loader": "32",
+    "links": [
+     "5:images.image_13"
+    ]
+   },
+   {
+    "target": "33:image",
+    "loader": "33",
+    "links": [
+     "5:images.image_14"
+    ]
+   },
+   {
+    "target": "34:image",
+    "loader": "34",
+    "links": [
+     "5:images.image_15"
+    ]
+   },
+   {
+    "target": "35:image",
+    "loader": "35",
+    "links": [
+     "5:images.image_16"
+    ]
+   }
+  ]
+ },
+ "outputNode": "9",
+ "catalog": {
+  "desc": "同一个 H3 Image 基座做参考编辑：图 1 是被编辑的原图（自动缩到约 4MP，成图尺寸跟随它），图 2 起是参考图；提示词里用 <Picture 1>、<Picture 2> 指代，最多 16 张。6 步 / CFG 1。未做出图验收（用户指示直接启用）。"
+ },
+ "models": [
+  "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "vae/minimax_h3_image_vae_fp16.safetensors"
+ ],
+ "source": {
+  "author": "Comfy-Org",
+  "url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image"
+ },
+ "ready": true,
+ "validatedAt": "2026-11-15T04:30:00.000Z"
+}

@@ -1,0 +1,184 @@
+{
+ "id": "community-astral-v5-latent2pass",
+ "code": "V9",
+ "name": "V9 · Astral 分块二采",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "ready": true,
+ "coverFeature": "latent 分块二次采样",
+ "durationMin": 2,
+ "durationMax": 15,
+ "mapping": {
+  "prompt": "cc_prompt:prompt",
+  "seconds": "cc_seconds:value",
+  "seed": "5:noise_seed",
+  "aspect": "cc_res:aspect_ratio",
+  "images": [
+   "cc_ref_image_0:image",
+   "cc_ref_image_1:image",
+   "cc_ref_image_2:image",
+   "cc_ref_image_3:image",
+   "cc_ref_image_4:image",
+   "cc_ref_image_5:image",
+   "cc_ref_image_6:image",
+   "cc_ref_image_7:image",
+   "cc_ref_image_8:image"
+  ],
+  "audios": [
+   "cc_ref_audio_0:audio",
+   "cc_ref_audio_1:audio",
+   "cc_ref_audio_2:audio"
+  ],
+  "videos": [
+   "cc_ref_video_0:video",
+   "cc_ref_video_1:video",
+   "cc_ref_video_2:video"
+  ]
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "catalog": {
+  "desc": "文生、图生与多参考；先生成再分块精修，适合高分细节。",
+  "sourceLine": "Astral星芒 · RunningHub · V4 · 分块二采"
+ },
+ "source": {
+  "author": "Astral星芒",
+  "platform": "RunningHub",
+  "version": "V4 · 分块二采",
+  "url": "https://www.runninghub.ai/zh-cn/post/2097308979525799937/",
+  "mirror": "https://pan.quark.cn/s/7626ec1f29c7",
+  "tutorial": "https://space.bilibili.com/176339505",
+  "licenseNote": "遵循作者与 MiniMax H3 社区许可。"
+ },
+ "community": true,
+ "ownerAgent": "cursor",
+ "validatedAt": null,
+ "versionVerifiedFrom": "Author original workflow note: V4",
+ "execution": null,
+ "imagePathMax": null,
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "cc_ref_image_0:image",
+    "links": [
+     "6:ref_images.ref_image_1"
+    ],
+    "loader": "cc_ref_image_0"
+   },
+   {
+    "target": "cc_ref_image_1:image",
+    "links": [
+     "6:ref_images.ref_image_2"
+    ],
+    "loader": "cc_ref_image_1"
+   },
+   {
+    "target": "cc_ref_image_2:image",
+    "links": [
+     "6:ref_images.ref_image_3"
+    ],
+    "loader": "cc_ref_image_2"
+   },
+   {
+    "target": "cc_ref_image_3:image",
+    "links": [
+     "6:ref_images.ref_image_4"
+    ],
+    "loader": "cc_ref_image_3"
+   },
+   {
+    "target": "cc_ref_image_4:image",
+    "links": [
+     "6:ref_images.ref_image_5"
+    ],
+    "loader": "cc_ref_image_4"
+   },
+   {
+    "target": "cc_ref_image_5:image",
+    "links": [
+     "6:ref_images.ref_image_6"
+    ],
+    "loader": "cc_ref_image_5"
+   },
+   {
+    "target": "cc_ref_image_6:image",
+    "links": [
+     "6:ref_images.ref_image_7"
+    ],
+    "loader": "cc_ref_image_6"
+   },
+   {
+    "target": "cc_ref_image_7:image",
+    "links": [
+     "6:ref_images.ref_image_8"
+    ],
+    "loader": "cc_ref_image_7"
+   },
+   {
+    "target": "cc_ref_image_8:image",
+    "links": [
+     "6:ref_images.ref_image_9"
+    ],
+    "loader": "cc_ref_image_8"
+   }
+  ],
+  "audios": [
+   {
+    "target": "cc_ref_audio_0:audio",
+    "links": [
+     "6:ref_audios.ref_audio_1"
+    ],
+    "loader": "cc_ref_audio_0"
+   },
+   {
+    "target": "cc_ref_audio_1:audio",
+    "links": [
+     "6:ref_audios.ref_audio_2"
+    ],
+    "loader": "cc_ref_audio_1"
+   },
+   {
+    "target": "cc_ref_audio_2:audio",
+    "links": [
+     "6:ref_audios.ref_audio_3"
+    ],
+    "loader": "cc_ref_audio_2"
+   }
+  ],
+  "videos": [
+   {
+    "target": "cc_ref_video_0:video",
+    "links": [
+     "6:ref_videos.ref_video_1"
+    ],
+    "loader": "cc_ref_video_0"
+   },
+   {
+    "target": "cc_ref_video_1:video",
+    "links": [
+     "6:ref_videos.ref_video_2"
+    ],
+    "loader": "cc_ref_video_1"
+   },
+   {
+    "target": "cc_ref_video_2:video",
+    "links": [
+     "6:ref_videos.ref_video_3"
+    ],
+    "loader": "cc_ref_video_2"
+   }
+  ]
+ },
+ "outputNode": "11"
+}

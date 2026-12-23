@@ -1,0 +1,168 @@
+{
+ "id": "cinecore-qwen-turbo-edit",
+ "name": "Qwen-Image 2.1 Turbo 图生图",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "6:prompt",
+  "seed": "10:noise_seed",
+  "images": [
+   "20:image",
+   "21:image",
+   "22:image",
+   "23:image",
+   "24:image",
+   "25:image",
+   "26:image",
+   "27:image",
+   "28:image",
+   "29:image",
+   "30:image",
+   "31:image",
+   "32:image",
+   "33:image",
+   "34:image",
+   "35:image"
+  ],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "20:image",
+    "loader": "20",
+    "links": [
+     "6:images.image_1"
+    ]
+   },
+   {
+    "target": "21:image",
+    "loader": "21",
+    "links": [
+     "6:images.image_2"
+    ]
+   },
+   {
+    "target": "22:image",
+    "loader": "22",
+    "links": [
+     "6:images.image_3"
+    ]
+   },
+   {
+    "target": "23:image",
+    "loader": "23",
+    "links": [
+     "6:images.image_4"
+    ]
+   },
+   {
+    "target": "24:image",
+    "loader": "24",
+    "links": [
+     "6:images.image_5"
+    ]
+   },
+   {
+    "target": "25:image",
+    "loader": "25",
+    "links": [
+     "6:images.image_6"
+    ]
+   },
+   {
+    "target": "26:image",
+    "loader": "26",
+    "links": [
+     "6:images.image_7"
+    ]
+   },
+   {
+    "target": "27:image",
+    "loader": "27",
+    "links": [
+     "6:images.image_8"
+    ]
+   },
+   {
+    "target": "28:image",
+    "loader": "28",
+    "links": [
+     "6:images.image_9"
+    ]
+   },
+   {
+    "target": "29:image",
+    "loader": "29",
+    "links": [
+     "6:images.image_10"
+    ]
+   },
+   {
+    "target": "30:image",
+    "loader": "30",
+    "links": [
+     "6:images.image_11"
+    ]
+   },
+   {
+    "target": "31:image",
+    "loader": "31",
+    "links": [
+     "6:images.image_12"
+    ]
+   },
+   {
+    "target": "32:image",
+    "loader": "32",
+    "links": [
+     "6:images.image_13"
+    ]
+   },
+   {
+    "target": "33:image",
+    "loader": "33",
+    "links": [
+     "6:images.image_14"
+    ]
+   },
+   {
+    "target": "34:image",
+    "loader": "34",
+    "links": [
+     "6:images.image_15"
+    ]
+   },
+   {
+    "target": "35:image",
+    "loader": "35",
+    "links": [
+     "6:images.image_16"
+    ]
+   }
+  ]
+ },
+ "outputNode": "14",
+ "catalog": {
+  "desc": "官方 Turbo LoRA，固定8步。图1是原图，按 <image1>、<image2> 引用；官方最多10图，11–16槽待实测。"
+ },
+ "models": [
+  "diffusion_models/qwen/qwen_image_2.1_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+  "vae/texture_fix_vae_for_qwen_image_2.1_bf16.safetensors",
+  "loras/qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors"
+ ],
+ "source": {
+  "author": "Comfy-Org",
+  "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1"
+ },
+ "validatedAt": "2026-10-26T14:36:54.542Z",
+ "validationGraphSha256": "622fa99de4ac346e0a33c1c430ef13cc1eead2b50ce457817172d1d383149ea2"
+}

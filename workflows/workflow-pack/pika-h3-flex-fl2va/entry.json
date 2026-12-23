@@ -1,0 +1,65 @@
+{
+ "id": "pika-h3-flex-fl2va",
+ "code": "V11",
+ "name": "V11 · Pika Flex 首尾帧 6步",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "ready": true,
+ "coverFeature": "首帧硬锁（可加尾帧）· 6 步极速",
+ "durationMin": 5,
+ "durationMax": 15,
+ "mapping": {
+  "prompt": "140_131:prompt",
+  "seconds": "140_133:value",
+  "seed": "140_129:noise_seed",
+  "images": [
+   "cc_first_frame:image",
+   "cc_last_frame:image"
+  ],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {},
+ "catalog": {
+  "desc": "Pika H3 Flex 首尾帧：首帧必填、尾帧可选，画幅跟随首帧尺寸；段缝衔接可接上一段最后一帧。6 步出片。",
+  "sourceLine": "Pika Labs · Hugging Face · ComfyUI 官方模板 · Pika H3 Flex v1（2026-10-29）"
+ },
+ "source": {
+  "author": "Pika Labs",
+  "platform": "Hugging Face · ComfyUI 官方模板",
+  "version": "Pika H3 Flex v1（2026-10-29）",
+  "url": "https://huggingface.co/Pika-Labs/Pika-H3-Flex",
+  "mirror": "https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras",
+  "tutorial": "https://docs.comfy.org/tutorials/video/pika/pika-h3-flex",
+  "licenseNote": "MiniMax H3 Community License（适配器为 MiniMax H3 衍生模型，与现用 H3 基座同一许可）；LoRA 放在 AutoDL 公共模型库软链引用。"
+ },
+ "community": true,
+ "ownerAgent": "claude",
+ "validatedAt": null,
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "cc_first_frame:image",
+    "links": [
+     "140_131:first_frame"
+    ],
+    "loader": "cc_first_frame"
+   },
+   {
+    "target": "cc_last_frame:image",
+    "links": [
+     "140_131:last_frame"
+    ],
+    "loader": "cc_last_frame"
+   }
+  ]
+ },
+ "outputNode": "92",
+ "frameMode": "flf"
+}

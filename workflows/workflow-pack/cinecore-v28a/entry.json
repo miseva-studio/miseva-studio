@@ -1,0 +1,68 @@
+{
+ "id": "cinecore-v28a",
+ "name": "D1 · 数字人双采",
+ "apiId": "API-数字人双采",
+ "use": "video",
+ "mapping": {
+  "prompt": "88:prompt",
+  "seconds": "88:duration_seconds",
+  "images": [
+   "36:image"
+  ],
+  "audios": [
+   "34:audio"
+  ],
+  "videos": [],
+  "aspect": "61:aspect_ratio",
+  "seed": "78:seed"
+ },
+ "required": {
+  "images": 1,
+  "audios": 1,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "ready": true,
+ "durationMin": 1,
+ "durationMax": 15,
+ "outputNode": "65",
+ "catalog": {
+  "desc": "数字人双采；本实例 GPU 生成"
+ },
+ "detail": {
+  "provider": "zealman",
+  "id": "cinecore-v28a",
+  "name": "数字人双采",
+  "images": 1,
+  "audios": 1,
+  "imagesRequired": [
+   "ref_image_0"
+  ],
+  "audiosRequired": [
+   "ref_audio_0"
+  ],
+  "durationMin": 1,
+  "durationMax": 15,
+  "paramKeys": [
+   "prompt",
+   "duration",
+   "seed",
+   "ref_image_0",
+   "ref_audio_0"
+  ],
+  "resolutions": [],
+  "textOnly": false,
+  "hasFirstLast": false
+ },
+ "validatedAt": "2026-10-10",
+ "projectOutput": false,
+ "category": "avatar",
+ "coverFeature": "图片＋音频 · 人物演绎",
+ "code": "D1"
+}

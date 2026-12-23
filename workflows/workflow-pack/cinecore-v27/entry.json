@@ -1,0 +1,59 @@
+{
+ "id": "cinecore-v27",
+ "name": "V6 · 视频纹理增强",
+ "apiId": "API-视频纹理增强",
+ "use": "video",
+ "mapping": {
+  "prompt": "288:text",
+  "images": [],
+  "audios": [],
+  "videos": [
+   "358:video"
+  ],
+  "aspect": "4:aspect_ratio",
+  "seed": "13:noise_seed"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 1
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "ready": true,
+ "durationMin": 1,
+ "durationMax": 15,
+ "outputNode": "347",
+ "catalog": {
+  "desc": "视频纹理增强；本实例 GPU 生成；时长随输入视频/音频"
+ },
+ "detail": {
+  "provider": "zealman",
+  "id": "cinecore-v27",
+  "name": "视频纹理增强",
+  "images": 0,
+  "audios": 0,
+  "imagesRequired": [],
+  "audiosRequired": [],
+  "durationMin": 1,
+  "durationMax": 15,
+  "paramKeys": [
+   "prompt",
+   "seed",
+   "ref_video_0"
+  ],
+  "resolutions": [],
+  "textOnly": false,
+  "hasFirstLast": false
+ },
+ "validatedAt": "2026-10-10",
+ "projectOutput": false,
+ "category": "video-processing",
+ "coverFeature": "材质细节 · 视频处理",
+ "code": "V6"
+}

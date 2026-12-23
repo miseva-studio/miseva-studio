@@ -1,0 +1,50 @@
+import React from 'react'
+
+/* 短剧工作室 · 顶部：项目切换 / 剧本选择 / 知识库 / 项目系统入口（新建·上传入口在剧本内容区，不放右上角） */
+const epLabel = (i, s) => {
+  const raw = String((s && s.title) || '').trim()
+  const m = raw.match(/^第\s*([0-9一二三四五六七八九十百千]+)\s*[集话章节回][\s·\-—_.:：、]*/i)
+  const num = m ? m[1] : String(i + 1)
+  const cleaned = m ? raw.slice(m[0].length).trim() : raw
+  return '第' + num + '集 · ' + (cleaned || '未命名')
+}
+
+export default function ScriptsHeader(P) {
+  const {
+    cur, fileRef, list, newProject, onPickFile, open,
+    pid, project, projects, setProject, tab, kbInfo,
+    fs, onToggleFs,
+  } = P
+  return (
+    <div className="scr-head">
+      <div className="scr-head-left">
+        <h2>短剧工作室</h2>
+        <select className="scr-projsel" value={pid || ''} onChange={async e => {
+          const v = e.target.value
+          if (v === '__new__') { if (newProject) { const p = await newProject('新项目'); if (p) setProject(p.id) } }
+          else if (setProject) setProject(v)
+        }} title="工作室与项目系统共用当前项目">
+          {!(projects || []).length && <option value="">{project ? project.name : '暂无项目'}</option>}
+          {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <option value="__new__">＋ 新建项目…</option>
+        </select>
+        <select className="scr-select" value={cur ? cur.id : ''} onChange={e => { const s = list.find(x => x.id === e.target.value); if (s) open(s) }}>
+          {!list.length && <option value="">暂无剧本</option>}
+          {list.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
+        </select>
+        {kbInfo ? (
+          <span className="scr-kb-chip" title={'项目联动知识库：' + kbInfo.name + '（' + (kbInfo.docs || 0) + ' 篇文档，改动自动同步）'}>
+            📚 <span className="scr-kb-name">{kbInfo.name}</span>
+          </span>
+        ) : (
+          <span className="scr-kb-chip none" title="当前项目还没有关联知识库">📚 未关联知识库</span>
+        )}
+        <button className="sbx-btn" title="打开当前项目的项目系统" onClick={() => { location.hash = '#/project?mod=' + (tab === 'director' || tab === 'deliver' ? 'storyboard' : tab === 'assets' ? 'assets' : 'script') }}>项目系统 →</button>
+      </div>
+      <button className={'sbx-btn scr-fs-btn' + (fs ? ' on' : '')} onClick={onToggleFs} title={fs ? '关闭全屏（Esc）' : '开启全屏'} aria-label={fs ? '关闭全屏' : '开启全屏'}>
+        <span className="scr-fs-tx">{fs ? '关闭全屏' : '开启全屏'}</span>
+      </button>
+      <input ref={fileRef} type="file" accept=".txt,.md,.markdown,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onPickFile} />
+    </div>
+  )
+}

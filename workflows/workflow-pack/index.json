@@ -1,0 +1,599 @@
+{
+ "schema": 1,
+ "rev": "202611250002",
+ "workflows": [
+  {
+   "id": "cinecore-v24",
+   "rev": 2,
+   "entrySha": "ce9efa4c757af68d13b04963bd341b0a33a2c94018fac42b58a9f56e8c05a02e",
+   "graphSha": "07197ec7827ae6609e40ef5d579133e02744e5e3e419b484510474aa6c49f852",
+   "uiSha": "1ab171eb8776260f427847748f151682447fa6c75f2dc33eb6a8af511a5d3198",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V1 · 文武双修双采 - cinecore-v24.json"
+   }
+  },
+  {
+   "id": "cinecore-v25",
+   "rev": 2,
+   "entrySha": "d90426be0cddce5ab219889d8d819ac89a3fbd9fe3c10dff9a7b6a2122a6bf08",
+   "graphSha": "82aba670ffba6f781ee4bc80bb703d6de0900be6923d6b9faaa4166ebae44a2d",
+   "uiSha": "1f31cf7cfc25153bde0ed435bcc68af20b6ff48dca6841cb5c767108ea1b1c31",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V2 · 文戏极速单采 - cinecore-v25.json"
+   }
+  },
+  {
+   "id": "cinecore-v26",
+   "rev": 2,
+   "retired": true,
+   "purge": {
+    "ui": {
+     "folder": "01 视频生成",
+     "file": "工作台 - V3 · 智能一体化创作 - cinecore-v26.json"
+    }
+   }
+  },
+  {
+   "id": "cinecore-v28b",
+   "rev": 3,
+   "entrySha": "6133fc5b8ea3b2a905dd8afe0e1acbb58f767c3ef620664db32ec7a4482aa063",
+   "graphSha": "09a06232e409fe774c1c075b79c10cf6e8b939b26040d7fdc0a480c932af7999",
+   "uiSha": "6c16890af958ec1b9b4ac6d72c8747abf161cfd88c9762d3264083be55b1cb10",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V3 · 高速双采 - cinecore-v28b.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V4 · 高速双采 - cinecore-v28b.json"
+   }
+  },
+  {
+   "id": "community-czx-storm15",
+   "rev": 3,
+   "retired": true,
+   "purge": {
+    "ui": {
+     "folder": "01 视频生成",
+     "file": "工作台 - V5 · 单采拟合特效版 - community-czx-storm15.json"
+    }
+   }
+  },
+  {
+   "id": "cinecore-v30",
+   "rev": 2,
+   "entrySha": "6f081f2d692d53865f5b13efbbb17f175ab21ca037f98d615302c2965669b3a9",
+   "graphSha": "8bd58b62d2ac143b76f0920b1c777cfb1e2f97946b8926a5dcdb98a23a6d74f5",
+   "uiSha": "d45b4e7b6fe19dfb0c7e28a27c533c6296ac89e717359bcf69de2b7527fef627",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V4 · 超双采放大 - cinecore-v30.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V6 · 超双采放大 - cinecore-v30.json"
+   }
+  },
+  {
+   "id": "cinecore-v32",
+   "rev": 2,
+   "entrySha": "caa2994c2a6cdc1aa4cb7ee60f7d25d4b502d5633b9405a001fa9798bd685406",
+   "graphSha": "cba5119e8a429eacb7129c24c4730a5f9e23104663ee4ef0a6d91baac3b588b4",
+   "uiSha": "9a4ac1b9243c1552dc889d7d95ab16b2fd43db8eee6ff324ba664a110d2f0228",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V5 · 1080P高动态 - cinecore-v32.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V7 · 1080P高动态 - cinecore-v32.json"
+   }
+  },
+  {
+   "id": "cinecore-v27",
+   "rev": 2,
+   "entrySha": "646b02d4976cd77511b9dcf09e8c9e7a1eda00ab7e580ca3029cb1823f8ce80f",
+   "graphSha": "925aa1f631595a26cc23f53fd3fff6766044f371eb9fc0da1dca312ead6bb8fa",
+   "uiSha": "94b5b57fdfa39ea2070966920f7f26e1f7c3b444003dd3452c6c4818fe867811",
+   "ui": {
+    "folder": "04 视频处理",
+    "file": "工作台 - V6 · 视频纹理增强 - cinecore-v27.json"
+   },
+   "previousUi": {
+    "folder": "04 视频处理",
+    "file": "工作台 - V8 · 视频纹理增强 - cinecore-v27.json"
+   }
+  },
+  {
+   "id": "cinecore-v28a",
+   "rev": 2,
+   "entrySha": "021dca408a20c6df91dfdcea4e7829a4671789fb4fd7db0dd8973bd50a17888a",
+   "graphSha": "b9b38f52502b5c056676109c6b8272b3868194ff867e3648344204a55a3aaa58",
+   "uiSha": "b00cf8ee0754a059af3563d6981ffdd0eb48faeb3b679e3761f9035a5f71c9d9",
+   "ui": {
+    "folder": "05 数字人",
+    "file": "工作台 - D1 · 数字人双采 - cinecore-v28a.json"
+   }
+  },
+  {
+   "id": "cinecore-v31",
+   "rev": 1,
+   "entrySha": "ca427fbf404e645cabd16dec3da4d97dd3c264aec4f1d208a0be1a1d9c1c7b37",
+   "graphSha": "87f12f9b066701e99dc22c0bfdfc25009a67966de4541c54cc48747f7dc6ff32",
+   "uiSha": "a609d414636b0013eb0fadffd99e19400bcb646b3263502463179c95649aca14",
+   "ui": {
+    "folder": "06 动作迁移",
+    "file": "工作台 - M1 · 动作替换迁移 - cinecore-v31.json"
+   }
+  },
+  {
+   "id": "cinecore-i01",
+   "rev": 1,
+   "entrySha": "d770dca329cbb0e39ee0720bae90bbc2c225d48e776c4d12b0879aae181910ab",
+   "graphSha": "66e34a369cdea99b7ccf1599302460ceecf2f45a041492629b120dea08c14690",
+   "uiSha": "e5bb4646b1f591f8c0ef73e618e9016fc0406586a83885fccfca9db2462e7abf",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - P1 · Qwen-Image 2.1 生图 - cinecore-i01.json"
+   }
+  },
+  {
+   "id": "cinecore-i02",
+   "rev": 1,
+   "entrySha": "60cc7cc53b90de2b12b38bb9b5c548277d9bf5dbe6594709918d407c4a38dae6",
+   "graphSha": "3e59392c190adb753998459a2d01a2258684c4cf9ba309116e7730b8f8cbaeb9",
+   "uiSha": "df14a98f230d489c10be6a061d2df4410dcfec2ae6ca9efc529eb7ae1568c396",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - P2 · Z-Image 角色场景 - cinecore-i02.json"
+   }
+  },
+  {
+   "id": "cinecore-i03",
+   "rev": 1,
+   "entrySha": "a1f499a87e8ed3a90336e70e5bd848b621f2fef77bcc1a537ee18978a603bc63",
+   "graphSha": "4b2084ee4e5b9d3ebaacb25a93e7a6a6916b05d100278563997692ebe05d73b8",
+   "uiSha": "d572974953acfdae3ee495aecd9a749559f81fd84f74cd6e83a66b544badcbd8",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - P3 · Z-Image 人物三视图 - cinecore-i03.json"
+   }
+  },
+  {
+   "id": "cinecore-upscale4x",
+   "rev": 1,
+   "entrySha": "625dc075464b61cb67dc70e6429d1831680fc65556952afa8febac43579bbca4",
+   "graphSha": "43bde9d5dc4b61ba79ec72a00b9c07a9f5be04ec8655350025da16c82deedc06",
+   "uiSha": "5469ccde72622d5895ab7389410a6259589bac9b40314f6f41b4a54c2d750508",
+   "ui": {
+    "folder": "03 图片放大",
+    "file": "工作台 - P4 · 4x-UltraSharp 图片放大 - cinecore-upscale4x.json"
+   }
+  },
+  {
+   "id": "cinecore-i04",
+   "rev": 1,
+   "entrySha": "e18afa03feeb1c60a99e923f2782b164d47e35f073d6211f802315a787c85557",
+   "graphSha": "6a981febd851979d5c5285f712fa96bfcc17486617dc60d57840a58303c95e77",
+   "uiSha": "2b1d9ea3821e8c9036944eedc079d1528bcaab8f3dc3399ce47049eab3d6ab29",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - P5 · Qwen-Image 2.1 图生图 - cinecore-i04.json"
+   }
+  },
+  {
+   "id": "idxtts-clone",
+   "rev": 1,
+   "entrySha": "1a00541afe0732e4952d00b0e73b8453760d391e03d0f1dd717f2d1c2960fd51",
+   "graphSha": "dee2664500e9b385a4250f2eb8c651ade55a92452e04c28ecca789163cd2629d",
+   "uiSha": "d522c60a970da0db730cbb2dc35d138910e1652859815f9ac99ebca749dc105c",
+   "ui": {
+    "folder": "07 配音与语音",
+    "file": "工作台 - IndexTTS 2.5 零样本克隆（本机 ComfyUI） - idxtts-clone.json"
+   }
+  },
+  {
+   "id": "cinecore-f1",
+   "rev": 2,
+   "retired": true,
+   "purge": {
+    "ui": {
+     "folder": "01 视频生成",
+     "file": "工作台 - V9 · 首尾帧衔接 - cinecore-f1.json"
+    }
+   }
+  },
+  {
+   "id": "cinecore-moss-base",
+   "rev": 1,
+   "entrySha": "4593817a8a198b5238771d442f18ba57bdd3a232224404ce8835755dfb2ff3ae",
+   "graphSha": "3590472d6a88828b26366ecaba601938ec7b261f84eb8f8b0f8be7ea17a93b1f",
+   "uiSha": "4a445ff5764855d8e7feae4921af7ebc700169b79be540dd8d6a47b015bab44c",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - M1 · MOSS-Image 文生图（50 步） - cinecore-moss-base.json"
+   }
+  },
+  {
+   "id": "cinecore-moss-4step",
+   "rev": 1,
+   "entrySha": "2ec0d96a7a4b7fa2b954d904b743bae0e3fc735addb36a0f089b56fa6141bc7b",
+   "graphSha": "9782a44205fe08479c47282be47d8d65ec65f5f745ec9306d6fd79462e9d8699",
+   "uiSha": "71cb51bc62281ff0ef5460dbdba441ac70ad60872fdec8d49182b5109efbb4a6",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - M2 · MOSS-Image 文生图（4 步加速） - cinecore-moss-4step.json"
+   }
+  },
+  {
+   "id": "community-seed-hunter",
+   "rev": 2,
+   "entrySha": "c9b37cdfbcc96cee0867adebceb3f1c476bb57a311360510872b1ae17d679212",
+   "graphSha": "d488433e3fe4e841ebaa052fd1e93d33c4f56666b9ed5c9c2eca7540b79d4905",
+   "uiSha": "909aff7c54f3b267310ba2672f587b41fc63107823862d543000fcbff1fcdf6b",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V7 · SEED HUNTER - community-seed-hunter.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V10 · SEED HUNTER - community-seed-hunter.json"
+   }
+  },
+  {
+   "id": "community-astral-v5-single2k",
+   "rev": 2,
+   "entrySha": "fbc257b98e0eaef74213cc6d2bd1c6842d4b7824a646cbaf096175cedd38e2fe",
+   "graphSha": "84f49a2cb018cd429bee612012c0a707441934189224a574180cd4d10350ff5c",
+   "uiSha": "1e301b6e221517b2bcc65fb10ed2bc797bcc94d054822f37bc06befb84327ad5",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V8 · Astral 单采2K - community-astral-v5-single2k.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V11 · Astral 单采2K - community-astral-v5-single2k.json"
+   }
+  },
+  {
+   "id": "community-astral-v5-latent2pass",
+   "rev": 2,
+   "entrySha": "2f881d40ffd3c36b7aafc50a88ce2594c42bdedd7a31c46275d8c63e9bf06dff",
+   "graphSha": "1bbc6ed4437fedcad2ea2f976df63004d6575f5ea9e582adbe880d7db2838002",
+   "uiSha": "c670307a34f3f9eb8111f3d598fa74b6128a7649cbeab09f529d5f468fb5ad7b",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V9 · Astral 分块二采 - community-astral-v5-latent2pass.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V12 · Astral 分块二采 - community-astral-v5-latent2pass.json"
+   }
+  },
+  {
+   "id": "community-lonecat-v8",
+   "rev": 4,
+   "entrySha": "ff659245e935257216153decdc4bdac5070bf80eccf00c2ba8fc0a730ed82049",
+   "graphSha": "789bdd601e6433b4bf0432baa2123788190d734c5f36c0461b32b072541ba764",
+   "uiSha": "8f3dc28c4accc644d73de9fc47feb99bbac2dadf1e6c18c0c530cba18a7770a8",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V10 · Lonecat 低显存 - community-lonecat-v8.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V13 · Lonecat 低显存 - community-lonecat-v8.json"
+   }
+  },
+  {
+   "id": "cinecore-a02-acestep15",
+   "rev": 1,
+   "entrySha": "47ef5dd242dff681ef3fc5e7e7e363182669bea88c74befad2a37f24cf231d71",
+   "graphSha": "be8d749d61570570d10af24d5e435c6d9e1dc8ac42911b4fcfaa434deeb03cf3",
+   "uiSha": "c71b3e6b95092d675ad8ad1a74f262e0684465311f0689c1724e116a657047e8",
+   "ui": {
+    "folder": "08 音乐与音效",
+    "file": "工作台 - A2 · ACE-Step 1.5 配乐 - cinecore-a02-acestep15.json"
+   }
+  },
+  {
+   "id": "cinecore-a03-sa3-sfx",
+   "rev": 1,
+   "entrySha": "07843305006f45c01c3c98d52db63ef68bedb301395aa636a085a8b0b46757f3",
+   "graphSha": "bf1412e9d3f373000427850e708a75af78b186f1be25b3b52f701987bc4c748c",
+   "uiSha": "f5eb4b8831d40cb6354da20f0a9e2e2645cbee10cadcfcdac472005b6631ed6c",
+   "ui": {
+    "folder": "08 音乐与音效",
+    "file": "工作台 - A3 · Stable Audio 3 音效与环境音 - cinecore-a03-sa3-sfx.json"
+   }
+  },
+  {
+   "id": "cinecore-a04-sa3-music",
+   "rev": 1,
+   "entrySha": "567245ca744f2570dbeb96d44f5bdbb7cf58433b73fbc85d1aa01019ee8c33aa",
+   "graphSha": "4fdcac733039c50b76421fff533166d7fa81f457f21ed33f539b59ad324745e2",
+   "uiSha": "d57811f2ad49079ae7208d9175e6b8dea8c3b677c760a5c0033b611d86447b09",
+   "ui": {
+    "folder": "08 音乐与音效",
+    "file": "工作台 - A4 · Stable Audio 3 短配乐 - cinecore-a04-sa3-music.json"
+   }
+  },
+  {
+   "id": "cinecore-a05-sa3-medium",
+   "rev": 1,
+   "entrySha": "f5fe71c5603a00c05128de3ba431f846be12695bbe34f1cee3e3f904c648102c",
+   "graphSha": "b0e0502246cd65f6c4d96f9f4f7f0304d284bf6c1b2f9813c5f9ff91fc665ee7",
+   "uiSha": "40e7c5081af239fffaa6694aef970341016a35245ebc321a050c4618331235de",
+   "ui": {
+    "folder": "08 音乐与音效",
+    "file": "工作台 - A5 · Stable Audio 3 Medium 长音频 - cinecore-a05-sa3-medium.json"
+   }
+  },
+  {
+   "id": "cinecore-moss-edit-single",
+   "rev": 1,
+   "entrySha": "6f50dacb7f0979c3d0647373b128a5bd03c5a5150fbccd282b994656678ae46d",
+   "graphSha": "073f2006998fa82ee66f3918446fc969f7e5fec7c2f30e998d4a3e1d9a6d1040",
+   "uiSha": "5e024d1ed563bb46abda966d5c68034a7344fc30f479ad5e4858d6e7d8f403d5",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - MOSS-Image 单图编辑 - cinecore-moss-edit-single.json"
+   }
+  },
+  {
+   "id": "cinecore-moss-edit-multi",
+   "rev": 1,
+   "entrySha": "a0d6d1a2a958068a49ab7416f298935f869e1f5e1f74d1ddd1c045717f04fca3",
+   "graphSha": "d7612f643bc3ad85caeb0108442ec1f216c8e94140ac3f2af6878e95c0eac753",
+   "uiSha": "06c41d113b92dd71aed14c997e770dadde7919b7137303f3afa800688e39455f",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - MOSS-Image 多图参考 - cinecore-moss-edit-multi.json"
+   }
+  },
+  {
+   "id": "cinecore-qwen-turbo-t2i",
+   "rev": 1,
+   "entrySha": "aff13e0db60782c00f72ab6868b175805245c11f39d1bf3454ab172ae92d31eb",
+   "graphSha": "f942198a9a26448d950cb3f97487fec15d8469793961a94fa2cc62f230ed582a",
+   "uiSha": "297a367588b0143d355201384084549161fabf86f0befed0f39113dab1baf1be",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - Qwen-Image 2.1 Turbo 文生图 - cinecore-qwen-turbo-t2i.json"
+   }
+  },
+  {
+   "id": "cinecore-qwen-turbo-edit",
+   "rev": 1,
+   "entrySha": "3339b7cd35889f8a9645f7c4a2dfbde93cc023a4eb7f8eb226d2c94a7d76d278",
+   "graphSha": "efad3a051d8f40741d9161a7d78933fe8a1aa017b7f17cc21523410d48c254aa",
+   "uiSha": "e302fdd295cd66e553e257943c9d7105ba7c7ed58c5e26112683cecbe16ae7a8",
+   "ui": {
+    "folder": "02 图像生成与编辑",
+    "file": "工作台 - Qwen-Image 2.1 Turbo 图生图 - cinecore-qwen-turbo-edit.json"
+   }
+  },
+  {
+   "id": "pika-h3-flex-t2v",
+   "rev": 2,
+   "entrySha": "9f1e951aff27fce6c7e7e444d9f1eac9108134de1d1b1ab6bad5854d33b60012",
+   "graphSha": "cbfb7289e74812c454b9bc242053e4882ffc8e3f7827598b1681ed89243de92a",
+   "uiSha": "fc547cb54002c4423907a9d3f2c396b332bfef747b011cd371bb9806457a9b64",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V11 · Flex 文生 - pika-h3-flex-t2v.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V14 · Flex 文生 - pika-h3-flex-t2v.json"
+   }
+  },
+  {
+   "id": "pika-h3-flex-fl2va",
+   "rev": 2,
+   "entrySha": "7486353f85b872e25426d9e0d8a83df7dabee76d5fb9f9effd245ea0fa4c07a4",
+   "graphSha": "759a8ac413a764722f5372da03066f281798c92b4e7613a34ced2b68d9a8acd2",
+   "uiSha": "db4fe0de181088d6e261199df25e91c4287bd3714234af6ce9e727c65ca690cf",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V11 · Flex 首尾帧 - pika-h3-flex-fl2va.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V14 · Flex 首尾帧 - pika-h3-flex-fl2va.json"
+   }
+  },
+  {
+   "id": "pika-h3-flex-ref2va",
+   "rev": 2,
+   "entrySha": "1a54be703fbf14ca1fcd6c140ae02ffda419d4ca4c5219bdda05a0b00144d2ae",
+   "graphSha": "9ebf01a6f0f8dedb1583f029af1059ddbc223e7ef51b98ba3903b301a47b4876",
+   "uiSha": "4b73a7ce30c5e8d7a43d1d0f81f6de00e7299aade7dbaea0f372e03f74710b42",
+   "ui": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V11 · Flex 多参考 - pika-h3-flex-ref2va.json"
+   },
+   "previousUi": {
+    "folder": "01 视频生成",
+    "file": "工作台 - V14 · Flex 多参考 - pika-h3-flex-ref2va.json"
+   }
+  },
+  {
+   "id": "cinecore-moss-fisher",
+   "rev": 1,
+   "entrySha": "05a92fabb0f9676d606a574f1948537b848b5a714a0e03dab01a7aeb6323928f",
+   "graphSha": "6f43566941e0ddda5f0a89ec7bdaa13b67f7ed93c42efbfa1b4e7acd4f6cb741"
+  },
+  {
+   "id": "cinecore-moss-ausboss",
+   "rev": 1,
+   "entrySha": "c248cc05da4be730af4dade2a5b20b754b4c84989af8a07ea7b242b8f9df0ac7",
+   "graphSha": "4305246f2b3c92bdf7af7f49a754073a3997cddafcaeebb7f240533dc7d01f74"
+  },
+  {
+   "id": "cinecore-moss-ausboss-img2img",
+   "rev": 1,
+   "entrySha": "98cbf4c2f8014ebc4590632e54c96218c66bba754f4de1195e53c8c99b528fda",
+   "graphSha": "a0096f6c6f2971702955c98edcbe1a574170859c898ffa281a1ff628559ba4ff"
+  },
+  {
+   "id": "cinecore-moss-aiwood-merge",
+   "rev": 1,
+   "entrySha": "70110974a6968d730c4bff58e58922d44e692ee36af66d53e15051968e9b658e",
+   "graphSha": "772d7e664c1a3acfbd6021d095864808542f8d36c27b9e64f4c07a11d1703cf5"
+  },
+  {
+   "id": "cinecore-h3-image-6step",
+   "rev": 5,
+   "entrySha": "ff508ac288c8a3453815e447e6af270c64141d8bb2240bcee3072dcf3becd3fc",
+   "graphSha": "0bc4c5e83246daf62f70dbc6a223870e907391ea3c69dd9614cb5ad25d21c55b",
+   "requires": {
+    "models": [
+     "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+     "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+     "vae/minimax_h3_image_vae_fp16.safetensors"
+    ],
+    "customNodes": []
+   }
+  },
+  {
+   "id": "cinecore-h3-image-2step",
+   "rev": 5,
+   "entrySha": "71e4efd2a9cb6309142f3df980c897e20052082d30d197f40420174507a70145",
+   "graphSha": "01cd1fa31763e7eca752823c164c5c1f80e21cbb39f7778ce3d5dc4f93e02dea",
+   "requires": {
+    "models": [
+     "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+     "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+     "vae/minimax_h3_image_vae_fp16.safetensors",
+     "loras/minimax_h3_pdmd_2nfe_comfyui.safetensors"
+    ],
+    "customNodes": []
+   }
+  },
+  {
+   "id": "cinecore-h3-image-edit",
+   "rev": 2,
+   "entrySha": "d4d7259c424742a972a71844b1a5284ce8b28cf21f4d53b0f7be7e1aaf052fc0",
+   "graphSha": "50eb5f173a2954f6aa790fbc13ab6b99a564c1a814acda5831735a065a0d28e4",
+   "requires": {
+    "models": [
+     "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+     "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+     "vae/minimax_h3_image_vae_fp16.safetensors"
+    ],
+    "customNodes": []
+   }
+  },
+  {
+   "id": "hyperflow-h3-flash-ref2va",
+   "rev": 2,
+   "entrySha": "bfaaff37675f67cb9b11adc4add78030757a49ee5faaa8263bcc7a48f814c0b5",
+   "graphSha": "357c283f0a298e37af8290cf472b633c15c04d1a197fb99b8c5c18b46f2edd87",
+   "requires": {
+    "models": [
+     "diffusion_models/minimax_h3_ref2va_hyperflow_flash_14b-Q4_K_M.gguf",
+     "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+     "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+     "vae/minimax_h3_audio_vae_fp32.safetensors"
+    ],
+    "customNodes": [
+     "HyperFlowLoader",
+     "CinecoreHyperFlowFlashSigmas"
+    ]
+   }
+  },
+  {
+   "id": "hyperflow-h3-flash-fl2va",
+   "rev": 2,
+   "entrySha": "fbd916b737b509415db9da657a8fb7e33ab9ef1820bfa1f280e74b325548e1cc",
+   "graphSha": "655f52612c78c998e71dfc3d477a5971c5b8edc82547b9d87f271b7fc169af7c",
+   "requires": {
+    "models": [
+     "diffusion_models/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+     "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+     "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+     "vae/minimax_h3_audio_vae_fp32.safetensors"
+    ],
+    "customNodes": [
+     "HyperFlowLoader",
+     "CinecoreHyperFlowFlashSigmas"
+    ]
+   }
+  },
+  {
+   "id": "hyperflow-h3-flash-t2va",
+   "rev": 2,
+   "entrySha": "a3c2ea1a0f93635f3b68c19aab69e4e37bcf906af8155681aa900222d574b016",
+   "graphSha": "4ad34390236d4f7f171d1f425affa9c318eff16d56550c1968106f3062c862b6",
+   "requires": {
+    "models": [
+     "diffusion_models/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+     "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+     "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+     "vae/minimax_h3_audio_vae_fp32.safetensors"
+    ],
+    "customNodes": [
+     "HyperFlowLoader",
+     "CinecoreHyperFlowFlashSigmas"
+    ]
+   }
+  },
+  {
+   "id": "wan-motion-dual",
+   "rev": 1,
+   "entrySha": "a17f8ee97da765d2fb0e898ac7c9fcde1d62bc5339914c64d86d63c33b0ede2e",
+   "graphSha": "4b9c8d2e849f7ee65a92f62392a32853a963ba75a716e1ac61c89c4a5f3e92f9",
+   "requires": {
+    "models": [
+     "diffusion_models/Wan/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors",
+     "loras/Wan/WanAnimate_relight_lora_fp16.safetensors",
+     "loras/Wan/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors",
+     "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "clip_vision/clip_vision_h.safetensors",
+     "vae/wan_2.1_vae.safetensors",
+     "detection/vitpose-l-wholebody.onnx",
+     "detection/yolov10m.onnx",
+     "dwpose/hr16/yolox-onnx/yolox_l.torchscript.pt",
+     "dwpose/hr16/DWPose-TorchScript-BatchSize5/dw-ll_ucoco_384_bs5.torchscript.pt"
+    ],
+    "customNodes": [
+     "DWPreprocessor",
+     "ZLMultiPassPoseSlotLocker",
+     "BodyRatioMapperProportionTransfer",
+     "PoseAndFaceDetection",
+     "WanAnimateToVideo"
+    ]
+   }
+  },
+  {
+   "id": "wan-motion-multi",
+   "rev": 1,
+   "entrySha": "2f83a248fe7f68de1003bdb341889d5404d3049a866e7a67f97be186588f883c",
+   "graphSha": "d77965b7f493108c2879999fa442a28bbd04f5d8eb1aa72b3ea2b8c018da6366",
+   "requires": {
+    "models": [
+     "diffusion_models/Wan/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors",
+     "loras/Wan/WanAnimate_relight_lora_fp16.safetensors",
+     "loras/Wan/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors",
+     "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+     "clip_vision/clip_vision_h.safetensors",
+     "vae/wan_2.1_vae.safetensors",
+     "detection/vitpose-l-wholebody.onnx",
+     "detection/yolov10m.onnx",
+     "dwpose/hr16/yolox-onnx/yolox_l.torchscript.pt",
+     "dwpose/hr16/DWPose-TorchScript-BatchSize5/dw-ll_ucoco_384_bs5.torchscript.pt"
+    ],
+    "customNodes": [
+     "DWPreprocessor",
+     "ZLMultiPassPoseSlotLocker",
+     "BodyRatioMapperProportionTransfer",
+     "PoseAndFaceDetection",
+     "WanAnimateToVideo"
+    ]
+   }
+  }
+ ]
+}

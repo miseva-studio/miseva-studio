@@ -1,0 +1,51 @@
+{
+ "id": "cinecore-moss-fisher",
+ "name": "MOSS 全能生图 · Work-Fisher",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "4:text",
+  "seed": "8:seed",
+  "width": "6:width",
+  "height": "6:height",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "outputNode": "10",
+ "source": {
+  "author": "Work-Fisher",
+  "url": "https://www.runninghub.cn/post/2112563481311535106/",
+  "download": "https://www.runninghub.cn/api/workflow/export",
+  "workflowId": "2112563481311535106",
+  "sha256": "e438c499fd84be29a46c491b793fa69d96ea165f17266b7d3e9246c565c5abdc",
+  "adaptation": "工作台适配执行分支，完整作者画布另存ComfyUI分类目录"
+ },
+ "catalog": {
+  "desc": "作者25步生图与LoRA链，保留BF16底模与编码器；LoRA使用作者当前公开网盘的KOOK观澜文件。输入完整提示词；平台扩写、反推及SeedVR2分支保留在ComfyUI原图，不自动调用收费接口。"
+ },
+ "models": [
+  "diffusion_models/moss_image_sft_bf16.safetensors",
+  "text_encoders/qwen3.5_9b_bf16.safetensors",
+  "vae/flux2-vae.safetensors",
+  "loras/KOOK-MOSS-SFT-观澜.safetensors"
+ ],
+ "graphSha256": "81fa8d7fb763895561520ec4f6afdbf99361e4d6ada05553791403480b5b479d",
+ "validatedAt": "2026-11-02T18:44:48.747Z"
+}

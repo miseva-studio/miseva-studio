@@ -1,0 +1,34 @@
+{
+ "id": "cinecore-i02",
+ "name": "P2 · Z-Image 角色场景",
+ "apiId": "API-Z-Image 角色场景",
+ "use": "image",
+ "mapping": {
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "seed": "22:seed",
+  "prompt": "49:text",
+  "width": "60:value",
+  "height": "61:value"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)"
+ },
+ "ready": true,
+ "validatedAt": "2026-10-10",
+ "catalog": {
+  "desc": "CINECORE-I02 · Z-Image 角色场景"
+ },
+ "projectOutput": false,
+ "category": "image",
+ "coverFeature": "Z-Image · 创作素材",
+ "code": "P2"
+}

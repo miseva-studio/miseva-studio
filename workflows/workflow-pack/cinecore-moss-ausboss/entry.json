@@ -1,0 +1,50 @@
+{
+ "id": "cinecore-moss-ausboss",
+ "name": "MOSS 综合生图 · AusBoss",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "4:text",
+  "seed": "8:seed",
+  "width": "6:width",
+  "height": "6:height",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "outputNode": "10",
+ "source": {
+  "author": "AusBoss",
+  "url": "https://civitai.com/models/3008600",
+  "download": "https://civitai.com/api/download/models/3421153?fileId=3315192",
+  "version": "v1.4",
+  "sha256": "3d1572e94af5aa1935ad088ba3e2e54d6de19b23c20870aee908651b438361ab",
+  "adaptation": "工作台适配执行分支，完整作者画布另存ComfyUI分类目录"
+ },
+ "catalog": {
+  "desc": "作者50步主体采样链；使用SFT INT8并复用实例W4A8编码器。接受完整文字或MOSS布局JSON。4/8步、扩写、画框与SeedVR2开关保留在ComfyUI原图，不靠只改步数模拟加速。"
+ },
+ "models": [
+  "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+  "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+  "vae/flux2-vae.safetensors"
+ ],
+ "graphSha256": "7c94486c26ce2e1a2da1ad4926328624362a7adfc3535c5f3a3a49a33c0fb388",
+ "validatedAt": "2026-11-02T18:46:32.912Z"
+}

@@ -1,0 +1,50 @@
+{
+ "id": "cinecore-qwen-turbo-t2i",
+ "name": "Qwen-Image 2.1 Turbo 文生图",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "6:prompt",
+  "seed": "10:noise_seed",
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "width": "7:width",
+  "height": "7:height"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "referenceInputs": {
+  "images": []
+ },
+ "outputNode": "14",
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "catalog": {
+  "desc": "官方 Turbo LoRA，固定8步。只使用文字生成图片。"
+ },
+ "models": [
+  "diffusion_models/qwen/qwen_image_2.1_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+  "vae/texture_fix_vae_for_qwen_image_2.1_bf16.safetensors",
+  "loras/qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors"
+ ],
+ "source": {
+  "author": "Comfy-Org",
+  "url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1"
+ },
+ "validatedAt": "2026-10-26T14:36:54.540Z",
+ "validationGraphSha256": "2e8a6842e7199f11205d0410bc2242e49ad8dcea3a6b99be9ed1cb6fff1c416f"
+}

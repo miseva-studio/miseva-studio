@@ -1,0 +1,50 @@
+{
+ "id": "pika-h3-flex-t2v",
+ "code": "V11",
+ "name": "V11 · Pika Flex 文生 6步",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "ready": true,
+ "coverFeature": "纯文生 · 6 步极速 · 带音频",
+ "durationMin": 5,
+ "durationMax": 15,
+ "mapping": {
+  "prompt": "140_131:prompt",
+  "seconds": "140_133:value",
+  "seed": "140_129:noise_seed",
+  "aspect": "115:aspect_ratio",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "catalog": {
+  "desc": "Pika H3 Flex 文生视频：MiniMax H3 + Flex LoRA，6 步出 5–15 秒带同步音频的画面；不投喂参考素材。",
+  "sourceLine": "Pika Labs · Hugging Face · ComfyUI 官方模板 · Pika H3 Flex v1（2026-10-29）"
+ },
+ "source": {
+  "author": "Pika Labs",
+  "platform": "Hugging Face · ComfyUI 官方模板",
+  "version": "Pika H3 Flex v1（2026-10-29）",
+  "url": "https://huggingface.co/Pika-Labs/Pika-H3-Flex",
+  "mirror": "https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras",
+  "tutorial": "https://docs.comfy.org/tutorials/video/pika/pika-h3-flex",
+  "licenseNote": "MiniMax H3 Community License（适配器为 MiniMax H3 衍生模型，与现用 H3 基座同一许可）；LoRA 放在 AutoDL 公共模型库软链引用。"
+ },
+ "community": true,
+ "ownerAgent": "claude",
+ "validatedAt": null,
+ "outputNode": "92"
+}

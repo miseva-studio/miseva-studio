@@ -1,0 +1,59 @@
+{
+ "id": "cinecore-moss-edit-single",
+ "name": "MOSS-Image 单图编辑",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "9:text",
+  "seed": "14:seed",
+  "width": "13:width",
+  "height": "13:height",
+  "images": [
+   "6:image"
+  ],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "referenceInputs": {
+  "images": [
+   {
+    "loader": "6",
+    "links": [
+     "5:image"
+    ]
+   }
+  ]
+ },
+ "outputNode": "16",
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "catalog": {
+  "desc": "使用SFT与Edit权重，按文字修改原图；30步编辑，不使用4步蒸馏适配器。"
+ },
+ "models": [
+  "diffusion_models/moss_image_sft_bf16.safetensors",
+  "text_encoders/qwen3.5_9b_bf16.safetensors",
+  "vae/flux2-vae_small.safetensors",
+  "model_patches/moss_image_edit.safetensors"
+ ],
+ "source": {
+  "author": "Chenkin-x",
+  "url": "https://github.com/Chenkin-x/ComfyUI-Moss-Image-Edit"
+ },
+ "validatedAt": "2026-10-26T13:59:15.122Z",
+ "validationGraphSha256": "f058e2de7bec8907a6a012d00895289a71013e86b4ebeca193d3637b1fd548f4"
+}

@@ -1,0 +1,807 @@
+{
+  "1": {
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "K采样器选择"
+    }
+  },
+  "2": {
+    "inputs": {
+      "scheduler": "simple",
+      "steps": 6,
+      "denoise": 1,
+      "model": [
+        "16",
+        0
+      ]
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "基本调度器"
+    }
+  },
+  "3": {
+    "inputs": {
+      "noise": [
+        "5",
+        0
+      ],
+      "guider": [
+        "4",
+        0
+      ],
+      "sampler": [
+        "1",
+        0
+      ],
+      "sigmas": [
+        "2",
+        0
+      ],
+      "latent_image": [
+        "6",
+        1
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "自定义采样器（高级）"
+    }
+  },
+  "4": {
+    "inputs": {
+      "model": [
+        "16",
+        0
+      ],
+      "conditioning": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "基本引导器"
+    }
+  },
+  "5": {
+    "inputs": {
+      "noise_seed": 129
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "随机噪波"
+    }
+  },
+  "6": {
+    "inputs": {
+      "prompt": [
+        "cc_prompt",
+        0
+      ],
+      "mode": "auto",
+      "width": [
+        "cc_res",
+        0
+      ],
+      "height": [
+        "cc_res",
+        1
+      ],
+      "duration": [
+        "cc_seconds",
+        0
+      ],
+      "length_override": 24,
+      "fps": "match",
+      "ref_image_size": "match",
+      "source_audio": "off",
+      "audio_mode": "lock",
+      "audio_strength": 0.35,
+      "clip": [
+        "28",
+        0
+      ],
+      "video_vae": [
+        "29",
+        0
+      ],
+      "audio_vae": [
+        "30",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "cc_ref_image_0",
+        0
+      ],
+      "ref_images.ref_image_2": [
+        "cc_ref_image_1",
+        0
+      ],
+      "ref_images.ref_image_3": [
+        "cc_ref_image_2",
+        0
+      ],
+      "ref_images.ref_image_4": [
+        "cc_ref_image_3",
+        0
+      ],
+      "ref_images.ref_image_5": [
+        "cc_ref_image_4",
+        0
+      ],
+      "ref_images.ref_image_6": [
+        "cc_ref_image_5",
+        0
+      ],
+      "ref_images.ref_image_7": [
+        "cc_ref_image_6",
+        0
+      ],
+      "ref_images.ref_image_8": [
+        "cc_ref_image_7",
+        0
+      ],
+      "ref_images.ref_image_9": [
+        "cc_ref_image_8",
+        0
+      ],
+      "ref_audios.ref_audio_1": [
+        "cc_ref_audio_0",
+        0
+      ],
+      "ref_audios.ref_audio_2": [
+        "cc_ref_audio_1",
+        0
+      ],
+      "ref_audios.ref_audio_3": [
+        "cc_ref_audio_2",
+        0
+      ],
+      "ref_videos.ref_video_1": [
+        "cc_ref_video_0",
+        0
+      ],
+      "ref_videos.ref_video_2": [
+        "cc_ref_video_1",
+        0
+      ],
+      "ref_videos.ref_video_3": [
+        "cc_ref_video_2",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3UnifiedToVideo",
+    "_meta": {
+      "title": "MiniMax H3 Unified to Video"
+    }
+  },
+  "9": {
+    "inputs": {
+      "loop_count": 0,
+      "filename_prefix": "cinecore-release",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": false,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "12",
+        0
+      ],
+      "audio": [
+        "14",
+        0
+      ],
+      "frame_rate": 24
+    },
+    "class_type": "VHS_VideoCombine",
+    "_meta": {
+      "title": "合并为视频"
+    }
+  },
+  "10": {
+    "inputs": {
+      "samples": [
+        "22",
+        0
+      ],
+      "vae": [
+        "29",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "11": {
+    "inputs": {
+      "loop_count": 0,
+      "filename_prefix": "cinecore-release",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 20,
+      "save_metadata": false,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "10",
+        0
+      ],
+      "audio": [
+        "14",
+        0
+      ],
+      "frame_rate": 24
+    },
+    "class_type": "VHS_VideoCombine",
+    "_meta": {
+      "title": "合并为视频"
+    }
+  },
+  "12": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "29",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "13": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "30",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE解码（音频）"
+    }
+  },
+  "14": {
+    "inputs": {
+      "switch": false,
+      "on_false": [
+        "13",
+        0
+      ],
+      "on_true": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "是否锁定音频"
+    }
+  },
+  "15": {
+    "inputs": {
+      "lora_name": "minimax/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+      "strength_model": 1,
+      "model": [
+        "38",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "LoRA加载器（仅模型）"
+    }
+  },
+  "16": {
+    "inputs": {
+      "max_resolution": 512,
+      "jpeg_quality": 80,
+      "suppress_default_preview": true,
+      "preview_frames": 124,
+      "preview_fps": [
+        "25",
+        1
+      ],
+      "tiny_vae": "taeh3.safetensors",
+      "model": [
+        "15",
+        0
+      ]
+    },
+    "class_type": "ModelPreviewOverrideKJ",
+    "_meta": {
+      "title": "Model Preview Override"
+    }
+  },
+  "17": {
+    "inputs": {
+      "av_latent": [
+        "24",
+        0
+      ]
+    },
+    "class_type": "LTXVSeparateAVLatent",
+    "_meta": {
+      "title": "分离 AV 潜空间"
+    }
+  },
+  "18": {
+    "inputs": {
+      "video_latent": [
+        "19",
+        0
+      ],
+      "audio_latent": [
+        "17",
+        1
+      ]
+    },
+    "class_type": "LTXVConcatAVLatent",
+    "_meta": {
+      "title": "拼接 AV 潜空间"
+    }
+  },
+  "19": {
+    "inputs": {
+      "model_name": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "mode": "scale by multiplier",
+      "align": 32,
+      "enable_temporal_chunking": false,
+      "force_unload": true,
+      "device": "cuda",
+      "precision": "bf16",
+      "latent": [
+        "17",
+        0
+      ],
+      "mode.scale": 2
+    },
+    "class_type": "MinimaxH3LatentUpscaler3D",
+    "_meta": {
+      "title": "Minimax H3 Latent Upscaler (3D)"
+    }
+  },
+  "20": {
+    "inputs": {
+      "samples": [
+        "22",
+        0
+      ],
+      "vae": [
+        "30",
+        0
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE解码（音频）"
+    }
+  },
+  "21": {
+    "inputs": {
+      "scheduler": "beta",
+      "steps": 4,
+      "denoise": 0.4,
+      "model": [
+        "15",
+        0
+      ]
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "基本调度器"
+    }
+  },
+  "22": {
+    "inputs": {
+      "bypass_tiling": false,
+      "tile_axis": "auto",
+      "n_tiles": 2,
+      "tile_overlap": 16,
+      "max_size_for_no_tile": 32,
+      "target_frames": 17,
+      "frame_padding_mode": "replicate_last",
+      "refine_seams": true,
+      "refine_steps": 4,
+      "debug": false,
+      "fusion": "multidiffusion",
+      "blend": "cosine",
+      "ref_handling": "auto",
+      "noise": [
+        "5",
+        0
+      ],
+      "guider": [
+        "23",
+        0
+      ],
+      "sampler": [
+        "1",
+        0
+      ],
+      "sigmas": [
+        "21",
+        0
+      ],
+      "latent_image": [
+        "18",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3TiledSampler",
+    "_meta": {
+      "title": "MiniMax H3 Tiled Sampler"
+    }
+  },
+  "23": {
+    "inputs": {
+      "model": [
+        "15",
+        0
+      ],
+      "conditioning": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "基本引导器"
+    }
+  },
+  "24": {
+    "inputs": {
+      "empty_cache": true,
+      "gc_collect": true,
+      "unload_all_models": false,
+      "any_input": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "VRAM_Debug",
+    "_meta": {
+      "title": "VRAM清理"
+    }
+  },
+  "25": {
+    "inputs": {
+      "expression": "a*8",
+      "values.a": [
+        "cc_seconds",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "数学表达式"
+    }
+  },
+  "27": {
+    "inputs": {
+      "unet_name": "minimax/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "二采UNet"
+    }
+  },
+  "28": {
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "CLIP"
+    }
+  },
+  "29": {
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_int8_convrot.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VideoVAE"
+    }
+  },
+  "30": {
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "AudioVAE"
+    }
+  },
+  "31": {
+    "inputs": {
+      "shift_video": 6,
+      "shift_audio": 3,
+      "model": [
+        "27",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3SigmaShift",
+    "_meta": {
+      "title": "MiniMax H3 Sigma Shift"
+    }
+  },
+  "32": {
+    "inputs": {
+      "attention": "pytorch attention",
+      "model": [
+        "33",
+        0
+      ]
+    },
+    "class_type": "ModelAttentionBackend",
+    "_meta": {
+      "title": "模型注意力后端"
+    }
+  },
+  "33": {
+    "inputs": {
+      "model": [
+        "31",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3MemoryEfficientSageAttentionPatch",
+    "_meta": {
+      "title": "MiniMax H3 Mem Eff Sage Attention Patch"
+    }
+  },
+  "34": {
+    "inputs": {
+      "shift_video": 6,
+      "shift_audio": 3,
+      "model": [
+        "37",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3SigmaShift",
+    "_meta": {
+      "title": "MiniMax H3 Sigma Shift"
+    }
+  },
+  "35": {
+    "inputs": {
+      "attention": "pytorch attention",
+      "model": [
+        "36",
+        0
+      ]
+    },
+    "class_type": "ModelAttentionBackend",
+    "_meta": {
+      "title": "模型注意力后端"
+    }
+  },
+  "36": {
+    "inputs": {
+      "model": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3MemoryEfficientSageAttentionPatch",
+    "_meta": {
+      "title": "MiniMax H3 Mem Eff Sage Attention Patch"
+    }
+  },
+  "37": {
+    "inputs": {
+      "unet_name": "minimax/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "一采UNet"
+    }
+  },
+  "38": {
+    "inputs": {
+      "selection": "sol-attn",
+      "selection.tau": 1.3,
+      "start_percent": 0.2,
+      "end_percent": 0.9,
+      "dense_blocks": "",
+      "sink_conditioning": "exact_kv_and_rows",
+      "verbose": false,
+      "model": [
+        "35",
+        0
+      ],
+      "min_tokens": 12288,
+      "extra_tokens": 256
+    },
+    "class_type": "BlockSparseAttention",
+    "_meta": {
+      "title": "模型稀疏注意力"
+    }
+  },
+  "39": {
+    "inputs": {
+      "selection": "sol-attn",
+      "selection.tau": 1.3,
+      "start_percent": 0.2,
+      "end_percent": 0.9,
+      "dense_blocks": "",
+      "sink_conditioning": "exact_kv_and_rows",
+      "verbose": false,
+      "model": [
+        "32",
+        0
+      ],
+      "min_tokens": 12288,
+      "extra_tokens": 256
+    },
+    "class_type": "BlockSparseAttention",
+    "_meta": {
+      "title": "模型稀疏注意力"
+    }
+  },
+  "cc_prompt": {
+    "class_type": "CR Prompt Text",
+    "inputs": {
+      "prompt": ""
+    },
+    "_meta": {
+      "title": "工作台 · 主提示词"
+    }
+  },
+  "cc_seconds": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 10
+    },
+    "_meta": {
+      "title": "工作台 · 时长（秒）"
+    }
+  },
+  "cc_res": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "16:9 (Widescreen)",
+      "megapixels": 0.5,
+      "multiple": 32
+    },
+    "_meta": {
+      "title": "工作台 · 画幅与分辨率"
+    }
+  },
+  "cc_ref_image_0": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_3": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_6": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_8": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_audio_0": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_1": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_2": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_0": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_1": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_2": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  }
+}

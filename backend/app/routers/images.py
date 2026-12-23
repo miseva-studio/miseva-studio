@@ -1,0 +1,209 @@
+"""资产列表与图片 / 视频生成路由。"""
+import asyncio
+import base64
+import json
+import os
+import time
+from typing import Optional
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+
+from .. import assets_lib, comfy, config as cfg, db, llm, video_ai
+from ..common import _CANCELLED, add_asset, create_task, update_task
+
+ASSET_DIR = cfg.ASSET_DIR
+
+router = APIRouter()
+
+
+@router.get("/api/assets")
+def list_assets(project_id: Optional[str] = None, kind: Optional[str] = None):
+    if project_id:
+        rows = db.query("SELECT * FROM assets WHERE project_id=? ORDER BY created_at DESC", (project_id,))
+    else:
+        rows = db.query("SELECT * FROM assets ORDER BY created_at DESC LIMIT 2000")
+        # 素材库（在册资产）只登记有实际文件的资产：提取清单里未生成的占位项（path 为空）不进素材库；
+        # 已登记但磁盘文件丢失的仍保留并标记 exists=False（异常）。
+        rows = [r for r in rows if (r.get("path") or "").strip()]
+    for r in rows:
+        assets_lib.enrich_asset(r)
+    if kind:
+        rows = [r for r in rows if (r.get("kind") or "") == kind]
+    return rows
+
+
+def _dataurl_bytes(s):
+    if not isinstance(s, str):
+        return None, "png"
+    if s.startswith("data:"):
+        try:
+            head, b64 = s.split(",", 1)
+            ext = "jpg" if ("jpeg" in head or "jpg" in head) else ("webp" if "webp" in head else "png")
+            return base64.b64decode(b64), ext
+        except Exception:
+            return None, "png"
+    return None, "png"
+
+
+def _calc_dims(opts):
+    if opts.get("width") and opts.get("height"):
+        return int(opts["width"]), int(opts["height"])
+    aspect = opts.get("aspect") or ""
+    mp = opts.get("mp")
+    if aspect and mp:
+        try:
+            a, b = [float(x) for x in aspect.split(":")]
+            area = float(mp) * 1024 * 1024
+            w = int(round((area * a / b) ** 0.5 / 16) * 16)
+            h = int(round((area * b / a) ** 0.5 / 16) * 16)
+            return max(256, w), max(256, h)
+        except Exception:
+            pass
+    sz = (opts.get("size") or "1024x1024").lower().replace("×", "x")
+    if "x" in sz:
+        try:
+            w, h = [int(x) for x in sz.split("x")[:2]]
+            return w, h
+        except Exception:
+            pass
+    return 1024, 1024
+
+
+async def _api_image(provider, model, prompt, opts, images):
+    headers = {"Authorization": f"Bearer {provider['api_key']}"}
+    async with httpx.AsyncClient(timeout=300) as client:
+        if images:
+            files = []
+            for i, s in enumerate(images):
+                data, ext = _dataurl_bytes(s)
+                if not data:
+                    continue
+                mime = "image/jpeg" if ext in ("jpg", "jpeg") else ("image/webp" if ext == "webp" else "image/png")
+                files.append(("image", (f"ref{i}.{ext}", data, mime)))
+            if not files:
+                raise RuntimeError("参考图数据无效")
+            url = llm.image_url(provider["base_url"]).replace("/generations", "/edits")
+            form = {"model": model, "prompt": prompt, "n": "1"}
+            if opts.get("size"):
+                form["size"] = opts["size"]
+            r = await client.post(url, headers=headers, data=form, files=files)
+        else:
+            body = {"model": model, "prompt": prompt, "n": 1, "size": opts.get("size") or "1024x1024"}
+            if opts.get("negative"):
+                body["negative_prompt"] = opts["negative"]
+            r = await client.post(llm.image_url(provider["base_url"]), headers=headers, json=body)
+        if r.status_code >= 400:
+            raise RuntimeError(f"图片接口返回 {r.status_code}: {r.text[:300]}")
+        data = r.json()
+        item = (data.get("data") or [{}])[0]
+        if item.get("b64_json"):
+            return base64.b64decode(item["b64_json"]), "png"
+        if item.get("url"):
+            rr = await client.get(item["url"])
+            ct = rr.headers.get("content-type", "")
+            ext = "jpg" if ("jpeg" in ct or "jpg" in ct) else "png"
+            return rr.content, ext
+    raise RuntimeError("图片接口未返回图片")
+
+
+async def _run_image_task(tid, project_id, prompt, opts):
+    try:
+        update_task(tid, status="running", progress=10)
+        img_bytes = None
+        ext = "png"
+        w, h = _calc_dims(opts)
+        mode = opts.get("mode") or ""
+        images = opts.get("images") or []
+        if isinstance(images, str):
+            images = [images]
+        provider, model = llm.resolve_image(opts.get("provider_id"), opts.get("model"))
+        comfy_cfg = db.get_setting("comfyui", {}) or {}
+        use_api = mode == "api" or (mode != "local" and bool(provider and model))
+        if use_api:
+            if not provider or not model:
+                raise RuntimeError("未配置 API 图片模型：请到「设置 → 模型供应商」添加图片模型并设为当前图片模型")
+            img_bytes, ext = await _api_image(provider, model, prompt, {**opts, "size": (opts.get("size") or f"{w}x{h}")}, images)
+            used_channel = "api:" + str(model)
+        elif mode == "local" or comfy_cfg.get("enabled"):
+            if not comfy_cfg.get("enabled"):
+                raise RuntimeError("本地出图未开启：请在「设置 → 本地模型」启用 ComfyUI")
+            update_task(tid, progress=25)
+            steps = int(opts["steps"]) if opts.get("steps") else None
+            cfg_v = float(opts["cfg"]) if opts.get("cfg") else None
+            if images:
+                raw, iext = _dataurl_bytes(images[0])
+                if not raw:
+                    raise RuntimeError("参考图数据无效")
+                img_bytes = await comfy.img2img(
+                    prompt, negative=opts.get("negative") or "", image_bytes=raw, filename=f"ref_{tid}.{iext}",
+                    width=w, height=h, steps=steps, cfg=cfg_v,
+                    denoise=float(opts.get("denoise") or 0.65), lora=opts.get("lora"))
+            else:
+                img_bytes = await comfy.txt2img(
+                    prompt, negative=opts.get("negative") or "", width=w, height=h,
+                    steps=steps, cfg=cfg_v, lora=opts.get("lora"))
+            used_channel = "comfyui"
+        else:
+            raise RuntimeError("没有可用的出图通道：请到「设置」配置图片模型，或启用本地 ComfyUI")
+        rel = os.path.join(project_id or "common", f"{tid}.{ext}")
+        full = os.path.join(ASSET_DIR, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as f:
+            f.write(img_bytes)
+        aid = add_asset(project_id, "image", f"{prompt[:24]}.{ext}", rel, prompt,
+                        {"width": w, "height": h, "task_id": tid, "model": used_channel, "mode": mode or "auto",
+                         "steps": opts.get("steps"), "refs": len(images)})
+        update_task(tid, status="done", progress=100, result=json.dumps({"asset_id": aid, "path": rel}, ensure_ascii=False))
+    except Exception as e:
+        update_task(tid, status="failed", error=str(e)[:500])
+
+
+
+@router.post("/api/images/generate")
+async def generate_image(req: Request):
+    b = await req.json()
+    prompt = (b.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(400, "请输入提示词")
+    pid = b.get("project_id")
+    meta = {k: v for k, v in b.items() if k != "images"}
+    if b.get("images"):
+        meta["refs"] = len(b.get("images") or [])
+    tid = create_task(pid, "image", meta)
+    asyncio.create_task(_run_image_task(tid, pid, prompt, b))
+    return {"task_id": tid}
+
+
+@router.post("/api/videos/generate")
+async def generate_video(req: Request):
+    """云端视频生成（官方渠道）：火山方舟 Seedance 2.5/2.6、阿里云百炼 HappyWan。
+    入参：prompt / first_frame / last_frame / images / reference_images / reference_videos / reference_audios /
+          media / duration / resolution / ratio / audio / watermark / task_type / provider_id / model / project_id"""
+    b = await req.json()
+    pid = b.get("project_id")
+    prompt = (b.get("prompt") or "").strip()
+    items = video_ai.normalize_media(b)
+    if not prompt and not items:
+        raise HTTPException(400, "请输入提示词或提供参考素材")
+    provider, model = llm.resolve_video(b.get("provider_id"), b.get("model"))
+    if not provider or not model:
+        raise HTTPException(400, "未配置云端视频接口：请在「接口配置 → 视频生成」配置并设为当前视频接口（火山方舟 Seedance / 阿里云百炼 HappyWan）")
+
+    def _slim(o):
+        if isinstance(o, str) and o.startswith("data:"):
+            return "[data-url]"
+        if isinstance(o, dict):
+            return {k: _slim(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [_slim(v) for v in o]
+        return o
+
+    meta = _slim({k: v for k, v in b.items()})
+    meta["provider_id"] = provider.get("id")
+    meta["model"] = model
+    tid = create_task(pid, "video", meta)
+    asyncio.create_task(video_ai.run_task(tid, pid, provider, model, b))
+    return {"task_id": tid}
+
+

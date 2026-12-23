@@ -1,0 +1,62 @@
+{
+ "id": "cinecore-v31",
+ "name": "M1 · 动作替换迁移",
+ "apiId": "API-动作替换迁移",
+ "use": "video",
+ "mapping": {
+  "images": [
+   "5:image"
+  ],
+  "audios": [],
+  "videos": [
+   "3:video"
+  ],
+  "seed": "55:seed"
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 1
+ },
+ "aspects": {
+  "1:1": "1:1",
+  "16:9": "16:9",
+  "9:16": "9:16",
+  "4:3": "4:3",
+  "3:4": "3:4"
+ },
+ "ready": true,
+ "durationMin": 1,
+ "durationMax": 15,
+ "outputNode": "21",
+ "catalog": {
+  "desc": "动作替换迁移；本实例 GPU 生成；时长随输入视频/音频"
+ },
+ "detail": {
+  "provider": "zealman",
+  "id": "cinecore-v31",
+  "name": "动作替换迁移",
+  "images": 1,
+  "audios": 0,
+  "imagesRequired": [
+   "ref_image_0"
+  ],
+  "audiosRequired": [],
+  "durationMin": 1,
+  "durationMax": 15,
+  "paramKeys": [
+   "prompt",
+   "seed",
+   "ref_image_0",
+   "ref_video_0"
+  ],
+  "resolutions": [],
+  "textOnly": false,
+  "hasFirstLast": false
+ },
+ "validatedAt": "2026-10-10",
+ "projectOutput": false,
+ "category": "motion-transfer",
+ "coverFeature": "图片＋视频 · 动作替换",
+ "code": "M1"
+}

@@ -1,0 +1,22 @@
+{
+ "id": "cinecore-a04-sa3-music",
+ "name": "A4 · Stable Audio 3 短配乐",
+ "description": "短配乐与氛围音乐（小模型，适合 10~120 秒）；风格化更强的长配乐用 A2 ACE-Step。",
+ "mapping": {
+  "prompt": "6:text",
+  "seconds": "11:seconds",
+  "seed": "3:seed"
+ },
+ "durationMin": 5,
+ "durationMax": 120,
+ "use": "tts",
+ "ready": true,
+ "category": "music",
+ "required": {},
+ "models": [
+  "checkpoints/stable-audio-3/stable_audio_3_small_music.safetensors",
+  "text_encoders/t5gemma_b_b_ul2.safetensors"
+ ],
+ "defaultSeconds": 30,
+ "modelLabel": "Stable Audio 3 Small-Music"
+}

@@ -1,0 +1,32 @@
+{
+ "id": "cinecore-i03",
+ "name": "P3 · Z-Image 人物三视图",
+ "apiId": "API-Z-Image 人物三视图",
+ "use": "image",
+ "mapping": {
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "seed": "49:seed",
+  "prompt": "42:prompt"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)"
+ },
+ "ready": true,
+ "validatedAt": "2026-10-10",
+ "catalog": {
+  "desc": "CINECORE-I03 · Z-Image 人物三视图"
+ },
+ "projectOutput": false,
+ "category": "image",
+ "coverFeature": "正面·侧面·背面",
+ "code": "P3"
+}

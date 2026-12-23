@@ -1,0 +1,51 @@
+{
+ "id": "cinecore-moss-aiwood-merge",
+ "name": "MOSS 融合生图 · AIwood爱屋研究室",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "4:text",
+  "seed": "8:seed",
+  "width": "6:width",
+  "height": "6:height",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "outputNode": "10",
+ "source": {
+  "author": "AIwood爱屋研究室",
+  "url": "https://github.com/slmonker/ComfyUI-MOSS-Merge-Presets",
+  "download": "https://raw.githubusercontent.com/slmonker/ComfyUI-MOSS-Merge-Presets/5dd3f00bde3d8eeab0ea57569b62ec390b22bbf6/example_workflows/moss-merge-model.json",
+  "revision": "5dd3f00bde3d8eeab0ea57569b62ec390b22bbf6",
+  "sha256": "b9e6ba241246bc0eaca74c1a3eb4433cd25168fa98418facacb267be4493e518",
+  "adaptation": "工作台适配执行分支，完整作者画布另存ComfyUI分类目录"
+ },
+ "catalog": {
+  "desc": "Base与SFT按层融合，默认均衡、强度1，50步、CFG3.5。实例采用作者支持的INT8双底模并复用W4A8编码器；原始精度画布另存ComfyUI，不承诺同条件效果。"
+ },
+ "models": [
+  "diffusion_models/moss_image_base_int8_convrot.safetensors",
+  "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+  "vae/flux2-vae.safetensors",
+  "diffusion_models/moss_image_sft_int8_convrot.safetensors"
+ ],
+ "graphSha256": "2555e457b863f605820c901a5fa3cf227dcf4c6a19779d97408b10b2381a783b",
+ "validatedAt": "2026-11-02T18:53:31.066Z"
+}

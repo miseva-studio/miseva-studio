@@ -1,0 +1,49 @@
+{
+ "id": "cinecore-h3-image-2step",
+ "name": "MiniMax H3 Image 文生图 · 2 步加速",
+ "use": "image",
+ "category": "image",
+ "mapping": {
+  "prompt": "6:text",
+  "seed": "8:noise_seed",
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "width": "7:width",
+  "height": "7:height"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "referenceInputs": {
+  "images": []
+ },
+ "outputNode": "14",
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "catalog": {
+  "desc": "同一个 H3 Image 基座 + pDMD 2-NFE LoRA（强度固定 1.0）+ shift 12，2 步出图，无 CFG、无反向词。比 6 步快约 1.4 倍（作者在 H200 上 4096² 的实测），图形类提示词可能出伪文字、构图与 6 步略有不同；要更稳可改 3–4 步（本入口固定 2 步）。未做出图验收（用户指示直接启用）。"
+ },
+ "models": [
+  "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "vae/minimax_h3_image_vae_fp16.safetensors",
+  "loras/minimax_h3_pdmd_2nfe_comfyui.safetensors"
+ ],
+ "source": {
+  "author": "akhaliq / pDMD",
+  "url": "https://huggingface.co/akhaliq/minimax-h3-image-pdmd-2step"
+ },
+ "ready": true,
+ "validatedAt": "2026-11-15T04:30:00.000Z"
+}

@@ -1,0 +1,30 @@
+{
+ "id": "cinecore-moss-base",
+ "name": "M1 · MOSS-Image 文生图（50 步）",
+ "apiId": "API-MOSS-Image 文生图",
+ "use": "image",
+ "mapping": {
+  "prompt": "3:text",
+  "seed": "8:seed",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)"
+ },
+ "outputNode": "11",
+ "catalog": {
+  "desc": "MOSS-Image Base：1024²，50 步 / CFG 3；实际速度和效果以本实例验证为准"
+ },
+ "category": "image",
+ "code": "M1",
+ "coverFeature": "原生排版控制",
+ "ready": true,
+ "validatedAt": "2026-10-20T10:33:08.548Z"
+}

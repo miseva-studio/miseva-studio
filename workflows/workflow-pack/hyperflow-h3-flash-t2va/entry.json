@@ -1,0 +1,44 @@
+{
+ "code": "V13",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "coverFeature": "Flash · 4 / 6 / 8 步",
+ "durationMin": 5,
+ "durationMax": 15,
+ "outputNode": "92",
+ "mapping": {
+  "prompt": "140_131:prompt",
+  "seconds": "140_133:value",
+  "seed": "140_129:noise_seed",
+  "aspect": "115:aspect_ratio",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)",
+  "4:3": "4:3 (Standard)",
+  "3:4": "3:4 (Portrait Standard)"
+ },
+ "id": "hyperflow-h3-flash-t2va",
+ "name": "HyperFlow Flash 文生",
+ "ready": true,
+ "community": true,
+ "catalog": {
+  "desc": "只填文字就能生成带声音的视频，适合快速查看剧情想法。默认六步，也可选四步预览或八步细化。"
+ },
+ "source": {
+  "author": "Video Rebirth",
+  "url": "https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash",
+  "platform": "GitHub",
+  "version": "HyperFlow H3 Flash"
+ }
+}

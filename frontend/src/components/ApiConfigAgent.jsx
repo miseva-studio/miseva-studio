@@ -1,0 +1,72 @@
+import React from 'react'
+import ProviderManager from './ProviderManager.jsx'
+
+/* 接口配置 · 02 AGENT 模式通用接口 */
+export default function ApiConfigAgent(P) {
+  const { agentSel, setAgentSel, modelOpts, msg, providers, reloadProviders, reloadSettings, saveSetting, setMsg, setSub, settings } = P
+  return (
+    <>
+      <div className="ac-section">
+        <div className="ac-default">
+          <div>
+            <div className="hint">AGENT 模式通用接口（全局唯一）</div>
+            <div className="ac-def-name">
+              {agentSel.provider_id && agentSel.model
+                ? `${providers.find(p => p.id === agentSel.provider_id)?.name || '未知服务商'} · ${agentSel.model}`
+                : '未设置 AGENT 模式通用接口'}
+            </div>
+            <div className="ac-tags">
+              <span className={'ac-status ' + (agentSel.provider_id && agentSel.model ? 'ok' : 'bad')}>{agentSel.provider_id && agentSel.model ? '● 已配置' : '● 未配置（所有 Agent 不可用）'}</span>
+              <span>作用范围：首页 Agent、AI 对话、创作画布、项目系统短剧助手、短剧工作室剧本医生、分镜视频助手</span>
+            </div>
+          </div>
+          <div className="row-gap" style={{ marginTop: 0 }}>
+            <button className="btn" onClick={() => { reloadProviders(); setMsg('服务商列表已刷新') }}>刷新服务商</button>
+            <button className="btn" onClick={() => setSub('providers')}>管理服务商与密钥 →</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="ac-section">
+        <h3>选择 AGENT 模式通用接口</h3>
+        <div className="ac-form-grid">
+          <div>
+            <label>服务商</label>
+            <div className="row-gap" style={{ marginTop: 0 }}>
+              <select value={agentSel.provider_id || ''} onChange={e => {
+                const p = providers.find(x => x.id === e.target.value)
+                const v = { provider_id: e.target.value, model: p?.models?.[0] || '' }
+                setAgentSel(v); saveSetting('purposes', { ...(settings?.purposes || {}), agent: v }, v.provider_id ? 'AGENT 模式通用接口已更新' : 'AGENT 模式通用接口已清空（Agent 将不可用）')
+              }}>
+                <option value="">未设置（Agent 不可用）</option>
+                {providers.filter(p => p.kind !== 'image').map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label>模型</label>
+            <div className="row-gap" style={{ marginTop: 0 }}>
+              <select value={agentSel.model || ''} disabled={!agentSel.provider_id} onChange={e => {
+                const v = { ...agentSel, model: e.target.value }; setAgentSel(v)
+                saveSetting('purposes', { ...(settings?.purposes || {}), agent: v }, 'AGENT 模式通用接口已更新')
+              }}>
+                {!agentSel.provider_id && <option value="">先选择服务商</option>}
+                {modelOpts(agentSel.provider_id).map(m => <option key={m}>{m}</option>)}
+              </select>
+            </div>
+          </div>
+        </div>
+        <div className="hint" style={{ marginTop: 10 }}>
+          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口；未设置时这些功能不可用。需要新接口请先到「模型服务商与密钥」添加。<br />
+          分镜拆解（一键解析剧本）不属于 Agent 模式，仍使用「写作与分镜 → 分镜拆解」设置。
+        </div>
+        {msg && <div className="ac-msg">{msg}</div>}
+      </div>
+
+      <div className="ac-section">
+        <h3>AGENT 服务商</h3>
+        <ProviderManager providers={providers} reloadProviders={reloadProviders} settings={settings} reloadSettings={reloadSettings} mode="agent" />
+      </div>
+    </>
+  )
+}

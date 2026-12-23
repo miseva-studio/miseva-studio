@@ -1,0 +1,23 @@
+# runtime data (never commit)
+data/
+logs/
+release/
+_backup_*/
+*.db
+*.sqlite
+*.sqlite3
+deploy/access_password.txt
+deploy/env-*/
+deploy/h3plugins/
+deploy/fi_models/*.pth
+frontend/node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.bak
+*.bak_*
+*.pth
+*.pt
+*.safetensors
+.DS_Store

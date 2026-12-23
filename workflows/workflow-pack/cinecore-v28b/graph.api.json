@@ -1,0 +1,565 @@
+{
+  "115": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "16:9 (Widescreen)",
+      "megapixels": 1,
+      "multiple": 32
+    }
+  },
+  "121": {
+    "class_type": "VAEDecodeAudio",
+    "inputs": {
+      "samples": [
+        "235",
+        0
+      ],
+      "vae": [
+        "184",
+        0
+      ]
+    }
+  },
+  "122": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "235",
+        0
+      ],
+      "vae": [
+        "227",
+        0
+      ]
+    }
+  },
+  "123": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "124": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "scheduler": "simple",
+      "steps": 8,
+      "denoise": 1,
+      "model": [
+        "153",
+        0
+      ]
+    }
+  },
+  "127": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "minimax/minimax_h3_fl2va_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "128": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "type": "minimax",
+      "device": "default"
+    }
+  },
+  "131": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "values.a": [
+        "132",
+        0
+      ]
+    }
+  },
+  "132": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 10
+    }
+  },
+  "136": {
+    "class_type": "MiniMaxH3ReferenceToVideo",
+    "inputs": {
+      "prompt": [
+        "232",
+        0
+      ],
+      "width": [
+        "115",
+        0
+      ],
+      "height": [
+        "115",
+        1
+      ],
+      "length": [
+        "131",
+        1
+      ],
+      "ref_image_size": "max",
+      "clip": [
+        "128",
+        0
+      ],
+      "vae": [
+        "227",
+        0
+      ],
+      "audio_vae": [
+        "184",
+        0
+      ],
+      "ref_images.ref_image_0": [
+        "150",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "164",
+        0
+      ],
+      "ref_images.ref_image_2": [
+        "cc_ref_image_2",
+        0
+      ],
+      "ref_images.ref_image_3": [
+        "cc_ref_image_3",
+        0
+      ],
+      "ref_images.ref_image_4": [
+        "cc_ref_image_4",
+        0
+      ],
+      "ref_images.ref_image_5": [
+        "cc_ref_image_5",
+        0
+      ],
+      "ref_images.ref_image_6": [
+        "cc_ref_image_6",
+        0
+      ],
+      "ref_images.ref_image_7": [
+        "cc_ref_image_7",
+        0
+      ],
+      "ref_images.ref_image_8": [
+        "cc_ref_image_8",
+        0
+      ],
+      "ref_audios.ref_audio_0": [
+        "cc_ref_audio_0",
+        0
+      ],
+      "ref_audios.ref_audio_1": [
+        "cc_ref_audio_1",
+        0
+      ],
+      "ref_audios.ref_audio_2": [
+        "cc_ref_audio_2",
+        0
+      ],
+      "ref_videos.ref_video_0": [
+        "cc_ref_video_0",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_0": [
+        "cc_ref_video_0",
+        2
+      ],
+      "ref_videos.ref_video_1": [
+        "cc_ref_video_1",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_1": [
+        "cc_ref_video_1",
+        2
+      ],
+      "ref_videos.ref_video_2": [
+        "cc_ref_video_2",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_2": [
+        "cc_ref_video_2",
+        2
+      ]
+    }
+  },
+  "145": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+      "strength_model": 0.6500000000000001,
+      "model": [
+        "148",
+        0
+      ]
+    }
+  },
+  "147": {
+    "class_type": "H3SigmaRefiner",
+    "inputs": {
+      "extra_steps": 1,
+      "start_at_sigma": 0.7,
+      "end_at_sigma": 0,
+      "spacing": "cosine",
+      "sigmas": [
+        "124",
+        0
+      ]
+    }
+  },
+  "148": {
+    "class_type": "ModelAttentionBackend",
+    "inputs": {
+      "attention": "comfy kitchen attention",
+      "model": [
+        "127",
+        0
+      ]
+    }
+  },
+  "150": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "153": {
+    "class_type": "ModelPreviewOverrideKJ",
+    "inputs": {
+      "max_resolution": 1024,
+      "jpeg_quality": 80,
+      "suppress_default_preview": true,
+      "preview_frames": [
+        "131",
+        1
+      ],
+      "preview_fps": 12,
+      "tiny_vae": "taeh3.safetensors",
+      "model": [
+        "145",
+        0
+      ]
+    }
+  },
+  "164": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "173": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "136",
+        0
+      ]
+    }
+  },
+  "180": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "cinecore-release",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 16,
+      "save_metadata": false,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "122",
+        0
+      ],
+      "audio": [
+        "121",
+        0
+      ]
+    }
+  },
+  "184": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    }
+  },
+  "227": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    }
+  },
+  "232": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "subject_definitions:\n<Subject 1> is the young woman from <Picture 1>, with long flowing black hair, delicate feminine facial features, pale skin, and a light icy-blue classical Chinese dress with translucent draped sleeves, floral embroidery, a fitted bodice, a flowing waist sash, and a long trailing skirt. Preserve her identity, hairstyle, earrings, costume silhouette, pale blue color palette, and embroidered floral details throughout the video.\n<Subject 2> is the hand-drawn visual style from <Picture 2>, featuring expressive black-and-white graphite linework, loose sketch contours, varied pencil pressure, energetic gesture lines, visible construction strokes, elegant anatomical exaggeration, white negative space, and a refined Chinese figure-sketch aesthetic. Apply this style to the entire video while keeping <Subject 1>'s recognizable appearance and costume details.\n<Subject 3> is the tranquil forest environment, redesigned in the graphite sketch style of <Subject 2>, with tall slender trees, layered branches, light mist, sparse leaves, textured ground, and large areas of white negative space.\n\nsummary:\n[reference generation] A 10-second stylized dance video shows <Subject 1> performing a fast yet elegant classical Chinese dance in a misty forest formed in the graphite line-art style of <Subject 2>. <Subject 1>'s identity, long black hair, pale-blue embroidered costume, translucent sleeves, and flowing skirt are preserved from <Picture 1>, while the monochrome pencil rendering, expressive gesture lines, loose contours, and white-space composition are transferred from <Picture 2>. The motion should feel continuous, lively, graceful, and clearly choreographed rather than random.\n\nretention_analysis:\n<Subject 1> (appears throughout the entire video): fully_preserved - retain the woman's facial identity, long dark hair, pale-blue classical Chinese costume, translucent sleeves, floral embroidery, long skirt, jewelry, and elegant proportions from <Picture 1>. The costume may stretch and flutter naturally during movement, but its color and structural design remain recognizable.\n<Subject 2> (applies throughout the entire video): style_transfer - transfer the black-and-white graphite sketch appearance, expressive pencil contours, loose gestural strokes, directional motion marks, delicate hatching, and white negative space from <Picture 2> to the woman, forest, lighting, and camera image.\n<Subject 3> (appears throughout the entire video): newly_created - create a sparse misty woodland in the transferred graphite sketch style, serving as a quiet, airy background that does not compete with the dancer.\n\ndetailed_description:\nThe entire 10-second video is rendered as a refined animated graphite drawing with monochrome black, soft gray, and white values. Keep <Subject 1> recognizable from <Picture 1>, but reinterpret her appearance through the loose, expressive hand-drawn line quality of <Picture 2>. The pale-blue costume is represented with very light cool-gray graphite shading and a subtle restrained blue-gray tint, while the floral embroidery remains visible through fine pencil details. Avoid photorealism, glossy 3D rendering, anime cel shading, or a fully colored realistic look.\n\n[Shot 1: 00:00-00:02.000]\nA wide vertical composition establishes <Subject 3>, a sparse misty forest with tall thin trunks, drifting mist, lightly suggested leaves, and a mostly white background. <Subject 1> stands slightly right of center in a three-quarter view. Her long black hair and translucent sleeves are lifted by the breeze. She begins with a poised classical Chinese dance stance: one foot grounded, the other stepping lightly forward, one arm curved above her head and the other extended diagonally outward. The camera makes a subtle forward push-in. Loose graphite motion lines around her sleeves and hair establish the energetic hand-drawn style.\n\n[Shot 2: 00:02.000-00:04.500]\nThe camera shifts into a medium full-body tracking shot as <Subject 1> accelerates into a fast sequence of classical Chinese dance steps. She performs two light traveling steps through the forest, pivots smoothly, then makes a controlled half-turn. Her long skirt arcs outward in a clean circular sweep, and the translucent sleeves trail behind her arms. Her upper body remains graceful and upright while her footwork is quick and precise. Use expressive curved pencil strokes to emphasize the direction of her spin, fabric movement, and flowing hair. Keep her face, hairstyle, costume silhouette, and body proportions stable across frames.\n\n[Shot 3: 00:04.500-00:07.000]\nIn a fluid continuation, <Subject 1> performs a rapid diagonal leap toward the left side of the frame, landing softly and immediately transitioning into a low turning step. Her arms open like unfolding ribbons, then cross briefly in front of her torso before extending outward again. The forest trunks slide gently in parallax behind her. The graphite animation should show subtle successive sketch traces around her hands, feet, hair, and sleeves, suggesting speed without creating confusing duplicate limbs. Her movement is beautiful, disciplined, and expressive, inspired by classical Chinese dance rather than martial arts.\n\n[Shot 4: 00:07.000-00:09.000]\nThe camera arcs around <Subject 1> in a smooth semicircle from front three-quarter view to side view. She executes a fast elegant spin with one leg extended low and the skirt flaring in a broad crescent. Her head turns slightly after the body, creating a graceful delayed follow-through. Fine pencil hatching defines the folds of the dress, while energetic loose contour lines accent the sleeve tips and hair strands. The mist and tree branches remain soft and sparse, preserving generous white negative space.\n\n[Shot 5: 00:09.000-00:10.000]\nThe movement resolves into a final classical Chinese dance pose. <Subject 1> finishes facing slightly toward the camera, one arm extended upward and the other curved near her waist, with one foot pointed lightly behind her. Her hair and sleeves continue to settle for a moment after the final turn. The camera ends on a medium full-body frame with a subtle push-in. The last image is a clean, elegant graphite illustration with a few lingering pencil motion lines fading into the white mist. End without a hard cut, morphing, facial distortion, extra limbs, or loss of costume details.\n\noverall_soundscape:\nSoft misty woodland ambience with gentle leaf rustling, light wind moving through thin branches, subtle fabric movement from the dancer's sleeves and skirt, and delicate footfalls on damp forest ground. The soundscape remains restrained and airy, allowing the visual pencil movement to remain the focus.\n\nnon_diegetic_music:\nA fast but elegant instrumental score inspired by classical Chinese dance, led by light bamboo flute, plucked guzheng, delicate xiao flute phrases, and restrained hand percussion. The tempo is lively enough to support rapid footwork, approximately 125-135 BPM, while maintaining a graceful poetic feeling. Begin softly, build energy during the traveling steps and spins, then resolve with a brief sustained flute note during the final pose. No vocals, no modern electronic beat, and no dramatic cinematic impact."
+    }
+  },
+  "235": {
+    "class_type": "SelfLiftH3Sampler",
+    "inputs": {
+      "seed": 666,
+      "cfg": 1,
+      "transition_step": 6,
+      "lowres_scale": 0.4000000000000001,
+      "rho": 0,
+      "w_min": 0.5,
+      "w_max": 1,
+      "upscaler_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "highres_tiling": false,
+      "model": [
+        "153",
+        0
+      ],
+      "positive": [
+        "136",
+        0
+      ],
+      "negative": [
+        "173",
+        0
+      ],
+      "vae": [
+        "227",
+        0
+      ],
+      "latent_image": [
+        "136",
+        1
+      ],
+      "sampler": [
+        "123",
+        0
+      ],
+      "sigmas": [
+        "147",
+        0
+      ],
+      "upscaler_unload": true
+    }
+  },
+  "_api_config": {
+    "enabledParams": {
+      "115:aspect_ratio": true,
+      "115:megapixels": true,
+      "115:multiple": true,
+      "123:sampler_name": true,
+      "124:scheduler": true,
+      "124:steps": true,
+      "124:denoise": true,
+      "127:unet_name": true,
+      "127:weight_dtype": true,
+      "128:clip_name": true,
+      "128:type": true,
+      "128:device": true,
+      "131:expression": true,
+      "132:value": true,
+      "136:ref_image_size": true,
+      "145:lora_name": true,
+      "145:strength_model": true,
+      "147:extra_steps": true,
+      "147:start_at_sigma": true,
+      "147:end_at_sigma": true,
+      "147:spacing": true,
+      "148:attention": true,
+      "150:image": true,
+      "153:max_resolution": true,
+      "153:jpeg_quality": true,
+      "153:suppress_default_preview": true,
+      "153:preview_fps": true,
+      "153:tiny_vae": true,
+      "164:image": true,
+      "180:frame_rate": true,
+      "180:loop_count": true,
+      "180:filename_prefix": true,
+      "180:format": true,
+      "180:pix_fmt": true,
+      "180:crf": true,
+      "180:save_metadata": true,
+      "180:trim_to_audio": true,
+      "180:pingpong": true,
+      "180:save_output": true,
+      "184:vae_name": true,
+      "227:vae_name": true,
+      "232:value": true,
+      "235:seed": true,
+      "235:cfg": true,
+      "235:transition_step": true,
+      "235:lowres_scale": true,
+      "235:rho": true,
+      "235:w_min": true,
+      "235:w_max": true,
+      "235:upscaler_model": true,
+      "235:highres_tiling": true,
+      "235:upscaler_unload": true
+    },
+    "customLabels": {
+      "232:value": "提示词",
+      "132:value": "时长（秒）",
+      "235:seed": "随机种子",
+      "115:aspect_ratio": "画幅",
+      "150:image": "参考图 1",
+      "164:image": "参考图 2"
+    },
+    "formValues": {
+      "115:aspect_ratio": "16:9 (Widescreen)",
+      "115:megapixels": 1,
+      "115:multiple": 32,
+      "123:sampler_name": "euler",
+      "124:scheduler": "simple",
+      "124:steps": 8,
+      "124:denoise": 1,
+      "127:unet_name": "minimax/minimax_h3_fl2va_int8_convrot.safetensors",
+      "127:weight_dtype": "default",
+      "128:clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "128:type": "minimax",
+      "128:device": "default",
+      "131:expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "132:value": 10,
+      "136:ref_image_size": "max",
+      "145:lora_name": "minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+      "145:strength_model": 0.6500000000000001,
+      "147:extra_steps": 1,
+      "147:start_at_sigma": 0.7,
+      "147:end_at_sigma": 0,
+      "147:spacing": "cosine",
+      "148:attention": "comfy kitchen attention",
+      "150:image": "689c2ebb9f3688ba2880b6eb105d4bf14bff67f1a210c2fd6c6c7810762794c5.png",
+      "153:max_resolution": 1024,
+      "153:jpeg_quality": 80,
+      "153:suppress_default_preview": true,
+      "153:preview_fps": 12,
+      "153:tiny_vae": "taeh3.safetensors",
+      "164:image": "7798050997c0af83cbef02e94ea9559bc2cf0665a5ce902c39f0483ae0268cd8.png",
+      "180:frame_rate": 24,
+      "180:loop_count": 0,
+      "180:filename_prefix": "selflift",
+      "180:format": "video/h264-mp4",
+      "180:pix_fmt": "yuv420p",
+      "180:crf": 16,
+      "180:save_metadata": false,
+      "180:trim_to_audio": false,
+      "180:pingpong": false,
+      "180:save_output": true,
+      "184:vae_name": "minimax_h3_audio_vae_fp32.safetensors",
+      "227:vae_name": "minimax_h3_video_vae_fp16.safetensors",
+      "232:value": "subject_definitions:\n<Subject 1> is the young woman from <Picture 1>, with long flowing black hair, delicate feminine facial features, pale skin, and a light icy-blue classical Chinese dress with translucent draped sleeves, floral embroidery, a fitted bodice, a flowing waist sash, and a long trailing skirt. Preserve her identity, hairstyle, earrings, costume silhouette, pale blue color palette, and embroidered floral details throughout the video.\n<Subject 2> is the hand-drawn visual style from <Picture 2>, featuring expressive black-and-white graphite linework, loose sketch contours, varied pencil pressure, energetic gesture lines, visible construction strokes, elegant anatomical exaggeration, white negative space, and a refined Chinese figure-sketch aesthetic. Apply this style to the entire video while keeping <Subject 1>'s recognizable appearance and costume details.\n<Subject 3> is the tranquil forest environment, redesigned in the graphite sketch style of <Subject 2>, with tall slender trees, layered branches, light mist, sparse leaves, textured ground, and large areas of white negative space.\n\nsummary:\n[reference generation] A 10-second stylized dance video shows <Subject 1> performing a fast yet elegant classical Chinese dance in a misty forest formed in the graphite line-art style of <Subject 2>. <Subject 1>'s identity, long black hair, pale-blue embroidered costume, translucent sleeves, and flowing skirt are preserved from <Picture 1>, while the monochrome pencil rendering, expressive gesture lines, loose contours, and white-space composition are transferred from <Picture 2>. The motion should feel continuous, lively, graceful, and clearly choreographed rather than random.\n\nretention_analysis:\n<Subject 1> (appears throughout the entire video): fully_preserved - retain the woman's facial identity, long dark hair, pale-blue classical Chinese costume, translucent sleeves, floral embroidery, long skirt, jewelry, and elegant proportions from <Picture 1>. The costume may stretch and flutter naturally during movement, but its color and structural design remain recognizable.\n<Subject 2> (applies throughout the entire video): style_transfer - transfer the black-and-white graphite sketch appearance, expressive pencil contours, loose gestural strokes, directional motion marks, delicate hatching, and white negative space from <Picture 2> to the woman, forest, lighting, and camera image.\n<Subject 3> (appears throughout the entire video): newly_created - create a sparse misty woodland in the transferred graphite sketch style, serving as a quiet, airy background that does not compete with the dancer.\n\ndetailed_description:\nThe entire 10-second video is rendered as a refined animated graphite drawing with monochrome black, soft gray, and white values. Keep <Subject 1> recognizable from <Picture 1>, but reinterpret her appearance through the loose, expressive hand-drawn line quality of <Picture 2>. The pale-blue costume is represented with very light cool-gray graphite shading and a subtle restrained blue-gray tint, while the floral embroidery remains visible through fine pencil details. Avoid photorealism, glossy 3D rendering, anime cel shading, or a fully colored realistic look.\n\n[Shot 1: 00:00-00:02.000]\nA wide vertical composition establishes <Subject 3>, a sparse misty forest with tall thin trunks, drifting mist, lightly suggested leaves, and a mostly white background. <Subject 1> stands slightly right of center in a three-quarter view. Her long black hair and translucent sleeves are lifted by the breeze. She begins with a poised classical Chinese dance stance: one foot grounded, the other stepping lightly forward, one arm curved above her head and the other extended diagonally outward. The camera makes a subtle forward push-in. Loose graphite motion lines around her sleeves and hair establish the energetic hand-drawn style.\n\n[Shot 2: 00:02.000-00:04.500]\nThe camera shifts into a medium full-body tracking shot as <Subject 1> accelerates into a fast sequence of classical Chinese dance steps. She performs two light traveling steps through the forest, pivots smoothly, then makes a controlled half-turn. Her long skirt arcs outward in a clean circular sweep, and the translucent sleeves trail behind her arms. Her upper body remains graceful and upright while her footwork is quick and precise. Use expressive curved pencil strokes to emphasize the direction of her spin, fabric movement, and flowing hair. Keep her face, hairstyle, costume silhouette, and body proportions stable across frames.\n\n[Shot 3: 00:04.500-00:07.000]\nIn a fluid continuation, <Subject 1> performs a rapid diagonal leap toward the left side of the frame, landing softly and immediately transitioning into a low turning step. Her arms open like unfolding ribbons, then cross briefly in front of her torso before extending outward again. The forest trunks slide gently in parallax behind her. The graphite animation should show subtle successive sketch traces around her hands, feet, hair, and sleeves, suggesting speed without creating confusing duplicate limbs. Her movement is beautiful, disciplined, and expressive, inspired by classical Chinese dance rather than martial arts.\n\n[Shot 4: 00:07.000-00:09.000]\nThe camera arcs around <Subject 1> in a smooth semicircle from front three-quarter view to side view. She executes a fast elegant spin with one leg extended low and the skirt flaring in a broad crescent. Her head turns slightly after the body, creating a graceful delayed follow-through. Fine pencil hatching defines the folds of the dress, while energetic loose contour lines accent the sleeve tips and hair strands. The mist and tree branches remain soft and sparse, preserving generous white negative space.\n\n[Shot 5: 00:09.000-00:10.000]\nThe movement resolves into a final classical Chinese dance pose. <Subject 1> finishes facing slightly toward the camera, one arm extended upward and the other curved near her waist, with one foot pointed lightly behind her. Her hair and sleeves continue to settle for a moment after the final turn. The camera ends on a medium full-body frame with a subtle push-in. The last image is a clean, elegant graphite illustration with a few lingering pencil motion lines fading into the white mist. End without a hard cut, morphing, facial distortion, extra limbs, or loss of costume details.\n\noverall_soundscape:\nSoft misty woodland ambience with gentle leaf rustling, light wind moving through thin branches, subtle fabric movement from the dancer's sleeves and skirt, and delicate footfalls on damp forest ground. The soundscape remains restrained and airy, allowing the visual pencil movement to remain the focus.\n\nnon_diegetic_music:\nA fast but elegant instrumental score inspired by classical Chinese dance, led by light bamboo flute, plucked guzheng, delicate xiao flute phrases, and restrained hand percussion. The tempo is lively enough to support rapid footwork, approximately 125-135 BPM, while maintaining a graceful poetic feeling. Begin softly, build energy during the traveling steps and spins, then resolve with a brief sustained flute note during the final pose. No vocals, no modern electronic beat, and no dramatic cinematic impact.",
+      "235:seed": 666,
+      "235:cfg": 1,
+      "235:transition_step": 6,
+      "235:lowres_scale": 0.4000000000000001,
+      "235:rho": 0,
+      "235:w_min": 0.5,
+      "235:w_max": 1,
+      "235:upscaler_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "235:highres_tiling": false,
+      "235:upscaler_unload": true
+    }
+  },
+  "cc_ref_image_2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_3": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_6": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_8": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_audio_0": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_1": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_2": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_0": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_1": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_2": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  }
+}

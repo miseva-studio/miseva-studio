@@ -1,0 +1,48 @@
+{
+ "id": "cinecore-h3-image-6step",
+ "name": "MiniMax H3 Image 文生图 · 6 步",
+ "use": "image",
+ "category": "image",
+ "mapping": {
+  "prompt": "5:prompt",
+  "seed": "7:seed",
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "width": "5:width",
+  "height": "5:height"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "referenceInputs": {
+  "images": []
+ },
+ "outputNode": "9",
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "catalog": {
+  "desc": "MiniMax 官方开放权重图像模型，官方模板的 6 步 / CFG 1 档，原生最高约 16MP（长边 5472）。只用文字生图；默认 2048²，显存够再往上提。未做出图验收（用户指示直接启用）。"
+ },
+ "models": [
+  "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "vae/minimax_h3_image_vae_fp16.safetensors"
+ ],
+ "source": {
+  "author": "Comfy-Org",
+  "url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image"
+ },
+ "ready": true,
+ "validatedAt": "2026-11-15T04:30:00.000Z"
+}

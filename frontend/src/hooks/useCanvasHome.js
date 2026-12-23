@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
+import { get } from '../api.js'
+import { Arrow, FEATURES, SKILLS, compress } from '../canvasConstants.jsx'
+
+/* 画布首页（未打开画布时）：输入框 / 参考图 / 模型菜单 / 画布列表 */
+export default function useCanvasHome({ settings, pid, canvases, active, setActive, newCanvas, delCanvas, renameCanvas }) {
+  const [assets, setAssets] = useState([])
+  const [providers, setProviders] = useState([])
+  const [agentModel, setAgentModel] = useState(() => { try { return JSON.parse(localStorage.getItem('aistudio_agent_model') || 'null') } catch (e) { return null } })
+  const [subjects] = useState(() => { try { return JSON.parse(localStorage.getItem('aistudio_subjects') || '[]') } catch (e) { return [] } })
+  const [expanded, setExpanded] = useState(false)
+  const [text, setText] = useState('')
+  const [refs, setRefs] = useState([])
+  const [menu, setMenu] = useState(null)
+  const [ratio, setRatio] = useState('16:9')
+  const wrapRef = useRef(null)
+  const fileRef = useRef(null)
+  const taRef = useRef(null)
+
+  useEffect(() => { get('/api/providers').then(setProviders).catch(() => {}) }, [])
+  useEffect(() => {
+    get('/api/assets' + (pid ? '?project_id=' + pid : '')).then(a => setAssets((a || []).slice(0, 12))).catch(() => {})
+  }, [pid])
+  useEffect(() => {
+    const h = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        setMenu(null)
+        if (!text.trim() && !refs.length) setExpanded(false)
+      }
+    }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [text, refs])
+
+  const llmOptions = []
+  providers.filter(p => (!p.kind || p.kind === 'llm') && (p.test_ok || p.api_key)).forEach(p => {
+    (p.models || []).forEach(m => llmOptions.push({ provider_id: p.id, provider_name: p.name, model: m }))
+  })
+  const agentCfg = settings?.purposes?.agent || {}
+  const agentProv = providers.find(p => p.id === agentCfg.provider_id)
+  const curAgent = agentCfg.provider_id && agentCfg.model ? { provider_id: agentCfg.provider_id, provider_name: agentProv?.name || '', model: agentCfg.model } : null
+  const pickModel = (o) => {
+    setAgentModel(o)
+    try { if (o) localStorage.setItem('aistudio_agent_model', JSON.stringify(o)); else localStorage.removeItem('aistudio_agent_model') } catch (e) {}
+    setMenu(null)
+  }
+
+  const onPick = async (files) => {
+    const arr = Array.from(files || []).filter(f => f.type.startsWith('image/'))
+    for (const f of arr) {
+      const url = await compress(f)
+      setRefs(prev => prev.length >= 3 ? prev : [...prev, { url, name: f.name }])
+    }
+  }
+  const insertText = (s) => {
+    setText(t => (t ? t.replace(/\s+$/, '') + ' ' : '') + s)
+    setMenu(null)
+    setTimeout(() => taRef.current?.focus(), 20)
+  }
+  const send = () => {
+    const t = text.trim()
+    if (!t && !refs.length) return
+    let draft = t
+    if (ratio && ratio !== '16:9') draft += (draft ? '\n\n' : '') + `（画幅比例：${ratio}）`
+    if (refs.length) {
+      window.__aistudioChatImages = refs.map(r => r.url)
+      draft += (draft ? '\n\n' : '') + `（附带了 ${refs.length} 张参考图）`
+    } else {
+      window.__aistudioChatImages = null
+    }
+    localStorage.setItem('aistudio_chat_draft', draft)
+    location.hash = '#/chat'
+  }
+
+  return { Arrow, FEATURES, SKILLS, assets, canvases, curAgent, delCanvas, renameCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, send, setActive, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef }
+}

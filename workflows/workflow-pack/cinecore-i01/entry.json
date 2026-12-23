@@ -1,0 +1,35 @@
+{
+ "id": "cinecore-i01",
+ "name": "P1 · Qwen-Image 2.1 生图",
+ "apiId": "API-Qwen-Image 2.1 生图",
+ "use": "image",
+ "mapping": {
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "seed": "23:seed",
+  "prompt": "37:prompt",
+  "aspect": "42:aspect_ratio"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)",
+  "16:9": "16:9 (Widescreen)",
+  "9:16": "9:16 (Portrait Widescreen)"
+ },
+ "ready": true,
+ "validatedAt": "2026-10-26T14:36:54.533Z",
+ "catalog": {
+  "desc": "CINECORE-I01 · Qwen-Image 2.1 生图"
+ },
+ "projectOutput": false,
+ "category": "image",
+ "coverFeature": "Qwen-Image · 文本生图",
+ "code": "P1",
+ "models": [],
+ "validationGraphSha256": "12217a41de6603ba38b14f79ac0cbce90de054a73b26bf5c0d71c5c4fa9038ab"
+}

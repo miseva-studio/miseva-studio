@@ -1,0 +1,56 @@
+{
+ "id": "wan-motion-dual",
+ "name": "M2 · Wan2.2 双人动作迁移",
+ "apiId": "wan-motion-dual",
+ "use": "video",
+ "mapping": {
+  "images": [
+   "57:image"
+  ],
+  "audios": [],
+  "videos": [
+   "255:video"
+  ],
+  "seed": "281:seed"
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 1
+ },
+ "ready": true,
+ "outputNode": "220",
+ "catalog": {
+  "desc": "让参考图中的两位角色跟随视频中的两人动作。适合双人舞蹈或互动，人物尽量少遮挡。"
+ },
+ "projectOutput": false,
+ "category": "motion-transfer",
+ "coverFeature": "角色参考图＋动作参考视频",
+ "code": "M2",
+ "source": {
+  "author": "jing713507",
+  "platform": "GitHub",
+  "title": "Wan2.2 双人动作迁移",
+  "url": "https://github.com/jing713507/wan22-comfyui-motion-transfer-workflow/tree/11bb00b9754fdca8105e9b0b9a8441569efc3d17",
+  "version": "普通三段"
+ },
+ "detail": {
+  "provider": "jing713507",
+  "id": "wan-motion-dual",
+  "name": "Wan2.2 双人动作迁移",
+  "images": 1,
+  "audios": 0,
+  "imagesRequired": [
+   "ref_image_0"
+  ],
+  "audiosRequired": [],
+  "paramKeys": [
+   "seed",
+   "ref_image_0",
+   "ref_video_0"
+  ],
+  "resolutions": [],
+  "textOnly": false,
+  "hasFirstLast": false
+ }
+}

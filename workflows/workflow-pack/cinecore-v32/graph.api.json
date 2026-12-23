@@ -1,0 +1,721 @@
+{
+  "1": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    }
+  },
+  "3": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "type": "minimax",
+      "device": "default"
+    }
+  },
+  "4": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "minimax/minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "5": {
+    "class_type": "LoraLoaderBypassModelOnly",
+    "inputs": {
+      "lora_name": "minimax/minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+      "strength_model": 0.7000000000000002,
+      "model": [
+        "4",
+        0
+      ]
+    }
+  },
+  "20": {
+    "class_type": "MiniMaxH3AVDecodeT8",
+    "inputs": {
+      "av_latent": [
+        "79",
+        0
+      ],
+      "video_vae": [
+        "1",
+        0
+      ],
+      "audio_vae": [
+        "2",
+        0
+      ]
+    }
+  },
+  "27": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 15
+    }
+  },
+  "29": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "16:9 (Widescreen)",
+      "megapixels": 2,
+      "multiple": 32
+    }
+  },
+  "30": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "values.a": [
+        "27",
+        0
+      ]
+    }
+  },
+  "45": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "minimax/Motion_Repair.safetensors",
+      "strength_model": 0.25,
+      "model": [
+        "83",
+        0
+      ]
+    }
+  },
+  "47": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "minimax/Bunny_weapon_combatV1.safetensors",
+      "strength_model": 0.65,
+      "model": [
+        "85",
+        0
+      ]
+    }
+  },
+  "74": {
+    "class_type": "VRAMCleanup",
+    "inputs": {
+      "offload_model": true,
+      "offload_cache": true,
+      "anything": [
+        "20",
+        0
+      ]
+    }
+  },
+  "75": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    }
+  },
+  "76": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "scheduler": "simple",
+      "steps": 10,
+      "denoise": 1,
+      "model": [
+        "96",
+        0
+      ]
+    }
+  },
+  "77": {
+    "class_type": "H3SigmaRefiner",
+    "inputs": {
+      "extra_steps": 1,
+      "start_at_sigma": 0.7,
+      "end_at_sigma": 0,
+      "spacing": "cosine",
+      "sigmas": [
+        "76",
+        0
+      ]
+    }
+  },
+  "78": {
+    "class_type": "ConditioningZeroOut",
+    "inputs": {
+      "conditioning": [
+        "107",
+        0
+      ]
+    }
+  },
+  "79": {
+    "class_type": "SelfLiftH3Sampler",
+    "inputs": {
+      "seed": 683072603085675,
+      "cfg": 1,
+      "transition_step": 6,
+      "lowres_scale": 0.5,
+      "rho": 0,
+      "w_min": 0.5,
+      "w_max": 1,
+      "upscaler_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "highres_tiling": true,
+      "upscaler_unload": true,
+      "model": [
+        "96",
+        0
+      ],
+      "positive": [
+        "90",
+        0
+      ],
+      "negative": [
+        "78",
+        0
+      ],
+      "vae": [
+        "1",
+        0
+      ],
+      "latent_image": [
+        "90",
+        1
+      ],
+      "sampler": [
+        "75",
+        0
+      ],
+      "sigmas": [
+        "77",
+        0
+      ]
+    }
+  },
+  "82": {
+    "class_type": "SelfLiftH3TST",
+    "inputs": {
+      "tau": 0.2,
+      "log_diagnostics": false,
+      "model": [
+        "5",
+        0
+      ]
+    }
+  },
+  "83": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "minimax/H3_Combat_V2.safetensors",
+      "strength_model": 0.5,
+      "model": [
+        "47",
+        0
+      ]
+    }
+  },
+  "85": {
+    "class_type": "SolAttnMiniMax",
+    "inputs": {
+      "tau": 1.3,
+      "start_percent": 0.2,
+      "end_percent": 0.9,
+      "sink_conditioning": "exact_kv_and_rows",
+      "morton": false,
+      "morton_curve": "2d_frame",
+      "centroid_tail": true,
+      "routed_cap_percent": 0,
+      "reuse_qkv_memory": false,
+      "verbose": false,
+      "dense_blocks": "",
+      "model": [
+        "82",
+        0
+      ],
+      "min_tokens": 12288
+    }
+  },
+  "86": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "87": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "88": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "subject_definitions:\n<Subject 1> is the female cyber-chinese assassin from <Picture 1>, preserving her elegant black-and-red combat dress, fitted dark armored costume, metallic shoulder details, red fabric accents, turquoise ornamental highlights, elaborate dark updo, ornate hair accessories, long red tassel earrings, pale complexion, and sharp focused expression. She carries a dark folding fan with metallic and red decorative details, used as a close-range combat prop. The character-sheet layout, borders, labels, and graphic text from the reference are not part of the target video.\n<Subject 2> is the female cyber-chinese combat operative from <Picture 2>, preserving her white, black, teal, and antique-gold costume, translucent flowing outer sleeves, intricate hair ornaments, dark updo, teal jewelry, mechanical shoulder and back details, pale complexion, and calm but determined expression. She carries a distinctive teal-and-gold umbrella-like weapon with a rigid shaft and mechanical decorative structure, used as a defensive and striking prop. The character-sheet layout, borders, labels, and graphic text from the reference are not part of the target video.\n<Subject 3> is a large sci-fi aircraft carrier that has just survived an explosion, featuring heavily damaged and burning upper flight deck metal panels, structural debris, glowing sparks, smoke plumes, a heavy metal cargo container area, cool blue sky overhead, a vast ocean below, and strong structural vibration.\n<Picture 1> is the character-design reference for <Subject 1>, defining her black-and-red cyber-chinese costume, hairstyle, accessories, facial appearance, proportions, and folding-fan weapon.\n<Picture 2> is the character-design reference for <Picture 2>, defining her white-teal-gold cyber-chinese costume, hairstyle, accessories, facial appearance, proportions, and umbrella-like weapon.\n\nsummary:\n[reference generation + audio reference] A 15-second uninterrupted live-action Hollywood action sequence shows <Subject 1> descending like a bullet onto the carrier deck with a heavy impact, followed by <Subject 2> landing lightly with her back to the camera, leading into an extremely fast and continuous close-quarters combat sequence. The action features rapid weapon exchanges, <Subject 2> launching <Subject 1> away with a powerful attack into a distant cargo container viewed from a wide shot, a subsequent close-up of <Subject 2>, a bullet-time moment, and a dynamic close-range ending without a carrier panorama, accompanied by an intense industrial metal rock soundtrack. The visual style is realistic live-action action cinema. No dialogue, no subtitles.\n\nretention_analysis:\n<Subject 1> (appears continuously throughout the action): fully_preserved - retain the black-and-red cyber-chinese costume, fitted silhouette, metallic details, red accents, turquoise ornaments, updo, red tassel earrings, and folding-fan weapon.\n<Subject 2> (appears continuously throughout the action): fully_preserved - retain the white-black-teal-gold cyber-chinese costume, flowing sleeves, hair ornaments, teal jewelry, mechanical shoulder details, and umbrella-like weapon.\n<Subject 3> (appears continuously throughout the action): fully_preserved - retain the sci-fi aircraft carrier flight deck, heavy metal cargo container, explosion aftermath, burning metal panels, smoke, ocean surface, and heavy vibration.\n<Picture 1> (reference only): guides the appearance, costume, accessories, and weapon continuity of <Subject 1>.\n<Picture 2> (reference only): guides the appearance, costume, accessories, and weapon continuity of <Subject 2>.\n\ndetailed_description:\nThe target video is a high-budget realistic live-action action sequence set on the flight deck of a damaged sci-fi aircraft carrier (<Subject 3>) just after an explosion. \n\n[Shot 1] A low-angle wide shot captures <Subject 1> plunging from the sky at bullet-like speed, slamming hard onto the metal flight deck in a single-knee kneeling posture that violently shatters the surrounding deck plating and sends nearby debris and sparks splashing outward.\n[Shot 2] At 00:01.000, the camera pans smoothly as <Subject 2> gracefully descends with her back to the camera, landing lightly and fluidly onto the deck amidst the drifting smoke.\n[Shot 3] At 00:02.000, <Subject 2> spins around instantly, and <Subject 1> rises from her kneel; both lock eyes and immediately charge at each other across the charred steel deck.\n[Shot 4] At 00:03.000, the camera cuts to a tight tracking profile as <Subject 1> snaps open her dark folding fan to block <Subject 2>'s downward strike with the teal-and-gold umbrella weapon, producing a sharp metallic clash.\n[Shot 5] At 00:04.000, the camera spins 180 degrees around their locked weapons, capturing <Subject 1> delivering a rapid spinning back-kick that forces <Subject 2> to slide backward across the soot-stained deck.\n[Shot 6] At 00:05.000, <Subject 2> recovers instantly, lunging forward with a piercing thrust using the rigid shaft of her umbrella weapon toward <Subject 1>'s chest.\n[Shot 7] At 00:06.000, <Subject 2> deflects the thrust by ducking low, letting the umbrella graze her shoulder guard before unleashing a devastating full-force strike that launches <Subject 1>.\n[Shot 8] At 00:07.000, the camera cuts instantly to a wide shot capturing <Subject 1> flying backward like a missile through the air across the deck, crashing heavily into a distant heavy metal cargo container; the brutal impact severely dents the corrugated steel wall, sending a massive burst of thick black smoke, glowing sparks, and flying debris into the air.\n[Shot 9] At 00:08.000, the camera cuts to a close-up shot of <Subject 2> standing amidst the smoke, her expression cold and focused as she watches the impact and prepares to close in.\n[Shot 10] At 00:09.000, before <Subject 1> can recover, <Subject 2> shoots forward like a speeding bullet across the deck, closing the distance instantly to continue her relentless assault with a powerful elbow strike straight into <Subject 1>'s chest against the dented cargo container.\n[Shot 11] At 00:10.000, <Subject 1> grabs <Subject 2>'s arm in a fluid counter-grapple, twisting her body to reverse momentum and slam <Subject 2> onto the metal deck with a heavy, echoing crash.\n[Shot 12] At 00:11.000, entering a brief 1.2-second realistic bullet-time effect: time slows dramatically while the camera circles them in a close 360-degree arc amidst billowing smoke from the impacted container, capturing strained armor and suspended debris.\n[Shot 13] At 00:12.200, time snaps back to full speed with a shockwave burst of air; <Subject 1> breaks the hold by kicking upward from the floor, sending <Subject 2> tumbling backward.\n[Shot 14] At 00:13.500, both fighters spring to their feet simultaneously without a fraction of a second's pause, clashing weapons mid-air in a brilliant spark-shower explosion right in front of the smoking cargo container.\n[Shot 15] At 00:14.200 to 00:15.000, the camera cuts to a tight, dynamic medium-close action framing of both combatants standing in low, aggressive combat stances amidst the smoking ruins and the dented container, weapons raised and breathing heavily as sparks continue to shower down around them.\n\noverall_soundscape:\nIntense diegetic soundscape: roaring sea wind, crackling fire and distant structural creaks of the damaged aircraft carrier, a thunderous landing crash for the first entry, heavy metallic clashing of weapons, fast footfalls on steel plating, sharp body impacts, the explosive metallic crash into the cargo container from a distance followed by screeching steel and thick smoke hissing, heavy breathing of the fighters, and muffled sonic distortion during the bullet-time sequence.\n\nnon_diegetic_music:\nA driving, aggressive industrial metal rock score with heavy distorted basslines, pounding electronic drum machine beats, abrasive synthesizer screeches, and harsh mechanical guitar riffs matching the high-octane combat rhythm, intensifying sharply during weapon clashes and dropping into a low-frequency mechanical rumble during the bullet-time slow-motion phase."
+    }
+  },
+  "89": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "cinecore-release",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 16,
+      "save_metadata": false,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true,
+      "images": [
+        "74",
+        0
+      ],
+      "audio": [
+        "20",
+        1
+      ]
+    }
+  },
+  "90": {
+    "class_type": "MiniMaxH3AudioConditioningT8",
+    "inputs": {
+      "prompt": [
+        "88",
+        0
+      ],
+      "width": [
+        "29",
+        0
+      ],
+      "height": [
+        "29",
+        1
+      ],
+      "length": [
+        "30",
+        1
+      ],
+      "task_type": "auto",
+      "audio_mode": "native",
+      "audio_denoise_strength": 1,
+      "add_source_as_reference": false,
+      "prompt_primary_audio_ordinal": 0,
+      "strict_prompt_tags": true,
+      "ref_image_size": "match",
+      "reference_video_policy": "official_2_to_15s",
+      "allow_above_reference_area": false,
+      "clip": [
+        "3",
+        0
+      ],
+      "video_vae": [
+        "1",
+        0
+      ],
+      "audio_vae": [
+        "2",
+        0
+      ],
+      "ref_images.ref_image_0": [
+        "86",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "87",
+        0
+      ],
+      "ref_images.ref_image_2": [
+        "cc_ref_image_2",
+        0
+      ],
+      "ref_images.ref_image_3": [
+        "cc_ref_image_3",
+        0
+      ],
+      "ref_images.ref_image_4": [
+        "cc_ref_image_4",
+        0
+      ],
+      "ref_images.ref_image_5": [
+        "cc_ref_image_5",
+        0
+      ],
+      "ref_images.ref_image_6": [
+        "cc_ref_image_6",
+        0
+      ],
+      "ref_images.ref_image_7": [
+        "cc_ref_image_7",
+        0
+      ],
+      "ref_images.ref_image_8": [
+        "cc_ref_image_8",
+        0
+      ],
+      "ref_audios.ref_audio_0": [
+        "cc_ref_audio_0",
+        0
+      ],
+      "ref_audios.ref_audio_1": [
+        "cc_ref_audio_1",
+        0
+      ],
+      "ref_audios.ref_audio_2": [
+        "cc_ref_audio_2",
+        0
+      ],
+      "ref_videos.ref_video_0": [
+        "cc_ref_video_0",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_0": [
+        "cc_ref_video_0",
+        2
+      ],
+      "ref_videos.ref_video_1": [
+        "cc_ref_video_1",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_1": [
+        "cc_ref_video_1",
+        2
+      ],
+      "ref_videos.ref_video_2": [
+        "cc_ref_video_2",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_2": [
+        "cc_ref_video_2",
+        2
+      ]
+    }
+  },
+  "96": {
+    "class_type": "ModelPreviewOverrideKJ",
+    "inputs": {
+      "max_resolution": 1024,
+      "jpeg_quality": 80,
+      "suppress_default_preview": true,
+      "preview_frames": [
+        "30",
+        1
+      ],
+      "preview_fps": 12,
+      "tiny_vae": "taeh3.safetensors",
+      "model": [
+        "45",
+        0
+      ]
+    }
+  },
+  "106": {
+    "class_type": "MiniMaxH3SemanticBridgeConfigT8",
+    "inputs": {
+      "model_name": "MiniMaxH3_SemanticBridge_v1.safetensors",
+      "enabled": true,
+      "alpha": 0.1,
+      "magnitude_match": "per_token",
+      "device": "auto",
+      "token_scope": "all_tokens",
+      "chunk_tokens": 256
+    }
+  },
+  "107": {
+    "class_type": "MiniMaxH3SemanticBridgeApplyT8",
+    "inputs": {
+      "conditioning": [
+        "90",
+        0
+      ],
+      "semantic_bridge": [
+        "106",
+        0
+      ]
+    }
+  },
+  "_api_config": {
+    "enabledParams": {
+      "1:vae_name": true,
+      "2:vae_name": true,
+      "3:clip_name": true,
+      "3:type": true,
+      "3:device": true,
+      "4:unet_name": true,
+      "4:weight_dtype": true,
+      "5:lora_name": true,
+      "5:strength_model": true,
+      "27:value": true,
+      "29:aspect_ratio": true,
+      "29:megapixels": true,
+      "29:multiple": true,
+      "30:expression": true,
+      "45:lora_name": true,
+      "45:strength_model": true,
+      "47:lora_name": true,
+      "47:strength_model": true,
+      "74:offload_model": true,
+      "74:offload_cache": true,
+      "75:sampler_name": true,
+      "76:scheduler": true,
+      "76:steps": true,
+      "76:denoise": true,
+      "77:extra_steps": true,
+      "77:start_at_sigma": true,
+      "77:end_at_sigma": true,
+      "77:spacing": true,
+      "79:seed": true,
+      "79:cfg": true,
+      "79:transition_step": true,
+      "79:lowres_scale": true,
+      "79:rho": true,
+      "79:w_min": true,
+      "79:w_max": true,
+      "79:upscaler_model": true,
+      "79:highres_tiling": true,
+      "79:upscaler_unload": true,
+      "82:tau": true,
+      "82:log_diagnostics": true,
+      "83:lora_name": true,
+      "83:strength_model": true,
+      "85:tau": true,
+      "85:start_percent": true,
+      "85:end_percent": true,
+      "85:sink_conditioning": true,
+      "85:morton": true,
+      "85:morton_curve": true,
+      "85:centroid_tail": true,
+      "85:routed_cap_percent": true,
+      "85:reuse_qkv_memory": true,
+      "85:verbose": true,
+      "85:dense_blocks": true,
+      "86:image": true,
+      "87:image": true,
+      "88:value": true,
+      "89:frame_rate": true,
+      "89:loop_count": true,
+      "89:filename_prefix": true,
+      "89:format": true,
+      "89:pix_fmt": true,
+      "89:crf": true,
+      "89:save_metadata": true,
+      "89:trim_to_audio": true,
+      "89:pingpong": true,
+      "89:save_output": true,
+      "90:task_type": true,
+      "90:audio_mode": true,
+      "90:audio_denoise_strength": true,
+      "90:add_source_as_reference": true,
+      "90:prompt_primary_audio_ordinal": true,
+      "90:strict_prompt_tags": true,
+      "90:ref_image_size": true,
+      "90:reference_video_policy": true,
+      "90:allow_above_reference_area": true,
+      "96:max_resolution": true,
+      "96:jpeg_quality": true,
+      "96:suppress_default_preview": true,
+      "96:preview_fps": true,
+      "96:tiny_vae": true,
+      "106:model_name": true,
+      "106:enabled": true,
+      "106:alpha": true,
+      "106:magnitude_match": true,
+      "106:device": true
+    },
+    "customLabels": {
+      "88:value": "提示词",
+      "27:value": "时长（秒）",
+      "79:seed": "随机种子",
+      "29:aspect_ratio": "画幅",
+      "86:image": "参考图 1",
+      "87:image": "参考图 2"
+    },
+    "formValues": {
+      "1:vae_name": "minimax_h3_video_vae_fp16.safetensors",
+      "2:vae_name": "minimax_h3_audio_vae_fp32.safetensors",
+      "3:clip_name": "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "3:type": "minimax",
+      "3:device": "default",
+      "4:unet_name": "minimax/minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "4:weight_dtype": "default",
+      "5:lora_name": "minimax/minimax_h3_turbo_v4_step600_ema_pruned_comfyui.safetensors",
+      "5:strength_model": 0.7000000000000002,
+      "27:value": 15,
+      "29:aspect_ratio": "16:9 (Widescreen)",
+      "29:megapixels": 2,
+      "29:multiple": 32,
+      "30:expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "45:lora_name": "minimax/Motion_Repair.safetensors",
+      "45:strength_model": 0.25,
+      "47:lora_name": "minimax/Bunny_weapon_combatV1.safetensors",
+      "47:strength_model": 0.65,
+      "74:offload_model": true,
+      "74:offload_cache": true,
+      "75:sampler_name": "euler",
+      "76:scheduler": "simple",
+      "76:steps": 10,
+      "76:denoise": 1,
+      "77:extra_steps": 1,
+      "77:start_at_sigma": 0.7,
+      "77:end_at_sigma": 0,
+      "77:spacing": "cosine",
+      "79:seed": 683072603085675,
+      "79:cfg": 1,
+      "79:transition_step": 6,
+      "79:lowres_scale": 0.5,
+      "79:rho": 0,
+      "79:w_min": 0.5,
+      "79:w_max": 1,
+      "79:upscaler_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+      "79:highres_tiling": true,
+      "79:upscaler_unload": 2,
+      "82:tau": 0.2,
+      "82:log_diagnostics": false,
+      "83:lora_name": "minimax/H3_Combat_V2.safetensors",
+      "83:strength_model": 0.5,
+      "85:tau": 1.3,
+      "85:start_percent": 0.2,
+      "85:end_percent": 0.9,
+      "85:sink_conditioning": "exact_kv_and_rows",
+      "85:morton": false,
+      "85:morton_curve": "2d_frame",
+      "85:centroid_tail": true,
+      "85:routed_cap_percent": 0,
+      "85:reuse_qkv_memory": false,
+      "85:verbose": false,
+      "85:dense_blocks": "",
+      "86:image": "48902645c4194b9ed74e6da4dd0dda2c32106c83093252478396371e7f9dc6d4.png",
+      "87:image": "02a999c9985ab38e53c83e333ccb3eb789b4bc26f8e00d4ee886275ef428b072.png",
+      "88:value": "subject_definitions:\n<Subject 1> is the female cyber-chinese assassin from <Picture 1>, preserving her elegant black-and-red combat dress, fitted dark armored costume, metallic shoulder details, red fabric accents, turquoise ornamental highlights, elaborate dark updo, ornate hair accessories, long red tassel earrings, pale complexion, and sharp focused expression. She carries a dark folding fan with metallic and red decorative details, used as a close-range combat prop. The character-sheet layout, borders, labels, and graphic text from the reference are not part of the target video.\n<Subject 2> is the female cyber-chinese combat operative from <Picture 2>, preserving her white, black, teal, and antique-gold costume, translucent flowing outer sleeves, intricate hair ornaments, dark updo, teal jewelry, mechanical shoulder and back details, pale complexion, and calm but determined expression. She carries a distinctive teal-and-gold umbrella-like weapon with a rigid shaft and mechanical decorative structure, used as a defensive and striking prop. The character-sheet layout, borders, labels, and graphic text from the reference are not part of the target video.\n<Subject 3> is a large sci-fi aircraft carrier that has just survived an explosion, featuring heavily damaged and burning upper flight deck metal panels, structural debris, glowing sparks, smoke plumes, a heavy metal cargo container area, cool blue sky overhead, a vast ocean below, and strong structural vibration.\n<Picture 1> is the character-design reference for <Subject 1>, defining her black-and-red cyber-chinese costume, hairstyle, accessories, facial appearance, proportions, and folding-fan weapon.\n<Picture 2> is the character-design reference for <Picture 2>, defining her white-teal-gold cyber-chinese costume, hairstyle, accessories, facial appearance, proportions, and umbrella-like weapon.\n\nsummary:\n[reference generation + audio reference] A 15-second uninterrupted live-action Hollywood action sequence shows <Subject 1> descending like a bullet onto the carrier deck with a heavy impact, followed by <Subject 2> landing lightly with her back to the camera, leading into an extremely fast and continuous close-quarters combat sequence. The action features rapid weapon exchanges, <Subject 2> launching <Subject 1> away with a powerful attack into a distant cargo container viewed from a wide shot, a subsequent close-up of <Subject 2>, a bullet-time moment, and a dynamic close-range ending without a carrier panorama, accompanied by an intense industrial metal rock soundtrack. The visual style is realistic live-action action cinema. No dialogue, no subtitles.\n\nretention_analysis:\n<Subject 1> (appears continuously throughout the action): fully_preserved - retain the black-and-red cyber-chinese costume, fitted silhouette, metallic details, red accents, turquoise ornaments, updo, red tassel earrings, and folding-fan weapon.\n<Subject 2> (appears continuously throughout the action): fully_preserved - retain the white-black-teal-gold cyber-chinese costume, flowing sleeves, hair ornaments, teal jewelry, mechanical shoulder details, and umbrella-like weapon.\n<Subject 3> (appears continuously throughout the action): fully_preserved - retain the sci-fi aircraft carrier flight deck, heavy metal cargo container, explosion aftermath, burning metal panels, smoke, ocean surface, and heavy vibration.\n<Picture 1> (reference only): guides the appearance, costume, accessories, and weapon continuity of <Subject 1>.\n<Picture 2> (reference only): guides the appearance, costume, accessories, and weapon continuity of <Subject 2>.\n\ndetailed_description:\nThe target video is a high-budget realistic live-action action sequence set on the flight deck of a damaged sci-fi aircraft carrier (<Subject 3>) just after an explosion. \n\n[Shot 1] A low-angle wide shot captures <Subject 1> plunging from the sky at bullet-like speed, slamming hard onto the metal flight deck in a single-knee kneeling posture that violently shatters the surrounding deck plating and sends nearby debris and sparks splashing outward.\n[Shot 2] At 00:01.000, the camera pans smoothly as <Subject 2> gracefully descends with her back to the camera, landing lightly and fluidly onto the deck amidst the drifting smoke.\n[Shot 3] At 00:02.000, <Subject 2> spins around instantly, and <Subject 1> rises from her kneel; both lock eyes and immediately charge at each other across the charred steel deck.\n[Shot 4] At 00:03.000, the camera cuts to a tight tracking profile as <Subject 1> snaps open her dark folding fan to block <Subject 2>'s downward strike with the teal-and-gold umbrella weapon, producing a sharp metallic clash.\n[Shot 5] At 00:04.000, the camera spins 180 degrees around their locked weapons, capturing <Subject 1> delivering a rapid spinning back-kick that forces <Subject 2> to slide backward across the soot-stained deck.\n[Shot 6] At 00:05.000, <Subject 2> recovers instantly, lunging forward with a piercing thrust using the rigid shaft of her umbrella weapon toward <Subject 1>'s chest.\n[Shot 7] At 00:06.000, <Subject 2> deflects the thrust by ducking low, letting the umbrella graze her shoulder guard before unleashing a devastating full-force strike that launches <Subject 1>.\n[Shot 8] At 00:07.000, the camera cuts instantly to a wide shot capturing <Subject 1> flying backward like a missile through the air across the deck, crashing heavily into a distant heavy metal cargo container; the brutal impact severely dents the corrugated steel wall, sending a massive burst of thick black smoke, glowing sparks, and flying debris into the air.\n[Shot 9] At 00:08.000, the camera cuts to a close-up shot of <Subject 2> standing amidst the smoke, her expression cold and focused as she watches the impact and prepares to close in.\n[Shot 10] At 00:09.000, before <Subject 1> can recover, <Subject 2> shoots forward like a speeding bullet across the deck, closing the distance instantly to continue her relentless assault with a powerful elbow strike straight into <Subject 1>'s chest against the dented cargo container.\n[Shot 11] At 00:10.000, <Subject 1> grabs <Subject 2>'s arm in a fluid counter-grapple, twisting her body to reverse momentum and slam <Subject 2> onto the metal deck with a heavy, echoing crash.\n[Shot 12] At 00:11.000, entering a brief 1.2-second realistic bullet-time effect: time slows dramatically while the camera circles them in a close 360-degree arc amidst billowing smoke from the impacted container, capturing strained armor and suspended debris.\n[Shot 13] At 00:12.200, time snaps back to full speed with a shockwave burst of air; <Subject 1> breaks the hold by kicking upward from the floor, sending <Subject 2> tumbling backward.\n[Shot 14] At 00:13.500, both fighters spring to their feet simultaneously without a fraction of a second's pause, clashing weapons mid-air in a brilliant spark-shower explosion right in front of the smoking cargo container.\n[Shot 15] At 00:14.200 to 00:15.000, the camera cuts to a tight, dynamic medium-close action framing of both combatants standing in low, aggressive combat stances amidst the smoking ruins and the dented container, weapons raised and breathing heavily as sparks continue to shower down around them.\n\noverall_soundscape:\nIntense diegetic soundscape: roaring sea wind, crackling fire and distant structural creaks of the damaged aircraft carrier, a thunderous landing crash for the first entry, heavy metallic clashing of weapons, fast footfalls on steel plating, sharp body impacts, the explosive metallic crash into the cargo container from a distance followed by screeching steel and thick smoke hissing, heavy breathing of the fighters, and muffled sonic distortion during the bullet-time sequence.\n\nnon_diegetic_music:\nA driving, aggressive industrial metal rock score with heavy distorted basslines, pounding electronic drum machine beats, abrasive synthesizer screeches, and harsh mechanical guitar riffs matching the high-octane combat rhythm, intensifying sharply during weapon clashes and dropping into a low-frequency mechanical rumble during the bullet-time slow-motion phase.",
+      "89:frame_rate": 24,
+      "89:loop_count": 0,
+      "89:filename_prefix": "comfyui",
+      "89:format": "video/h264-mp4",
+      "89:pix_fmt": "yuv420p",
+      "89:crf": 16,
+      "89:save_metadata": false,
+      "89:trim_to_audio": false,
+      "89:pingpong": false,
+      "89:save_output": true,
+      "90:task_type": "auto",
+      "90:audio_mode": "native",
+      "90:audio_denoise_strength": 1,
+      "90:add_source_as_reference": false,
+      "90:prompt_primary_audio_ordinal": 0,
+      "90:strict_prompt_tags": true,
+      "90:ref_image_size": "match",
+      "90:reference_video_policy": "official_2_to_15s",
+      "90:allow_above_reference_area": false,
+      "96:max_resolution": 1024,
+      "96:jpeg_quality": 80,
+      "96:suppress_default_preview": true,
+      "96:preview_fps": 12,
+      "96:tiny_vae": "taeh3.safetensors",
+      "106:model_name": "MiniMaxH3_SemanticBridge_v1.safetensors",
+      "106:enabled": true,
+      "106:alpha": 0.1,
+      "106:magnitude_match": "per_token",
+      "106:device": "auto"
+    }
+  },
+  "cc_ref_image_2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_3": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_6": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_8": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_audio_0": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_1": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_2": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_0": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_1": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_2": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  }
+}

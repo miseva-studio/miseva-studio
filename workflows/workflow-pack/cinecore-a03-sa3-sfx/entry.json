@@ -1,0 +1,22 @@
+{
+ "id": "cinecore-a03-sa3-sfx",
+ "name": "A3 · Stable Audio 3 音效与环境音",
+ "description": "环境音与音效：描述雨声、风声、人群、脚步、关门等；小模型，几秒出片，适合给成片垫环境音。",
+ "mapping": {
+  "prompt": "6:text",
+  "seconds": "11:seconds",
+  "seed": "3:seed"
+ },
+ "durationMin": 1,
+ "durationMax": 60,
+ "use": "tts",
+ "ready": true,
+ "category": "sfx",
+ "required": {},
+ "models": [
+  "checkpoints/stable-audio-3/stable_audio_3_small_sfx.safetensors",
+  "text_encoders/t5gemma_b_b_ul2.safetensors"
+ ],
+ "defaultSeconds": 8,
+ "modelLabel": "Stable Audio 3 Small-SFX"
+}

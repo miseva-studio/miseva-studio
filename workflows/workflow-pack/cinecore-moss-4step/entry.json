@@ -1,0 +1,30 @@
+{
+ "id": "cinecore-moss-4step",
+ "name": "M2 · MOSS-Image 文生图（4 步加速）",
+ "apiId": "API-MOSS-Image 少步",
+ "use": "image",
+ "mapping": {
+  "prompt": "4:text",
+  "seed": "6:noise_seed",
+  "images": [],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "1:1 (Square)"
+ },
+ "outputNode": "11",
+ "catalog": {
+  "desc": "MOSS-Image SFT bf16 + rapid-moss 专用适配器：4 步，无 CFG；必须使用配套采样器，速度以实测为准"
+ },
+ "category": "image",
+ "code": "M2",
+ "coverFeature": "4 步专用采样",
+ "ready": true,
+ "validatedAt": "2026-10-20T10:33:08.548Z"
+}

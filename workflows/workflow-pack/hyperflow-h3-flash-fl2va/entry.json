@@ -1,0 +1,59 @@
+{
+ "code": "V13",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "coverFeature": "Flash · 4 / 6 / 8 步",
+ "durationMin": 5,
+ "durationMax": 15,
+ "outputNode": "92",
+ "frameMode": "flf",
+ "mapping": {
+  "prompt": "140_131:prompt",
+  "seconds": "140_133:value",
+  "seed": "140_129:noise_seed",
+  "images": [
+   "cc_first_frame:image",
+   "cc_last_frame:image"
+  ],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {},
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "cc_first_frame:image",
+    "links": [
+     "140_131:first_frame"
+    ],
+    "loader": "cc_first_frame"
+   },
+   {
+    "target": "cc_last_frame:image",
+    "links": [
+     "140_131:last_frame"
+    ],
+    "loader": "cc_last_frame"
+   }
+  ]
+ },
+ "id": "hyperflow-h3-flash-fl2va",
+ "name": "HyperFlow Flash 首尾帧",
+ "ready": true,
+ "community": true,
+ "catalog": {
+  "desc": "用一张首帧，或一对首尾帧，生成带声音的过渡片段。画幅跟随首帧，默认六步，也可选四步预览或八步细化。"
+ },
+ "source": {
+  "author": "Video Rebirth",
+  "url": "https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash",
+  "platform": "GitHub",
+  "version": "HyperFlow H3 Flash"
+ }
+}

@@ -1,0 +1,207 @@
+{
+ "id": "community-lonecat-v8",
+ "code": "V10",
+ "name": "V10 · Lonecat 低显存",
+ "use": "video",
+ "category": "video-generation",
+ "projectOutput": true,
+ "ready": true,
+ "coverFeature": "低显存优化 · 超分/RIFE/后期",
+ "durationMin": 3,
+ "durationMax": 15,
+ "mapping": {
+  "prompt": "5:positive",
+  "seconds": "cc_seconds:value",
+  "seed": "64:base_seed",
+  "aspect": "3:aspect_ratio",
+  "images": [
+   "4:image",
+   "cc_ref_image_1:image",
+   "cc_ref_image_2:image",
+   "cc_ref_image_3:image",
+   "cc_ref_image_4:image",
+   "cc_ref_image_5:image",
+   "cc_ref_image_6:image",
+   "cc_ref_image_7:image",
+   "cc_ref_image_8:image"
+  ],
+  "audios": [
+   "cc_ref_audio_0:audio",
+   "cc_ref_audio_1:audio",
+   "cc_ref_audio_2:audio"
+  ],
+  "videos": [
+   "cc_ref_video_0:video",
+   "cc_ref_video_1:video",
+   "cc_ref_video_2:video"
+  ]
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "aspects": {
+  "1:1": "Instagram Square (1:1) - 1080x1080",
+  "16:9": "Widescreen (16:9) - 1344x768",
+  "9:16": "TikTok (9:16) - 1080x1920",
+  "4:3": "4:3 (Standard) - 1152x896",
+  "3:4": "3:4 (Portrait Standard) - 896x1152"
+ },
+ "catalog": {
+  "desc": "首帧图生；加第 2 张图＝尾帧（首尾帧）；3 张图以上或带音频 / 视频参考＝多参考（自动切换）。低显存优化，内置超分、补帧和画面后期。",
+  "sourceLine": "lonecatone23 · Civitai · V8.0 Overhaul"
+ },
+ "source": {
+  "author": "lonecatone23",
+  "platform": "Civitai",
+  "version": "V8.0 Overhaul",
+  "url": "https://civitai.com/models/2837756",
+  "downloadHint": "https://civitai.com/api/download/models/3411572?fileId=3303751",
+  "licenseNote": "MiniMax H3 Community License；Civitai 页面注明排除 EU/UK/KR/US 授权范围。"
+ },
+ "community": true,
+ "ownerAgent": "codex",
+ "validatedAt": null,
+ "execution": null,
+ "imagePathMax": null,
+ "outputNode": "39",
+ "builtInUpscale": true,
+ "referenceInputs": {
+  "images": [
+   {
+    "target": "4:image",
+    "links": []
+   },
+   {
+    "target": "cc_ref_image_1:image",
+    "loader": "cc_ref_image_1",
+    "extraLoaders": [
+     "cc_ref_resize_1"
+    ],
+    "links": [
+     "48:ref_image_1"
+    ]
+   },
+   {
+    "target": "cc_ref_image_2:image",
+    "loader": "cc_ref_image_2",
+    "extraLoaders": [
+     "cc_ref_resize_2"
+    ],
+    "links": [
+     "48:ref_image_2"
+    ]
+   },
+   {
+    "target": "cc_ref_image_3:image",
+    "loader": "cc_ref_image_3",
+    "extraLoaders": [
+     "cc_ref_resize_3"
+    ],
+    "links": [
+     "48:ref_image_3"
+    ]
+   },
+   {
+    "target": "cc_ref_image_4:image",
+    "loader": "cc_ref_image_4",
+    "extraLoaders": [
+     "cc_ref_resize_4"
+    ],
+    "links": [
+     "48:ref_image_4"
+    ]
+   },
+   {
+    "target": "cc_ref_image_5:image",
+    "loader": "cc_ref_image_5",
+    "extraLoaders": [
+     "cc_ref_resize_5"
+    ],
+    "links": [
+     "48:ref_image_5"
+    ]
+   },
+   {
+    "target": "cc_ref_image_6:image",
+    "loader": "cc_ref_image_6",
+    "extraLoaders": [
+     "cc_ref_resize_6"
+    ],
+    "links": [
+     "48:ref_image_6"
+    ]
+   },
+   {
+    "target": "cc_ref_image_7:image",
+    "loader": "cc_ref_image_7",
+    "extraLoaders": [
+     "cc_ref_resize_7"
+    ],
+    "links": [
+     "48:ref_image_7"
+    ]
+   },
+   {
+    "target": "cc_ref_image_8:image",
+    "loader": "cc_ref_image_8",
+    "extraLoaders": [
+     "cc_ref_resize_8"
+    ],
+    "links": [
+     "48:ref_image_8"
+    ]
+   }
+  ],
+  "audios": [
+   {
+    "target": "cc_ref_audio_0:audio",
+    "loader": "cc_ref_audio_0",
+    "links": [
+     "48:ref_audio_0"
+    ]
+   },
+   {
+    "target": "cc_ref_audio_1:audio",
+    "loader": "cc_ref_audio_1",
+    "links": [
+     "48:ref_audio_1"
+    ]
+   },
+   {
+    "target": "cc_ref_audio_2:audio",
+    "loader": "cc_ref_audio_2",
+    "links": [
+     "48:ref_audio_2"
+    ]
+   }
+  ],
+  "videos": [
+   {
+    "target": "cc_ref_video_0:video",
+    "loader": "cc_ref_video_0",
+    "links": [
+     "48:ref_video_0",
+     "48:ref_video_audio_0"
+    ]
+   },
+   {
+    "target": "cc_ref_video_1:video",
+    "loader": "cc_ref_video_1",
+    "links": [
+     "48:ref_video_1",
+     "48:ref_video_audio_1"
+    ]
+   },
+   {
+    "target": "cc_ref_video_2:video",
+    "loader": "cc_ref_video_2",
+    "links": [
+     "48:ref_video_2",
+     "48:ref_video_audio_2"
+    ]
+   }
+  ]
+ }
+}

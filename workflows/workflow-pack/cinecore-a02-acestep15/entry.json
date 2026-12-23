@@ -1,0 +1,30 @@
+{
+ "id": "cinecore-a02-acestep15",
+ "name": "A2 · ACE-Step 1.5 配乐",
+ "description": "纯音乐配乐：写风格、乐器、节奏、情绪（英文效果最稳），歌词固定为纯音乐。turbo 8 步，几秒到几十秒出一段。",
+ "mapping": {
+  "prompt": "94:tags",
+  "seconds": [
+   "98:seconds",
+   "94:duration"
+  ],
+  "seed": [
+   "3:seed",
+   "94:seed"
+  ]
+ },
+ "durationMin": 10,
+ "durationMax": 240,
+ "use": "tts",
+ "ready": true,
+ "category": "music",
+ "required": {},
+ "models": [
+  "diffusion_models/acestep/acestep_v1.5_turbo.safetensors",
+  "text_encoders/qwen_0.6b_ace15.safetensors",
+  "text_encoders/qwen_1.7b_ace15.safetensors",
+  "vae/ace_1.5_vae.safetensors"
+ ],
+ "defaultSeconds": 30,
+ "modelLabel": "ACE-Step 1.5 turbo"
+}

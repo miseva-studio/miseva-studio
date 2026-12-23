@@ -1,0 +1,22 @@
+{
+ "id": "cinecore-a05-sa3-medium",
+ "name": "A5 · Stable Audio 3 Medium 长音频",
+ "description": "中型模型：更长、更完整的音乐与复杂音景（需要 GPU）。",
+ "mapping": {
+  "prompt": "6:text",
+  "seconds": "11:seconds",
+  "seed": "3:seed"
+ },
+ "durationMin": 10,
+ "durationMax": 180,
+ "use": "tts",
+ "ready": true,
+ "category": "music",
+ "required": {},
+ "models": [
+  "checkpoints/stable-audio-3/stable_audio_3_medium.safetensors",
+  "text_encoders/t5gemma_b_b_ul2.safetensors"
+ ],
+ "defaultSeconds": 60,
+ "modelLabel": "Stable Audio 3 Medium"
+}

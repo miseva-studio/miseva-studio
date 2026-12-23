@@ -1,0 +1,486 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "minimax/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "2": {
+    "class_type": "MiniMaxH3VDNModelComposerT8Advanced",
+    "inputs": {
+      "vdn_root": "OpenVDN/vdn-minimax-h3",
+      "stage": "stage_dmd_8nfe",
+      "verify_hashes": false,
+      "allow_structural_base": true,
+      "model": [
+        "1",
+        0
+      ]
+    }
+  },
+  "3": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    }
+  },
+  "5": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    }
+  },
+  "6": {
+    "class_type": "MiniMaxH3AudioConditioningT8",
+    "inputs": {
+      "prompt": [
+        "19",
+        0
+      ],
+      "width": [
+        "16",
+        0
+      ],
+      "height": [
+        "16",
+        1
+      ],
+      "length": [
+        "17",
+        1
+      ],
+      "task_type": "Ref2VA",
+      "audio_mode": "native",
+      "audio_denoise_strength": 1,
+      "add_source_as_reference": false,
+      "prompt_primary_audio_ordinal": 0,
+      "strict_prompt_tags": true,
+      "ref_image_size": "match",
+      "reference_video_policy": "official_2_to_15s",
+      "allow_above_reference_area": true,
+      "clip": [
+        "3",
+        0
+      ],
+      "video_vae": [
+        "4",
+        0
+      ],
+      "audio_vae": [
+        "5",
+        0
+      ],
+      "ref_images.ref_image_0": [
+        "15",
+        0
+      ],
+      "ref_images.ref_image_1": [
+        "cc_ref_image_1",
+        0
+      ],
+      "ref_images.ref_image_2": [
+        "cc_ref_image_2",
+        0
+      ],
+      "ref_images.ref_image_3": [
+        "cc_ref_image_3",
+        0
+      ],
+      "ref_images.ref_image_4": [
+        "cc_ref_image_4",
+        0
+      ],
+      "ref_images.ref_image_5": [
+        "cc_ref_image_5",
+        0
+      ],
+      "ref_images.ref_image_6": [
+        "cc_ref_image_6",
+        0
+      ],
+      "ref_images.ref_image_7": [
+        "cc_ref_image_7",
+        0
+      ],
+      "ref_images.ref_image_8": [
+        "cc_ref_image_8",
+        0
+      ],
+      "ref_audios.ref_audio_0": [
+        "cc_ref_audio_0",
+        0
+      ],
+      "ref_audios.ref_audio_1": [
+        "cc_ref_audio_1",
+        0
+      ],
+      "ref_audios.ref_audio_2": [
+        "cc_ref_audio_2",
+        0
+      ],
+      "ref_videos.ref_video_0": [
+        "cc_ref_video_0",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_0": [
+        "cc_ref_video_0",
+        2
+      ],
+      "ref_videos.ref_video_1": [
+        "cc_ref_video_1",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_1": [
+        "cc_ref_video_1",
+        2
+      ],
+      "ref_videos.ref_video_2": [
+        "cc_ref_video_2",
+        0
+      ],
+      "ref_video_audios.ref_video_audio_2": [
+        "cc_ref_video_2",
+        2
+      ]
+    }
+  },
+  "7": {
+    "class_type": "MiniMaxH3VDNExecutionPlanT8Advanced",
+    "inputs": {
+      "model": [
+        "2",
+        0
+      ],
+      "av_latent": [
+        "6",
+        1
+      ]
+    }
+  },
+  "8": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "model": [
+        "7",
+        0
+      ],
+      "conditioning": [
+        "6",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 2609032101
+    }
+  },
+  "10": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "noise": [
+        "9",
+        0
+      ],
+      "guider": [
+        "8",
+        0
+      ],
+      "sampler": [
+        "7",
+        1
+      ],
+      "sigmas": [
+        "7",
+        2
+      ],
+      "latent_image": [
+        "6",
+        1
+      ]
+    }
+  },
+  "11": {
+    "class_type": "MiniMaxH3AVDecodeT8",
+    "inputs": {
+      "av_latent": [
+        "10",
+        0
+      ],
+      "video_vae": [
+        "4",
+        0
+      ],
+      "audio_vae": [
+        "5",
+        0
+      ]
+    }
+  },
+  "12": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "fps": 24,
+      "bit_depth": 8,
+      "color_space": "sRGB",
+      "images": [
+        "11",
+        0
+      ],
+      "audio": [
+        "11",
+        1
+      ],
+      "codec": "none"
+    }
+  },
+  "15": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "16": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "16:9 (Widescreen)",
+      "megapixels": 0.7000000000000001,
+      "multiple": 32
+    }
+  },
+  "17": {
+    "class_type": "ComfyMathExpression",
+    "inputs": {
+      "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "values.a": [
+        "18",
+        0
+      ]
+    }
+  },
+  "18": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 15
+    }
+  },
+  "19": {
+    "class_type": "CR Prompt Text",
+    "inputs": {
+      "prompt": ""
+    }
+  },
+  "26": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "filename_prefix": "cinecore-release",
+      "format": "auto",
+      "format.codec": "auto",
+      "codec": "auto",
+      "video": [
+        "12",
+        0
+      ]
+    }
+  },
+  "_api_config": {
+    "enabledParams": {
+      "1:unet_name": true,
+      "1:weight_dtype": true,
+      "2:vdn_root": true,
+      "2:stage": true,
+      "2:verify_hashes": true,
+      "2:allow_structural_base": true,
+      "3:clip_name": true,
+      "3:type": true,
+      "3:device": true,
+      "4:vae_name": true,
+      "5:vae_name": true,
+      "6:task_type": true,
+      "6:audio_mode": true,
+      "6:audio_denoise_strength": true,
+      "6:add_source_as_reference": true,
+      "6:prompt_primary_audio_ordinal": true,
+      "6:strict_prompt_tags": true,
+      "6:ref_image_size": true,
+      "6:reference_video_policy": true,
+      "6:allow_above_reference_area": true,
+      "9:noise_seed": true,
+      "12:fps": true,
+      "12:bit_depth": true,
+      "12:color_space": true,
+      "12:codec": true,
+      "15:image": true,
+      "16:aspect_ratio": true,
+      "16:megapixels": true,
+      "16:multiple": true,
+      "17:expression": true,
+      "18:value": true,
+      "19:prompt": true,
+      "26:filename_prefix": true,
+      "26:format": true,
+      "26:format.codec": true,
+      "26:codec": true
+    },
+    "customLabels": {
+      "19:prompt": "提示词",
+      "18:value": "时长（秒）",
+      "9:noise_seed": "随机种子",
+      "16:aspect_ratio": "画幅",
+      "15:image": "参考图 1"
+    },
+    "formValues": {
+      "1:unet_name": "minimax/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors",
+      "1:weight_dtype": "default",
+      "2:vdn_root": "OpenVDN/vdn-minimax-h3",
+      "2:stage": "stage_dmd_8nfe",
+      "2:verify_hashes": false,
+      "2:allow_structural_base": true,
+      "3:clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "3:type": "minimax",
+      "3:device": "default",
+      "4:vae_name": "minimax_h3_video_vae_fp16.safetensors",
+      "5:vae_name": "minimax_h3_audio_vae_fp32.safetensors",
+      "6:task_type": "Ref2VA",
+      "6:audio_mode": "native",
+      "6:audio_denoise_strength": 1,
+      "6:add_source_as_reference": false,
+      "6:prompt_primary_audio_ordinal": 0,
+      "6:strict_prompt_tags": true,
+      "6:ref_image_size": "match",
+      "6:reference_video_policy": "official_2_to_15s",
+      "6:allow_above_reference_area": true,
+      "9:noise_seed": 2609032101,
+      "12:fps": 24,
+      "12:bit_depth": 8,
+      "12:color_space": "sRGB",
+      "12:codec": "none",
+      "15:image": "47dcc787-d3a4-4898-be4d-4bf0488f053e.png",
+      "16:aspect_ratio": "16:9 (Widescreen)",
+      "16:megapixels": 0.7000000000000001,
+      "16:multiple": 32,
+      "17:expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "18:value": 15,
+      "19:prompt": "subject_definitions:\n<Subject 1>：源自<Picture 1>的年轻东亚女性，拥有精致的五官、深邃双眼皮与饱满的双唇，留着及肩暗棕色直发并带有微风抚过的飘逸发丝。身穿奢华的粉色毛绒外套（pink faux fur coat），内搭带有银色链条与粉黑交织纹理饰件的黑色高领针织衫，佩戴多层银色项链、夸张的银色珍珠吊坠耳环与银色手链。皮肤白皙细腻，带有自然微光与红润妆感；在视频中坐在床上，以娇羞暧昧的神态直视镜头并说话。\n<Picture 1>：参考肖像图，提供<Subject 1>的面部特征、发型、粉色毛绒外套、黑色高领针织衫、多层银色链饰与耳环细节；目标视频将背景改为夜晚卧室床铺。\n\nsummary:\n[reference generation, keyframe completion] 15秒浪漫暧昧短视频，以<Picture 1>中女性的外貌、粉色毛绒外套与银色链饰为参考，让她坐在夜晚卧室的床上对镜头低语，保留娇羞微笑与亲昵语气，完整说出指定台词，全程不出现字幕。\n\nretention_analysis:\n<Picture 1>: partially_preserved，保留<Subject 1>的精致五官、暗棕色发型、粉色毛绒外套、黑色高领内搭、多层银色项链与耳环，背景由原高光演播室风格改为夜晚卧室床铺。\n<Subject 1>: fully_preserved，面部特征、发型、装扮与配饰在所有镜头中持续一致。\n\ndetailed_description:\n整体为暖调低照度的电影感近景，浅景深让床头灯与夜色融成柔焦光斑，粉色毛绒外套与深色丝质床品形成鲜明质感对比，气氛浪漫、亲昵又带一点娇羞。全片不出现任何字幕或屏幕文字。\n\n[Shot 1] 画面从<Subject 1>胸前的中近景开始，镜头以缓慢稳定的速度向她面部推近，前景保留一缕失焦的柔化遮挡。她坐在床上，肩膀放松，粉色毛绒外套微微敞开，露出精致的银色链饰与黑色高领。长发垂落肩侧，先是抿唇一笑，随后抬眼直视镜头，(S1)轻声说：<d>[Chinese]夜色这么美……你却只盯着别处看？把视线移过来一点。</d>\n\n[Shot 2] At 00:06.000, 镜头切为更近的面部特写并继续缓慢推近，带有极轻微的环绕弧度。<Subject 1>微微偏头，笑意更深，像在确认对方是否照做，(S1)接着说：<d>[Chinese]对，再近一点……</d> 暖光掠过她的发梢与摇曳的银色珍珠耳环。\n\n[Shot 3] At 00:10.800, 镜头推至近特写，<Subject 1>身体微微前倾，粉色毛绒外套随动作自然起伏，目光柔亮，呼吸放轻，(S1)低声说：<d>[Chinese]今晚的时间还很长，我们，有的是耐心慢慢浪费。</d> 说完后她唇角轻扬，继续凝视镜头，画面在暧昧安静的停顿中结束。\n\noverall_soundscape:\n环境音很轻，以夜晚室内的低频静谧感为主，夹杂细微的毛绒外套与床品摩擦声，以及她靠近时的轻柔呼吸声；细微的金属链条轻触与发丝轻擦带来贴近耳边的真实质感。\n\nnon_diegetic_music:\n底层铺有缓慢、低音量的浪漫氛围音乐，暖色调钢琴与柔和弦乐交织，节奏舒展，在最后一句台词后仍留有微弱延音，不盖过人声。",
+      "26:filename_prefix": "comfyui",
+      "26:format": "auto",
+      "26:format.codec": "auto",
+      "26:codec": "auto"
+    }
+  },
+  "cc_ref_image_1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_3": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_6": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_image_8": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_audio_0": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_1": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_audio_2": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_0": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_1": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_video_2": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  }
+}

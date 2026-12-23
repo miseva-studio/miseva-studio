@@ -1,0 +1,40 @@
+{
+ "id": "cinecore-moss-ausboss-img2img",
+ "name": "MOSS 图生图 · AusBoss",
+ "use": "image",
+ "category": "image",
+ "ready": true,
+ "mapping": {
+  "prompt": "4:text",
+  "seed": "8:seed",
+  "images": [
+   "12:image"
+  ],
+  "audios": [],
+  "videos": []
+ },
+ "required": {
+  "images": 1,
+  "audios": 0,
+  "videos": 0
+ },
+ "outputNode": "10",
+ "source": {
+  "author": "AusBoss",
+  "url": "https://civitai.com/models/3008600",
+  "download": "https://civitai.com/api/download/models/3421153?fileId=3315192",
+  "version": "v1.4",
+  "sha256": "3d1572e94af5aa1935ad088ba3e2e54d6de19b23c20870aee908651b438361ab",
+  "adaptation": "工作台适配执行分支，完整作者画布另存ComfyUI分类目录"
+ },
+ "catalog": {
+  "desc": "原图重绘分支，默认重绘0.8，输出尺寸跟随原图。它不是身份锁定或多参考编辑模型；重绘越高，人物与构图变化越大。"
+ },
+ "models": [
+  "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+  "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+  "vae/flux2-vae.safetensors"
+ ],
+ "graphSha256": "23df6c8bb4e26bced28aca672224671cc95e5badc93101e2ba53359ae507c0aa",
+ "validatedAt": "2026-11-02T18:56:33.949Z"
+}

@@ -1,0 +1,1611 @@
+{
+  "1": {
+    "inputs": {
+      "images": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Cropped Image"
+    }
+  },
+  "2": {
+    "inputs": {
+      "boolean": false
+    },
+    "class_type": "vsLinx_BooleanFlip",
+    "_meta": {
+      "title": "Use Main Image Aspect Ratio"
+    }
+  },
+  "3": {
+    "inputs": {
+      "max_resolution": 720,
+      "resolution_source": [
+        "2",
+        0
+      ],
+      "aspect_ratio": "Widescreen (16:9) - 1344x768",
+      "custom_width": 1024,
+      "custom_height": 1024,
+      "swap_dimensions": "Off",
+      "upscale_method": "nearest-exact",
+      "proportion": "crop",
+      "crop_location": "center",
+      "pad_color": "0, 0, 0",
+      "divisible_by": 32,
+      "batch_size": 1,
+      "image": [
+        "4",
+        0
+      ]
+    },
+    "class_type": "AspectRatioSimplifier",
+    "_meta": {
+      "title": "📐 LC Aspect Ratio Simplifier"
+    }
+  },
+  "4": {
+    "inputs": {
+      "image": ""
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image 1 🖼️"
+    }
+  },
+  "5": {
+    "inputs": {
+      "positive": "A young blonde woman in an olive green parka with the fur-lined hood up stands on a wet city sidewalk at dusk in heavy rain, hands in her pockets. One continuous shot, no cuts. The camera faces her at chest height.\n\nAt 0 seconds, she starts walking slowly toward the camera along the wet sidewalk, hands still in her pockets, as the camera glides backward to keep her framed from the knees up. Rain falls through the warm shop-window light, and people with umbrellas pass behind her.\nAt 4 seconds, she slows to a stop and looks straight into the camera with an irritated expression.\nAt 6 seconds she says, \"It's raining again. Why is it always raining when you generate me?\"\nAt 10 seconds, she glances over her shoulder at the street behind her, then turns back to the camera.\nAt 12 seconds, she gives a small shrug with her hands in her pockets, and walks off screen.\n\nSound: steady light rain on the pavement and the soft hum of distant city traffic and thunder. No music. The only voice is her own quoted line."
+    },
+    "class_type": "LCPositive",
+    "_meta": {
+      "title": "User Prompt"
+    }
+  },
+  "6": {
+    "inputs": {
+      "sampler_name": [
+        "51",
+        15
+      ]
+    },
+    "class_type": "KSamplerSelect",
+    "_meta": {
+      "title": "Sampler"
+    }
+  },
+  "7": {
+    "inputs": {
+      "shift_video": 11,
+      "shift_audio": 3,
+      "model": [
+        "49",
+        3
+      ]
+    },
+    "class_type": "MiniMaxH3SigmaShift",
+    "_meta": {
+      "title": "MiniMax H3 Sigma Shift"
+    }
+  },
+  "8": {
+    "inputs": {
+      "shift_video": 11,
+      "shift_audio": 3,
+      "model": [
+        "49",
+        1
+      ]
+    },
+    "class_type": "MiniMaxH3SigmaShift",
+    "_meta": {
+      "title": "MiniMax H3 Sigma Shift"
+    }
+  },
+  "9": {
+    "inputs": {
+      "expression": "max(5, round(a * 24)) + (5 - (max(5, round(a * 24)) % 17)) % 17",
+      "values.a": [
+        "cc_seconds",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Length Math"
+    }
+  },
+  "10": {
+    "inputs": {
+      "scheduler": [
+        "51",
+        16
+      ],
+      "steps": [
+        "51",
+        12
+      ],
+      "denoise": 1,
+      "model": [
+        "51",
+        1
+      ]
+    },
+    "class_type": "BasicScheduler",
+    "_meta": {
+      "title": "BasicScheduler FL2VA"
+    }
+  },
+  "11": {
+    "inputs": {
+      "model": [
+        "51",
+        1
+      ],
+      "conditioning": [
+        "20",
+        0
+      ]
+    },
+    "class_type": "BasicGuider",
+    "_meta": {
+      "title": "Basic Guider FL2VA"
+    }
+  },
+  "12": {
+    "inputs": {
+      "prompt": [
+        "51",
+        11
+      ],
+      "width": [
+        "51",
+        7
+      ],
+      "height": [
+        "51",
+        8
+      ],
+      "length": [
+        "51",
+        9
+      ],
+      "clip": [
+        "51",
+        2
+      ],
+      "vae": [
+        "51",
+        5
+      ],
+      "first_frame": [
+        "51",
+        17
+      ],
+      "last_frame": [
+        "51",
+        18
+      ]
+    },
+    "class_type": "MiniMaxH3ImageToVideo",
+    "_meta": {
+      "title": "MiniMax H3 图像生成视频"
+    }
+  },
+  "13": {
+    "inputs": {
+      "inputcount": 2,
+      "any_02": [
+        "10",
+        0
+      ]
+    },
+    "class_type": "LCAnySwitch",
+    "_meta": {
+      "title": "Sigma Switch"
+    }
+  },
+  "14": {
+    "inputs": {
+      "inputcount": 2,
+      "any_01": [
+        "12",
+        1
+      ]
+    },
+    "class_type": "LCAnySwitch",
+    "_meta": {
+      "title": "Latent Switch"
+    }
+  },
+  "15": {
+    "inputs": {
+      "any": [
+        "14",
+        0
+      ]
+    },
+    "class_type": "LCVRAMCacheClear",
+    "_meta": {
+      "title": "LC VRAM Cache Clear"
+    }
+  },
+  "16": {
+    "inputs": {
+      "noise_seed": [
+        "51",
+        14
+      ]
+    },
+    "class_type": "RandomNoise",
+    "_meta": {
+      "title": "随机噪波"
+    }
+  },
+  "17": {
+    "inputs": {
+      "noise": [
+        "16",
+        0
+      ],
+      "guider": [
+        "21",
+        0
+      ],
+      "sampler": [
+        "6",
+        0
+      ],
+      "sigmas": [
+        "13",
+        0
+      ],
+      "latent_image": [
+        "15",
+        0
+      ]
+    },
+    "class_type": "SamplerCustomAdvanced",
+    "_meta": {
+      "title": "自定义采样器（高级）"
+    }
+  },
+  "18": {
+    "inputs": {
+      "any": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "LCVRAMCacheClear",
+    "_meta": {
+      "title": "LC VRAM Cache Clear"
+    }
+  },
+  "19": {
+    "inputs": {
+      "any": [
+        "41",
+        0
+      ]
+    },
+    "class_type": "LCVRAMCacheClear",
+    "_meta": {
+      "title": "LC VRAM Cache Clear"
+    }
+  },
+  "20": {
+    "inputs": {
+      "inputcount": 2,
+      "any_01": [
+        "12",
+        0
+      ]
+    },
+    "class_type": "LCAnySwitch",
+    "_meta": {
+      "title": "Conditioning Switch"
+    }
+  },
+  "21": {
+    "inputs": {
+      "inputcount": 2,
+      "any_02": [
+        "11",
+        0
+      ]
+    },
+    "class_type": "LCAnySwitch",
+    "_meta": {
+      "title": "Guider Switch"
+    }
+  },
+  "22": {
+    "inputs": {
+      "method": "rcas",
+      "method.strength": 0.7,
+      "image": [
+        "66",
+        0
+      ]
+    },
+    "class_type": "ImageSharpenKJ",
+    "_meta": {
+      "title": "Image Sharpen KJ"
+    }
+  },
+  "23": {
+    "inputs": {
+      "lora_name": "minimax/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+      "strength": 0.8,
+      "low_vram": false,
+      "model": [
+        "26",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3TurboLoRA",
+    "_meta": {
+      "title": "MiniMax-H3 Turbo LoRA"
+    }
+  },
+  "24": {
+    "inputs": {
+      "decode": "latent2rgb (fast)",
+      "preview_target": "node",
+      "max_resolution": 512,
+      "preview_frames": 24,
+      "preview_fps": 24,
+      "webp_quality": 80,
+      "every_n_steps": 1,
+      "max_preview_overhead": 25,
+      "suppress_default_preview": true,
+      "playback": "true speed",
+      "minimax_preview_ui": "",
+      "model": [
+        "62",
+        0
+      ]
+    },
+    "class_type": "MiniMaxH3PreviewOverrideCS",
+    "_meta": {
+      "title": "Live Preview"
+    }
+  },
+  "25": {
+    "inputs": {
+      "value": false
+    },
+    "class_type": "PrimitiveBoolean",
+    "_meta": {
+      "title": "REF2VA or FL2VA"
+    }
+  },
+  "26": {
+    "inputs": {
+      "state": [
+        "25",
+        0
+      ],
+      "on_true": [
+        "58",
+        0
+      ],
+      "on_false": [
+        "57",
+        0
+      ]
+    },
+    "class_type": "LCBooleanSwitch",
+    "_meta": {
+      "title": "LC Boolean Switch"
+    }
+  },
+  "27": {
+    "inputs": {
+      "value": [
+        "25",
+        0
+      ]
+    },
+    "class_type": "LCInvertBoolean",
+    "_meta": {
+      "title": "LC Invert Boolean"
+    }
+  },
+  "28": {
+    "inputs": {
+      "text": [
+        "55",
+        0
+      ]
+    },
+    "class_type": "LCShowText",
+    "_meta": {
+      "title": "LC Show Text 🔤"
+    }
+  },
+  "29": {
+    "inputs": {
+      "mode": "always",
+      "volume": 1,
+      "file": "elevator-chime.mp3",
+      "▶ preview": null,
+      "any": [
+        "39",
+        0
+      ]
+    },
+    "class_type": "LCNotify",
+    "_meta": {
+      "title": "LC Notify 🔊"
+    }
+  },
+  "30": {
+    "inputs": {
+      "mode": "largest",
+      "a": [
+        "35",
+        0
+      ],
+      "b": [
+        "35",
+        1
+      ]
+    },
+    "class_type": "LCIntCompare",
+    "_meta": {
+      "title": "LC Int Compare"
+    }
+  },
+  "31": {
+    "inputs": {
+      "expression": "a/b",
+      "values.a": [
+        "30",
+        0
+      ],
+      "values.b": [
+        "75",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Tile maths"
+    }
+  },
+  "32": {
+    "inputs": {
+      "volume": 0.97,
+      "audio": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LCAudioVolume",
+    "_meta": {
+      "title": "LC Audio Volume 🔊"
+    }
+  },
+  "33": {
+    "inputs": {
+      "low_gain_dB": 1,
+      "low_freq": 96,
+      "mid_gain_dB": 0.1,
+      "mid_freq": 1000,
+      "mid_q": 0.707,
+      "high_gain_dB": 1,
+      "high_freq": 5000,
+      "audio": [
+        "32",
+        0
+      ]
+    },
+    "class_type": "LCAudioEqualizer3Band",
+    "_meta": {
+      "title": "LC Audio EQ 3-Band 🎛️"
+    }
+  },
+  "34": {
+    "inputs": {
+      "samples": [
+        "17",
+        0
+      ],
+      "vae": [
+        "52",
+        6
+      ]
+    },
+    "class_type": "VAEDecodeAudio",
+    "_meta": {
+      "title": "VAE解码（音频）"
+    }
+  },
+  "35": {
+    "inputs": {
+      "compression": 8,
+      "samples": [
+        "17",
+        0
+      ],
+      "vae": [
+        "52",
+        5
+      ]
+    },
+    "class_type": "LCGetLatentSize",
+    "_meta": {
+      "title": "LC Get Latent Size 📐"
+    }
+  },
+  "36": {
+    "inputs": {
+      "tiled": true,
+      "tile_size": [
+        "31",
+        1
+      ],
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 8,
+      "samples": [
+        "17",
+        0
+      ],
+      "vae": [
+        "52",
+        5
+      ]
+    },
+    "class_type": "LCVaeDecode",
+    "_meta": {
+      "title": "LC VAE Decode 🧩"
+    }
+  },
+  "37": {
+    "inputs": {
+      "signal": [
+        "17",
+        0
+      ],
+      "value": [
+        "36",
+        0
+      ]
+    },
+    "class_type": "ImpactExecutionOrderController",
+    "_meta": {
+      "title": "Ex Or Cont"
+    }
+  },
+  "38": {
+    "inputs": {
+      "E/O": [
+        "37",
+        0
+      ],
+      "any node output": [
+        "37",
+        1
+      ]
+    },
+    "class_type": "Basic data handling: ExecutionOrder",
+    "_meta": {
+      "title": "force ex order"
+    }
+  },
+  "39": {
+    "inputs": {
+      "frame_rate": [
+        "66",
+        1
+      ],
+      "loop_count": 0,
+      "filename_prefix": [
+        "78",
+        0
+      ],
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": true,
+      "civitai_still": false,
+      "pingpong": false,
+      "save_output": true,
+      "prune_outputs": true,
+      "images": [
+        "67",
+        0
+      ],
+      "audio": [
+        "33",
+        0
+      ]
+    },
+    "class_type": "LCSaveVideo",
+    "_meta": {
+      "title": "LC Save Video 💾"
+    }
+  },
+  "40": {
+    "inputs": {
+      "frame_rate": 24,
+      "loop_count": 0,
+      "filename_prefix": "cinecore-release",
+      "format": "video/h265-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 19,
+      "save_metadata": false,
+      "civitai_still": false,
+      "pingpong": false,
+      "save_output": false,
+      "prune_outputs": true,
+      "images": [
+        "38",
+        1
+      ],
+      "audio": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "LCSaveVideo",
+    "_meta": {
+      "title": "Rough Draft (Before Upscale)"
+    }
+  },
+  "41": {
+    "inputs": {
+      "inputcount": 2,
+      "any_01": [
+        "42",
+        0
+      ],
+      "any_02": [
+        "36",
+        0
+      ]
+    },
+    "class_type": "LCAnySwitch",
+    "_meta": {
+      "title": "upscale bypass"
+    }
+  },
+  "42": {
+    "inputs": {
+      "tiled": true,
+      "tile_size": [
+        "31",
+        1
+      ],
+      "overlap": 64,
+      "temporal_size": 64,
+      "temporal_overlap": 8,
+      "samples": [
+        "65",
+        0
+      ],
+      "vae": [
+        "52",
+        5
+      ]
+    },
+    "class_type": "LCVaeDecode",
+    "_meta": {
+      "title": "LC VAE Decode 🧩"
+    }
+  },
+  "43": {
+    "inputs": {
+      "any_1": [
+        "42",
+        0
+      ],
+      "any_2": [
+        "65",
+        0
+      ]
+    },
+    "class_type": "LCBypassRelay",
+    "_meta": {
+      "title": "MMH3 Ultimate Upscale"
+    }
+  },
+  "44": {
+    "inputs": {
+      "any": [
+        "42",
+        0
+      ]
+    },
+    "class_type": "LCVRAMCacheClear",
+    "_meta": {
+      "title": "LC VRAM Cache Clear"
+    }
+  },
+  "45": {
+    "inputs": {
+      "any": [
+        "46",
+        0
+      ]
+    },
+    "class_type": "LCVRAMCacheClear",
+    "_meta": {
+      "title": "LC VRAM Cache Clear"
+    }
+  },
+  "46": {
+    "inputs": {
+      "model_name": "Qwen3-VL-8B-Instruct-abliterated-v2.0.Q4_K_M",
+      "device": "auto",
+      "n_gpu_layers": -1,
+      "n_ctx": "32768",
+      "n_batch": 2048,
+      "verbose": false,
+      "keep_model_loaded": true,
+      "image_min_tokens": 1024,
+      "image_max_tokens": -1,
+      "batch_max_tokens": 1024
+    },
+    "class_type": "LCVisionLoader",
+    "_meta": {
+      "title": "LC Vision Loader 🔬"
+    }
+  },
+  "47": {
+    "inputs": {
+      "fl2va_model": [
+        "24",
+        0
+      ],
+      "fl2va_clip": [
+        "62",
+        1
+      ],
+      "ref2va_model": [
+        "24",
+        0
+      ],
+      "ref2va_clip": [
+        "62",
+        1
+      ],
+      "video_vae": [
+        "60",
+        0
+      ],
+      "audio_vae": [
+        "61",
+        0
+      ]
+    },
+    "class_type": "LCMiniMaxH3PipeV2",
+    "_meta": {
+      "title": "LC MiniMax H3 Pipe V2"
+    }
+  },
+  "48": {
+    "inputs": {
+      "pipe": [
+        "47",
+        0
+      ],
+      "width": [
+        "3",
+        2
+      ],
+      "height": [
+        "3",
+        3
+      ],
+      "ref_image_0": [
+        "3",
+        0
+      ],
+      "ref_image_1": [
+        "cc_ref_resize_1",
+        0
+      ],
+      "ref_image_2": [
+        "cc_ref_resize_2",
+        0
+      ],
+      "ref_image_3": [
+        "cc_ref_resize_3",
+        0
+      ],
+      "ref_image_4": [
+        "cc_ref_resize_4",
+        0
+      ],
+      "ref_image_5": [
+        "cc_ref_resize_5",
+        0
+      ],
+      "ref_image_6": [
+        "cc_ref_resize_6",
+        0
+      ],
+      "ref_image_7": [
+        "cc_ref_resize_7",
+        0
+      ],
+      "ref_image_8": [
+        "cc_ref_resize_8",
+        0
+      ],
+      "ref_audio_0": [
+        "cc_ref_audio_0",
+        0
+      ],
+      "ref_video_0": [
+        "cc_ref_video_0",
+        0
+      ],
+      "ref_video_audio_0": [
+        "cc_ref_video_0",
+        2
+      ],
+      "ref_audio_1": [
+        "cc_ref_audio_1",
+        0
+      ],
+      "ref_video_1": [
+        "cc_ref_video_1",
+        0
+      ],
+      "ref_video_audio_1": [
+        "cc_ref_video_1",
+        2
+      ],
+      "ref_audio_2": [
+        "cc_ref_audio_2",
+        0
+      ],
+      "ref_video_2": [
+        "cc_ref_video_2",
+        0
+      ],
+      "ref_video_audio_2": [
+        "cc_ref_video_2",
+        2
+      ]
+    },
+    "class_type": "LCMiniMaxH3PipeV2",
+    "_meta": {
+      "title": "LC MiniMax H3 Pipe V2"
+    }
+  },
+  "49": {
+    "inputs": {
+      "pipe": [
+        "48",
+        0
+      ]
+    },
+    "class_type": "LCMiniMaxH3PipeOutV2",
+    "_meta": {
+      "title": "LC MiniMax H3 Pipe Out V2"
+    }
+  },
+  "50": {
+    "inputs": {
+      "pipe": [
+        "49",
+        0
+      ],
+      "fl2va_model": [
+        "8",
+        0
+      ],
+      "fl2va_clip": [
+        "49",
+        2
+      ],
+      "ref2va_model": [
+        "7",
+        0
+      ],
+      "ref2va_clip": [
+        "49",
+        4
+      ],
+      "length": [
+        "9",
+        1
+      ],
+      "prompt": [
+        "28",
+        0
+      ],
+      "total_steps": [
+        "cc_steps",
+        0
+      ],
+      "seed": [
+        "64",
+        0
+      ],
+      "sampler_name": [
+        "73",
+        0
+      ],
+      "scheduler": [
+        "73",
+        1
+      ]
+    },
+    "class_type": "LCMiniMaxH3PipeV2",
+    "_meta": {
+      "title": "LC MiniMax H3 Pipe V2"
+    }
+  },
+  "51": {
+    "inputs": {
+      "pipe": [
+        "50",
+        0
+      ]
+    },
+    "class_type": "LCMiniMaxH3PipeOutV2",
+    "_meta": {
+      "title": "LC MiniMax H3 Pipe Out V2"
+    }
+  },
+  "52": {
+    "inputs": {
+      "pipe": [
+        "50",
+        0
+      ]
+    },
+    "class_type": "LCMiniMaxH3PipeOutV2",
+    "_meta": {
+      "title": "LC MiniMax H3 Pipe Out V2"
+    }
+  },
+  "53": {
+    "inputs": {
+      "a": [
+        "cc_seconds",
+        0
+      ]
+    },
+    "class_type": "CM_IntToFloat",
+    "_meta": {
+      "title": "length math (int)"
+    }
+  },
+  "54": {
+    "inputs": {
+      "value": false
+    },
+    "class_type": "PrimitiveBoolean",
+    "_meta": {
+      "title": "Use Vision Moviemaker 🎥"
+    }
+  },
+  "55": {
+    "inputs": {
+      "inputcount": 2,
+      "any_01": [
+        "5",
+        0
+      ],
+      "any_02": [
+        "5",
+        0
+      ]
+    },
+    "class_type": "LCAnySwitch",
+    "_meta": {
+      "title": "LC AnySwitch"
+    }
+  },
+  "56": {
+    "inputs": {
+      "image": [
+        "19",
+        0
+      ]
+    },
+    "class_type": "LCGetImage",
+    "_meta": {
+      "title": "Final output size"
+    }
+  },
+  "57": {
+    "inputs": {
+      "base_model": "MiniMax H3 FL2VA",
+      "goal": "Optimal",
+      "model_file": "minimax/10Eros_Max_h3_TURBO-hybrid_beta5_int8.safetensors",
+      "text_encoder": "qwen3vl_32b_minimax_h3_int4_convrot.safetensors",
+      "vae": "minimax_h3_video_vae_fp16.safetensors",
+      "audio_vae": "minimax_h3_audio_vae_fp32.safetensors",
+      "latent_upscaler": "★ Recommended",
+      "lora": "★ Recommended",
+      "speed_ups": "Auto",
+      "attention": "auto",
+      "fp16_accumulation": "auto",
+      "step_cache": "auto",
+      "torch_compile": "off",
+      "clip_type": "auto",
+      "spectrum": "off",
+      "veda": "auto"
+    },
+    "class_type": "LCOptimizerVideo",
+    "_meta": {
+      "title": "FL2VA model ⚡"
+    }
+  },
+  "58": {
+    "inputs": {
+      "base_model": "MiniMax H3 Ref2VA",
+      "goal": "Optimal",
+      "model_file": "minimax/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "text_encoder": "qwen3vl_32b_minimax_h3_int4_convrot.safetensors",
+      "vae": "minimax_h3_video_vae_fp16.safetensors",
+      "audio_vae": "minimax_h3_audio_vae_fp32.safetensors",
+      "latent_upscaler": "★ Recommended",
+      "lora": "★ Recommended",
+      "speed_ups": "Auto",
+      "attention": "auto",
+      "fp16_accumulation": "auto",
+      "step_cache": "auto",
+      "torch_compile": "off",
+      "clip_type": "auto",
+      "spectrum": "off",
+      "veda": "auto"
+    },
+    "class_type": "LCOptimizerVideo",
+    "_meta": {
+      "title": "REF2VA model ⚡"
+    }
+  },
+  "59": {
+    "inputs": {
+      "state": [
+        "25",
+        0
+      ],
+      "on_true": [
+        "58",
+        1
+      ],
+      "on_false": [
+        "57",
+        1
+      ]
+    },
+    "class_type": "LCBooleanSwitch",
+    "_meta": {
+      "title": "CLIP switch"
+    }
+  },
+  "60": {
+    "inputs": {
+      "state": [
+        "25",
+        0
+      ],
+      "on_true": [
+        "58",
+        2
+      ],
+      "on_false": [
+        "57",
+        2
+      ]
+    },
+    "class_type": "LCBooleanSwitch",
+    "_meta": {
+      "title": "Video VAE switch"
+    }
+  },
+  "61": {
+    "inputs": {
+      "state": [
+        "25",
+        0
+      ],
+      "on_true": [
+        "58",
+        3
+      ],
+      "on_false": [
+        "57",
+        3
+      ]
+    },
+    "class_type": "LCBooleanSwitch",
+    "_meta": {
+      "title": "Audio VAE switch"
+    }
+  },
+  "62": {
+    "inputs": {
+      "lora_rows": "[{\"on\":false,\"lora\":\"MiniMax\\\\H3 better movement.safetensors\",\"strength\":1},{\"on\":false,\"lora\":\"MiniMax\\\\H3 better reasoning.safetensors\",\"strength\":1}]",
+      "model": [
+        "23",
+        0
+      ],
+      "clip": [
+        "59",
+        0
+      ]
+    },
+    "class_type": "LCLoraLoader",
+    "_meta": {
+      "title": "LC LoRA Loader 🎚️"
+    }
+  },
+  "63": {
+    "inputs": {
+      "mode": "upscale",
+      "quality": "ULTRA",
+      "scale": 2,
+      "megapixels": 0,
+      "strength": 1,
+      "image": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "LCRTXSuperResolution",
+    "_meta": {
+      "title": "LC RTX Super Resolution ⚡"
+    }
+  },
+  "64": {
+    "inputs": {
+      "base_seed": 2922554793485745
+    },
+    "class_type": "LCSeed",
+    "_meta": {
+      "title": "🌱 Seed"
+    }
+  },
+  "65": {
+    "inputs": {
+      "ref2va": [
+        "25",
+        0
+      ],
+      "upscale_by": 1.6,
+      "steps": 1,
+      "denoise": 0.2,
+      "tile_size": 512,
+      "sampler": "from pipe",
+      "brightness_match": true,
+      "upscale_model": "minimax_h3_latent_upscaler_3d_fp16.safetensors",
+      "pipe": [
+        "50",
+        0
+      ],
+      "latent": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "LCH3UltimateUpscale",
+    "_meta": {
+      "title": "LC H3 Ultimate Upscale (BETA) 🔭"
+    }
+  },
+  "66": {
+    "inputs": {
+      "source_fps": 24,
+      "target_fps": 48,
+      "model": "rife426.pth",
+      "scene_cut": 0.12,
+      "batch_size": 4,
+      "images": [
+        "19",
+        0
+      ],
+      "audio": [
+        "33",
+        0
+      ]
+    },
+    "class_type": "LCFrameInterpolate",
+    "_meta": {
+      "title": "LC Frame Interpolate 🎞️"
+    }
+  },
+  "67": {
+    "inputs": {
+      "strength": 0.25,
+      "grain_size": 0.95,
+      "color_grain": 0.15,
+      "response": "film",
+      "grain_motion": "changing",
+      "seed": [
+        "64",
+        0
+      ],
+      "frame_offset": 0,
+      "images": [
+        "63",
+        0
+      ]
+    },
+    "class_type": "LCFilmGrainVideo",
+    "_meta": {
+      "title": "LC Film Grain (Video) 🎞️"
+    }
+  },
+  "73": {
+    "inputs": {
+      "sampler_name": "res_multistep",
+      "scheduler": "simple"
+    },
+    "class_type": "LCSamplerScheduler",
+    "_meta": {
+      "title": "LC Sampler Scheduler ⚙️"
+    }
+  },
+  "75": {
+    "inputs": {
+      "value": 4,
+      "min": 1,
+      "max": 8,
+      "step": 1,
+      "decimals": 0
+    },
+    "class_type": "LCSlider",
+    "_meta": {
+      "title": "Tiled VAE decode 🧩 size 1= none"
+    }
+  },
+  "78": {
+    "inputs": {
+      "folder": "Videos",
+      "prefix": "Minimax H3 V8",
+      "suffix": "",
+      "timestamp": "none",
+      "path_separator": "auto"
+    },
+    "class_type": "LCEasyFolder",
+    "_meta": {
+      "title": "LC Easy Folder 📂"
+    }
+  },
+  "cc_seconds": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 10
+    },
+    "_meta": {
+      "title": "工作台 · 时长（秒）"
+    }
+  },
+  "cc_steps": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 8
+    },
+    "_meta": {
+      "title": "工作台 · 采样步数"
+    }
+  },
+  "cc_ref_image_1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_1": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_1",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_2": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_2",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_3": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_3": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_3",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_4": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_4",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_5": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_5": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_5",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_6": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_6": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_6",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_7": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_7": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_7",
+        0
+      ]
+    }
+  },
+  "cc_ref_image_8": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": ""
+    }
+  },
+  "cc_ref_resize_8": {
+    "class_type": "LCImageMaskResize",
+    "inputs": {
+      "match_aspect_ratio": false,
+      "aspect_ratio": "custom",
+      "custom_width": [
+        "3",
+        2
+      ],
+      "custom_height": [
+        "3",
+        3
+      ],
+      "upscale_by": "multiplier",
+      "multiplier": 1,
+      "megapixels": 1,
+      "upscale_method": "lanczos",
+      "proportion": "resize",
+      "crop_location": "center",
+      "divisible_by": 32,
+      "image": [
+        "cc_ref_image_8",
+        0
+      ]
+    }
+  },
+  "cc_ref_audio_0": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_0": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_audio_1": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_1": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  },
+  "cc_ref_audio_2": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": ""
+    }
+  },
+  "cc_ref_video_2": {
+    "class_type": "VHS_LoadVideo",
+    "inputs": {
+      "video": "",
+      "force_rate": 24,
+      "custom_width": 0,
+      "custom_height": 0,
+      "frame_load_cap": 360,
+      "skip_first_frames": 0,
+      "select_every_nth": 1,
+      "format": "H3"
+    }
+  }
+}
