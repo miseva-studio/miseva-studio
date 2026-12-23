@@ -78,6 +78,8 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
       zoomTimer.current = setTimeout(() => setZoomShow(false), 5000)
     }
     const h = (e) => {
+      /* 生成器 / 模型菜单 / 时间线等画布内浮层：滚轮用于它们自己的滚动，不平移缩放画布 */
+      if (e.target && e.target.closest && e.target.closest('.cxe-genpanel, .cxe-timeline, .cxe-node-menu, .cxe-addmenu, .cxe-more-menu, .cxe-submenu, .cxe-3d-help')) return
       e.preventDefault()
       const p = panRef.current
       if (e.ctrlKey || e.metaKey) {
