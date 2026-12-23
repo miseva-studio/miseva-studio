@@ -1011,7 +1011,7 @@ async def shot_prompt_generate(sid: str, req: Request):
     if not out:
         _llm_fail(_tid_pg, "模型没有返回提示词")
         raise HTTPException(502, "模型没有返回提示词")
-    out = out[:4000]
+    out = out[:12000]
     out = normalize_prompt_sections(out)
     _pg_issues = check_text(rules=_rules_pg, scope="prompt", text=out, ctx=shot_check_ctx(s))
     _afix = None
@@ -1022,7 +1022,7 @@ async def shot_prompt_generate(sid: str, req: Request):
                 "需要修正的问题：\n" + "\n".join("- %s %s" % (x.get("code"), x.get("message")) for x in _pg_issues if x.get("level") == "error")
             ) + _ctx_pg["text"]
             _fixed = await llm.chat_once(provider, model, [{"role": "system", "content": _fix_sys}, {"role": "user", "content": out}], temperature=0.2, max_tokens=2000)
-            _fixed = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (_fixed or "").strip()).strip()[:4000]
+            _fixed = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (_fixed or "").strip()).strip()[:12000]
             _fixed = normalize_prompt_sections(_fixed)
             if _fixed and len(_fixed) >= 20:
                 _new_issues = check_text(rules=_rules_pg, scope="prompt", text=_fixed, ctx=shot_check_ctx(s))
@@ -1107,11 +1107,11 @@ async def shot_prompt_translate(sid: str, req: Request):
         _llm_fail(_tid_pt, "生成中文对照失败：模型没有返回中文译文")
         raise HTTPException(502, "生成中文对照失败：模型没有返回中文译文")
     try:
-        db.execute("UPDATE shots SET prompt_cn=? WHERE id=?", (out[:4000], sid))
+        db.execute("UPDATE shots SET prompt_cn=? WHERE id=?", (out[:12000], sid))
     except Exception:
         pass
     _llm_done(_tid_pt, {"shot_id": sid, "chars": len(out)})
-    return {"text": out[:4000]}
+    return {"text": out[:12000]}
 
 
 @router.post("/api/shots/{sid}/generate")

@@ -391,7 +391,7 @@ async def prompt_fix(sid: str, req: Request):
         _llm_fail(_tid_pf, f"提示词修正失败：{str(e)[:200]}")
         raise HTTPException(502, f"提示词修正失败：{str(e)[:200]}")
     out = re.sub(r"<!--\s*options\s*-->[\s\S]*?<!--\s*/options\s*-->", "", out or "", flags=re.I)
-    out = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", out.strip()).strip()[:4000]
+    out = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", out.strip()).strip()[:12000]
     out = normalize_prompt_sections(out)
     if not out:
         _llm_fail(_tid_pf, "模型没有返回修正稿")
