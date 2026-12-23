@@ -22,7 +22,8 @@ const composeMd = (s) => {
   const body = stripFm(s.skill_md_effective || s.skill_md) || `# ${s.name_cn || s.slug || '技能'}\n\n${s.brief_cn || s.descr || ''}\n`
   return `---\nname: ${name}\ndescription: ${desc}\n---\n\n${body}`
 }
-const emptySkill = () => ({ slug: '', descr: '', name_cn: '', name_en: '', brief_cn: '', brief_en: '', emoji: '', source: '技能包', skill_md: '', meta_extra: '' })
+const emptySkill = () => ({ slug: '', descr: '', name_cn: '', name_en: '', brief_cn: '', brief_en: '', emoji: '', source: '专家Skill', skill_md: '', meta_extra: '' })
+const srcName = (s) => (!s || s === '技能包') ? '专家Skill' : s
 
 const IcPuzzle = () => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3a2 2 0 0 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v5a1 1 0 0 1-1 1h-5v-1a2 2 0 0 0-4 0v1H5a1 1 0 0 1-1-1v-5H3a2 2 0 0 1 0-4h1V5a1 1 0 0 1 1-1h5V3z" /></svg>
 const IcInfo = () => <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5" /><circle cx="12" cy="8" r=".6" fill="currentColor" /></svg>
@@ -106,6 +107,14 @@ export default function Skills() {
     fr.onload = () => setExpertD(d => (d ? { ...d, avatar: String(fr.result || '') } : d))
     fr.readAsDataURL(f)
   }
+  /* 从聊天页「专家」下拉空态跳转过来：#/skillpack?new=1 直接打开创建专家弹窗 */
+  useEffect(() => {
+    const qs = location.hash.split('?')[1] || ''
+    if (/(?:^|&)new=1(?:&|$)/.test(qs)) {
+      openExpertCreate()
+      try { history.replaceState(null, '', '#/skillpack') } catch (e) {}
+    }
+  }, [])
   const saveExpert = async () => {
     const d = expertD
     if (!d) return
@@ -168,7 +177,7 @@ export default function Skills() {
     const body = {
       slug: s.slug, descr: s.descr, name_cn: s.name_cn || '', name_en: s.name_en || '',
       brief_cn: s.brief_cn || '', brief_en: s.brief_en || '', emoji: s.emoji || '',
-      source: s.source || '技能包', meta_extra: s.meta_extra || '',
+      source: srcName(s.source), meta_extra: s.meta_extra || '',
     }
     if (d.tab === 'source') body.skill_md = d.src != null ? d.src : composeMd(s)
     else if (d.mode === 'create') body.skill_md = composeMd(s)
@@ -270,8 +279,8 @@ export default function Skills() {
   return (
     <div className="sk-page">
       <div className="sk-head">
-        <h1>技能包</h1>
-        <p>创建和维护可复用的技能包，添加技能后挂载到专家</p>
+        <h1>专家 Skill</h1>
+        <p>创建专家并挂载可复用的技能（SKILL），对话时自动携带专家能力</p>
       </div>
 
       <div className="sk-card">
@@ -364,7 +373,7 @@ export default function Skills() {
                           <td><div className="sk-tname">{s.slug}</div><div className="sk-tsub">{s.name_cn || ''}</div></td>
                           <td className="sk-tdesc">{s.descr || '暂无描述'}</td>
                           <td>{s.emoji || '—'}</td>
-                          <td>{s.source || '技能包'}</td>
+                          <td>{srcName(s.source)}</td>
                           <td className="sk-tops">
                             <button title="查看详情" onClick={() => openSkillView(s)}><IcInfo /></button>
                             <button title="删除" className="danger" onClick={() => removeSkill(s)}><IcTrash /></button>
@@ -492,7 +501,7 @@ export default function Skills() {
                       <div className="sk-fld"><label>简短描述</label><textarea className="sk-ta ro" readOnly rows={3} value={(skillD.lang === 'zh' ? sd.brief_cn : sd.brief_en) || ''} /></div>
                     </div>
                     <div className="sk-fld"><label>Emoji</label><div className="sk-input ro sk-emoji-show">{sd.emoji || '—'}</div></div>
-                    <div className="sk-fld"><label>来源</label><input className="sk-input ro" readOnly value={sd.source || '技能包'} /></div>
+                    <div className="sk-fld"><label>来源</label><input className="sk-input ro" readOnly value={srcName(sd.source)} /></div>
                   </>
                 )}
               </div>

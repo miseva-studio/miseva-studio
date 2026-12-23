@@ -1,4 +1,4 @@
-"""技能包路由：专家 + 技能（SKILL）+ 导入/导出 + AI 润色。"""
+"""专家 Skill 路由：专家 + 技能（SKILL）+ 导入/导出 + AI 润色。"""
 import base64
 import io
 import json
@@ -123,7 +123,7 @@ def _meta_text(s):
         "emoji": s.get("emoji") or "",
         "display_name": {"zh": s.get("name_cn") or "", "en": s.get("name_en") or ""},
         "brief": {"zh": s.get("brief_cn") or "", "en": s.get("brief_en") or ""},
-        "source": s.get("source") or "技能包",
+        "source": s.get("source") or "专家Skill",
     })
     return json.dumps(meta, ensure_ascii=False, indent=2)
 
@@ -288,7 +288,7 @@ async def create_skill(eid: str, req: Request):
         "brief_cn": (b.get("brief_cn") or "").strip()[:2000],
         "brief_en": (b.get("brief_en") or "").strip()[:2000],
         "emoji": (b.get("emoji") or "").strip()[:16],
-        "source": (b.get("source") or "技能包").strip()[:40],
+        "source": (b.get("source") or "专家Skill").strip()[:40],
         "skill_md": skill_md, "readme": "", "meta_extra": "",
     }
     extra_raw = (b.get("meta_extra") or "").strip()
@@ -335,7 +335,7 @@ async def update_skill(sid: str, req: Request):
         "brief_cn": (b.get("brief_cn", old.get("brief_cn")) or "").strip()[:2000],
         "brief_en": (b.get("brief_en", old.get("brief_en")) or "").strip()[:2000],
         "emoji": (b.get("emoji", old.get("emoji")) or "").strip()[:16],
-        "source": (b.get("source", old.get("source")) or "技能包").strip()[:40],
+        "source": (b.get("source", old.get("source")) or "专家Skill").strip()[:40],
     }
     md = b.get("skill_md")
     if md is None:

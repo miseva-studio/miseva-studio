@@ -120,6 +120,14 @@ export default function Knowledge() {
       toast('已创建知识库')
     } catch (e) { toast('创建失败：' + e.message) }
   }
+  /* 从聊天页「知识库」下拉空态跳转过来：#/knowledge?new=1 直接弹出创建知识库 */
+  useEffect(() => {
+    const qs = location.hash.split('?')[1] || ''
+    if (/(?:^|&)new=1(?:&|$)/.test(qs)) {
+      try { history.replaceState(null, '', '#/knowledge') } catch (e) {}
+      setTimeout(() => { createKb() }, 150)
+    }
+  }, [])
   const renameKb = async (b) => {
     setMenuId('')
     const name = ((await uiPrompt('重命名知识库', b.name || '')) || '').trim()

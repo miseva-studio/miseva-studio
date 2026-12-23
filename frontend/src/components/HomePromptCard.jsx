@@ -165,7 +165,12 @@ export default function HomePromptCard(P) {
                           {pk.expertId === e.id && <span className="ct-tic">✓</span>}
                         </div>
                       ))}
-                      {!(pk.experts || []).length && <div className="agent-pop-empty">还没有专家，去「技能包」创建</div>}
+                      {!(pk.experts || []).length && (
+                        <div className="agent-pop-empty col">
+                          <span>还没有专家</span>
+                          <button className="agent-pop-go" onClick={() => { setPop(null); location.hash = '#/skillpack?new=1' }}>＋ 去创建专家 →</button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -195,7 +200,12 @@ export default function HomePromptCard(P) {
                           {pk.kbId === k.id && <span className="ct-tic">✓</span>}
                         </div>
                       ))}
-                      {!(pk.kbs || []).length && <div className="agent-pop-empty">还没有知识库，去「知识库」创建</div>}
+                      {!(pk.kbs || []).length && (
+                        <div className="agent-pop-empty col">
+                          <span>还没有知识库</span>
+                          <button className="agent-pop-go" onClick={() => { setPop(null); location.hash = '#/knowledge?new=1' }}>＋ 去创建知识库 →</button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
