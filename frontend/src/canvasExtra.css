@@ -1,4 +1,4 @@
-﻿/* ===== 画布增强：多选 / 框选 / 对齐工具条 / 任务状态 / 视频音频节点 / 扩图弹层 ===== */
+/* ===== 画布增强：多选 / 框选 / 对齐工具条 / 任务状态 / 视频音频节点 / 扩图弹层 ===== */
 .cxe-marquee {
   position: absolute; z-index: 30; pointer-events: none;
   border: 1px dashed #7c8cff; background: rgba(124, 140, 255, 0.12); border-radius: 4px;
@@ -1039,3 +1039,89 @@ body.light .snav-fly .snav-new:hover { background: #e8effd; border-color: #b9d2f
 .sidebar.collapsed .snav-proj .snav-caret { display: none; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 10px; color: #8b95aa; }
 .sidebar.collapsed .snav-proj:hover .snav-caret { display: inline-block; }
 .sidebar.collapsed .snav-proj.open .snav-caret { display: inline-block; transform: translateY(-50%) rotate(90deg); color: #fff; }
+
+/* =====================================================================
+   即梦画布对齐（顶部栏 / 左侧工具栏 / 快速开始 / 视口控制 / AI 对话 / 生成器 / 节点）
+   ===================================================================== */
+.cxe { background: #111113; color: #f5fbff; }
+.cxe-stage { background: radial-gradient(1200px 700px at 50% 0%, #17171a 0%, #111113 60%, #0d0d0f 100%); }
+.cxe-top { display: none !important; }
+
+/* ---- 顶部栏 ---- */
+.cxe-topi { position: absolute; left: 12px; right: 12px; top: 10px; height: 40px; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.cxe-topi-l, .cxe-topi-r { display: flex; align-items: center; gap: 6px; pointer-events: auto; min-width: 0; }
+.cxe-topi-back { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #f5fbff; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.cxe-topi-back:hover { background: rgba(255, 255, 255, .08); }
+.cxe-topi-title { height: 32px; min-width: 60px; max-width: 260px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #f5fbff; font-size: 14px; font-weight: 500; outline: none; font-family: inherit; }
+.cxe-topi-title:hover, .cxe-topi-title:focus { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .10); }
+.cxe-topi-meta { font-size: 12px; color: rgba(255, 255, 255, .5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxe-topi-r { flex: none; }
+.cxe-topi-btn { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .92); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-family: inherit; }
+.cxe-topi-btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.cxe-topi-btn.icon { width: 32px; padding: 0; justify-content: center; font-size: 16px; letter-spacing: 1px; }
+.cxe-topi-more-wrap { position: relative; }
+.cxe-topi-menu { position: absolute; right: 0; top: 38px; width: 200px; padding: 4px; border-radius: 12px; background: #262626; box-shadow: 0 8px 56px rgba(0, 0, 0, .24); z-index: 120; box-sizing: border-box; }
+.cxe-topi-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: 13px; text-align: left; cursor: pointer; box-sizing: border-box; font-family: inherit; }
+.cxe-topi-menu button:hover { background: rgba(255, 255, 255, .08); }
+.cxe-topi-menu .sep { height: 1px; margin: 4px 8px; background: rgba(255, 255, 255, .08); }
+
+/* ---- 左侧工具栏（即梦竖条 48px，仅图标） ---- */
+.cxe-rail { left: 12px; top: 50%; bottom: auto; transform: translateY(-50%); z-index: 55; }
+.cxe-rail-icons { width: 48px; padding: 4px 4px 8px; box-sizing: border-box; border-radius: 12px; background: rgba(32, 32, 34, .94); display: flex; flex-direction: column; gap: 2px; align-items: center; border: 0; box-shadow: 0 8px 32px rgba(0, 0, 0, .35); }
+.cxe-ric { width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: rgba(255, 255, 255, .82); font-size: 17px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; position: relative; padding: 0; }
+.cxe-ric em { display: none !important; }
+.cxe-ric:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.cxe-ric.on { background: rgba(255, 255, 255, .14); color: #fff; }
+.cxe-rail-sp { width: 20px; height: 1px; margin: 4px 0; background: rgba(255, 255, 255, .08); }
+.cxe-more-menu { position: absolute; left: 58px; top: 50%; transform: translateY(-50%); width: 200px; padding: 4px; border-radius: 12px; background: #262626; box-shadow: 0 8px 56px rgba(0, 0, 0, .24); z-index: 120; box-sizing: border-box; }
+.cxe-more-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #fff; font-size: 13px; text-align: left; cursor: pointer; box-sizing: border-box; font-family: inherit; }
+.cxe-more-menu button:hover { background: rgba(255, 255, 255, .08); }
+.cxe-more-menu .sep { height: 1px; margin: 4px 8px; background: rgba(255, 255, 255, .08); }
+
+/* ---- 快速开始：即梦 3 卡 2 列 ---- */
+.cxe-empty { gap: 22px; }
+.cxe-start { display: grid; grid-template-columns: repeat(2, 220px); gap: 13px; justify-content: center; }
+.cxe-start-card { width: 220px; height: 84px; padding: 0 16px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .06); background: rgba(34, 34, 34, .72); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; text-align: left; }
+.cxe-start-card:hover { border-color: rgba(255, 255, 255, .18); background: rgba(44, 44, 46, .82); transform: none; box-shadow: none; }
+.cxe-start-ic { display: none !important; }
+.cxe-start-t { font-size: 14.5px; font-weight: 500; color: #fff; margin: 0; }
+.cxe-start-s { font-size: 12px; color: rgba(255, 255, 255, .45); margin: 0; }
+
+/* ---- 视口控制（左下） ---- */
+.cxe-zoom { left: 16px; bottom: 16px; height: 28px; padding: 0; gap: 4px; background: transparent; border: 0; border-radius: 0; box-shadow: none; z-index: 55; }
+.cxe-zoom button { width: 28px; min-width: 28px; height: 28px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.cxe-zoom button:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+.cxe-zoom button.on { background: rgba(255, 255, 255, .14); color: #fff; }
+.cxe-zoom .cxe-zsep { width: 6px; height: 1px; background: transparent; }
+.cxe-zoom .cxe-zval { width: auto; min-width: 46px; padding: 0 4px; background: transparent; color: rgba(255, 255, 255, .65); font-size: 10px; font-weight: 500; }
+.cxe-zoom .cxe-zval:hover { background: rgba(255, 255, 255, .08); }
+
+/* ---- 右下 与 AI 对话 ---- */
+.cxe-ai-btn { position: absolute; right: 16px; bottom: 14px; height: 36px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .08); border-radius: 999px; background: rgba(34, 34, 34, .9); color: #fff; font-size: 13px; cursor: pointer; z-index: 55; display: inline-flex; align-items: center; gap: 6px; }
+.cxe-ai-btn:hover, .cxe-ai-btn.on { background: #2c2c2f; }
+.cxe-ai-ic { color: #a5b4fc; }
+.cxe-ai-panel { position: absolute; right: 16px; bottom: 60px; width: 340px; height: 480px; max-height: calc(100% - 90px); background: #1c1c1e; border: 1px solid rgba(255, 255, 255, .08); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; z-index: 56; box-shadow: 0 16px 48px rgba(0, 0, 0, .55); }
+.cxe-ai-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, .07); font-size: 13.5px; }
+.cxe-ai-head button { width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: rgba(255, 255, 255, .6); font-size: 16px; cursor: pointer; }
+.cxe-ai-head button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.cxe-ai-msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cxe-ai-empty { color: rgba(255, 255, 255, .35); font-size: 12.5px; padding: 24px 4px; text-align: center; line-height: 1.7; }
+.cxe-ai-msg { display: flex; flex-direction: column; gap: 3px; }
+.cxe-ai-role { font-size: 11px; color: rgba(255, 255, 255, .4); }
+.cxe-ai-tx { font-size: 13px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; color: #eef2fa; background: rgba(255, 255, 255, .05); border-radius: 10px; padding: 8px 10px; }
+.cxe-ai-msg.user .cxe-ai-tx { background: rgba(124, 140, 255, .16); }
+.cxe-ai-input { display: flex; align-items: flex-end; gap: 6px; padding: 10px; border-top: 1px solid rgba(255, 255, 255, .07); }
+.cxe-ai-input textarea { flex: 1; min-height: 40px; max-height: 110px; resize: none; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); border-radius: 10px; color: #eef2fa; font-size: 12.5px; padding: 8px 10px; outline: none; font-family: inherit; }
+.cxe-ai-input textarea:focus { border-color: rgba(124, 140, 255, .5); }
+.cxe-ai-input button { width: 36px; height: 36px; border: 0; border-radius: 50%; background: #7c8cff; color: #fff; font-size: 15px; cursor: pointer; flex: none; }
+.cxe-ai-input button:disabled { opacity: .35; cursor: default; }
+
+/* ---- 生成器面板：即梦风格（680 宽 / 圆角 20 / 半透明深灰） ---- */
+.cxe-genpanel { width: min(680px, calc(100% - 24px)); border-radius: 20px; background: rgba(34, 34, 34, .94); border: 0; box-shadow: 0 8px 56px rgba(0, 0, 0, .42); }
+
+/* ---- 节点：中性深灰 + 选中白边 ---- */
+.cxe-node { background: #1c1c1e; border: 1px solid rgba(255, 255, 255, .10); border-radius: 12px; }
+.cxe-node:hover { border-color: rgba(255, 255, 255, .22); }
+.cxe-node.sel { border-color: rgba(255, 255, 255, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+
+/* 浅色模式不受影响（画布编辑页固定深色） */

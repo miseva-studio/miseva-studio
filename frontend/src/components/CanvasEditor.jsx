@@ -1,6 +1,6 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
 import { Arrow, OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
-import { get, post } from '../api.js'
+import { get, post, streamChat } from '../api.js'
 import { cvRename } from '../canvasStore.js'
 import CanvasMaskModal from './CanvasMaskModal.jsx'
 import CanvasVersionsModal from './CanvasVersionsModal.jsx'
@@ -34,6 +34,34 @@ export default function CanvasEditor(P) {
     return () => { document.body.classList.remove('cvs-fixed-theme') }
   }, [])
   const [menu, setMenu] = useState('')          // 节点工具条下拉：preset | more | marketing
+  const [topMore, setTopMore] = useState(false) // 顶部 ⋯ 菜单
+  const [moreMenu, setMoreMenu] = useState(false) // 左侧「更多」菜单
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiMsgs, setAiMsgs] = useState([])
+  const [aiInput, setAiInput] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const aiEndRef = useRef(null)
+  useEffect(() => { if (aiEndRef.current) aiEndRef.current.scrollIntoView({ block: 'end' }) }, [aiMsgs])
+  const sendAi = async () => {
+    const text = aiInput.trim()
+    if (!text || aiBusy) return
+    setAiInput('')
+    setAiBusy(true)
+    setAiMsgs(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: '', _stream: true }])
+    try {
+      await streamChat({ project_id: pid, content: text }, (ev, d) => {
+        if (ev === 'delta') {
+          setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + (d.text || '') }; return c })
+        } else if (ev === 'error') {
+          setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + '\n' + (d.message || '调用失败') }; return c })
+        }
+      })
+    } catch (e) {
+      setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + '\n' + (e.message || '发送失败') }; return c })
+    }
+    setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; if (last && last._stream) c[c.length - 1] = { ...last, _stream: false }; return c })
+    setAiBusy(false)
+  }
   const [hoverId, setHoverId] = useState(null)  // 悬停节点：显示左右 ⊕
   const hoverTimer = useRef(null)
   const keepHover = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null } setHoverId(id) }
@@ -244,40 +272,46 @@ export default function CanvasEditor(P) {
   return (
     <div className={'page cxe' + (fullscreen ? ' fullscreen' : '')}>
       <input ref={uploadRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onUploadNode(e.target.files); e.target.value = '' }} />
-      <div className="cxe-top">
-        <button className="cvs-back" onClick={() => { setActive(null); if (location.hash !== '#/canvas') location.hash = '#/canvas' }}>← 返回画布</button>
-        <input className="cvs-ed-title" value={active.title}
-          onChange={e => {
-            const t = e.target.value
-            setActive({ ...active, title: t })
-            if (active.draft) return
-            cvRename(active.id, t)
-            saveCanvases(canvases.map(c => c.id === active.id ? { ...c, title: t } : c))
-          }} />
-        <span className="cxe-count">{nodes.length} 个节点{sel.length > 1 ? ` · 已选 ${sel.length}` : ''}</span>
-        <button className="cvs-back" onClick={openImport} title="从短剧工作室 / 分镜台导入剧本与分镜">⇩ 导入剧本 / 分镜</button>
-        <button className="cvs-back" onClick={fitView} title="缩放并平移视图以显示全部节点">⤢ 适应视图</button>
-        <button className="cvs-back" onClick={() => setVersionsOpen(true)} title="保存 / 恢复画布版本快照">🗂 版本</button>
-        <button className="cvs-back" onClick={() => setCompareOpen(true)} title="并排对比图片节点（选中 2 张以上则对比所选）">⇄ 对比</button>
-        {(() => {
-          const concatJob = jobs && jobs.__concat__
-          const running = concatJob && concatJob.state === 'running'
-          return (
-            <button className="cvs-back" disabled={running} onClick={() => {
-              const vids = nodes.filter(n => n.type === 'video' && n.url).sort((a, b) => (a.x - b.x) || (a.y - b.y))
-              const pickedV = vids.filter(n => sel.includes(n.id))
-              const use = pickedV.length >= 2 ? pickedV : vids
-              if (use.length < 2) { flashTip('至少需要 2 个有画面的视频节点（按从左到右顺序拼接）'); return }
-              runConcat(use.map(n => n.url))
-            }} title="把画布上的视频节点按从左到右顺序拼接导出为一个 MP4">
-              {running ? `🎞 拼接中 ${Math.round(concatJob.progress || 0)}%` : (concatJob && concatJob.state === 'error' ? '🎞 拼接导出（上次失败）' : '🎞 拼接导出')}
-            </button>
-          )
-        })()}
-        <button className="cvs-back" onClick={exportCanvasJSON} title="导出画布 JSON（含节点与连线）">⇧ 导出 JSON</button>
-        <button className="cvs-back" onClick={importCanvasJSON} title="从 JSON 导入节点与连线（替换当前画布，可 Ctrl+Z 撤销）">⇩ 导入 JSON</button>
-        <button className={'cvs-back' + (fullscreen ? ' on' : '')} onClick={() => setFullscreen(v => !v)} title={fullscreen ? '退出全屏（恢复侧栏/顶栏/底栏）' : '全屏画布（隐藏侧栏/顶栏/底栏）'}>{fullscreen ? '⤡ 退出全屏' : '⛶ 全屏'}</button>
-        <span className="cvs-ed-hint">滚轮平移 · Ctrl+滚轮缩放 · Shift+拖空白框选 · Ctrl/Shift+点多选 · Delete 删除 · Ctrl+C/V/D 复制粘贴 · Ctrl+Z/Y 撤销重做 · 双击空白新建文本</span>
+      <div className="cxe-topi">
+        <div className="cxe-topi-l">
+          <button className="cxe-topi-back" title="返回画布首页" onClick={() => { setActive(null); if (location.hash !== '#/canvas') location.hash = '#/canvas' }}>←</button>
+          <input className="cxe-topi-title" value={active.title}
+            onChange={e => {
+              const t = e.target.value
+              setActive({ ...active, title: t })
+              if (active.draft) return
+              cvRename(active.id, t)
+              saveCanvases(canvases.map(c => c.id === active.id ? { ...c, title: t } : c))
+            }} />
+          <span className="cxe-topi-meta">{nodes.length} 节点{sel.length > 1 ? ` · 已选 ${sel.length}` : ''} · 已自动保存</span>
+        </div>
+        <div className="cxe-topi-r">
+          <button className="cxe-topi-btn" onClick={openImport} title="从短剧工作室 / 分镜台导入剧本与分镜">导入剧本 / 分镜</button>
+          <div className="cxe-topi-more-wrap" onMouseLeave={() => setTopMore(false)}>
+            <button className={'cxe-topi-btn icon' + (topMore ? ' on' : '')} title="更多操作" onClick={() => setTopMore(v => !v)}>⋯</button>
+            {topMore && (
+              <div className="cxe-topi-menu" onMouseDown={e => e.stopPropagation()}>
+                <button onClick={() => { setTopMore(false); fitView() }}>适应视图</button>
+                <button onClick={() => { setTopMore(false); setVersionsOpen(true) }}>版本快照</button>
+                <button onClick={() => { setTopMore(false); setCompareOpen(true) }}>并排对比</button>
+                <button onClick={() => {
+                  setTopMore(false)
+                  const concatJob = jobs && jobs.__concat__
+                  if (concatJob && concatJob.state === 'running') return
+                  const vids = nodes.filter(n => n.type === 'video' && n.url).sort((a, b) => (a.x - b.x) || (a.y - b.y))
+                  const pickedV = vids.filter(n => sel.includes(n.id))
+                  const use = pickedV.length >= 2 ? pickedV : vids
+                  if (use.length < 2) { flashTip('至少需要 2 个有画面的视频节点（按从左到右顺序拼接）'); return }
+                  runConcat(use.map(n => n.url))
+                }}>拼接导出视频</button>
+                <div className="sep" />
+                <button onClick={() => { setTopMore(false); exportCanvasJSON() }}>导出 JSON</button>
+                <button onClick={() => { setTopMore(false); importCanvasJSON() }}>导入 JSON</button>
+                <button onClick={() => { setTopMore(false); setFullscreen(v => !v) }}>{fullscreen ? '退出全屏' : '全屏画布'}</button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
       <div className={'cxe-stage' + (showGrid ? '' : ' nogrid')} ref={stageRef} onDoubleClick={onStageDblClick} onContextMenu={onStageCtx}
         onMouseDown={onStageMouseDown}>
@@ -586,15 +620,23 @@ export default function CanvasEditor(P) {
 
         <div className="cxe-rail">
           <div className="cxe-rail-icons">
-            {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '')} title={t.label} onClick={() => toolAction(t.k)}>{t.ic}<em>{t.label}</em></button>)}
+            {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); return } if (t.k === 'timeline' || t.k === '3d') { flashTip('该功能暂不可用'); return } toolAction(t.k) }}>{t.ic}</button>)}
             <div className="cxe-rail-sp" />
-            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} onClick={() => toolAction(t.k)}>{t.ic}<em>{t.label}</em></button>)}
+            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => toolAction(t.k)}>{t.ic}</button>)}
           </div>
-          <div className="cxe-rail-labels">
-            {TOOLS.map(t => <button key={t.k} className="cxe-rlb" onClick={() => toolAction(t.k)}>{t.label}</button>)}
-            <div className="cxe-rail-sp" />
-            {SEC_TOOLS.map(t => <button key={t.k} className="cxe-rlb" onClick={() => toolAction(t.k)}>{t.label}</button>)}
-          </div>
+          {moreMenu && (
+            <div className="cxe-more-menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => setMoreMenu(false)}>
+              <button onClick={() => { setMoreMenu(false); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>相机</button>
+              <button onClick={() => { setMoreMenu(false); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>配色</button>
+              <button onClick={() => { setMoreMenu(false); if (selNodeObj) setCinemaFor(selNodeObj); else flashTip('请先选中一个图片节点') }}>风格</button>
+              <button onClick={() => { setMoreMenu(false); flashTip('该功能暂不可用') }}>运镜</button>
+              <div className="sep" />
+              <button onClick={() => { setMoreMenu(false); flashTip('该功能暂不可用') }}>表格</button>
+              <button onClick={() => { setMoreMenu(false); flashTip('在图生图节点工具条中使用「图层分离」') }}>图层编辑</button>
+              <button onClick={() => { setMoreMenu(false); toolAction('text') }}>便签</button>
+              <button onClick={() => { setMoreMenu(false); flashTip('该功能暂不可用') }}>评论</button>
+            </div>
+          )}
         </div>
 
         <div className="cxe-zoom">
@@ -633,6 +675,23 @@ export default function CanvasEditor(P) {
           }
           return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} pos={{ left: Math.round(px), top: Math.round(py) }} />
         })()}
+        <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="与 AI 对话">
+          <span className="cxe-ai-ic">✦</span> 与 AI 对话
+        </button>
+        {aiOpen && (
+          <div className="cxe-ai-panel" onMouseDown={e => e.stopPropagation()}>
+            <div className="cxe-ai-head"><b>与 AI 对话</b><button onClick={() => setAiOpen(false)} title="关闭">×</button></div>
+            <div className="cxe-ai-msgs">
+              {!aiMsgs.length && <div className="cxe-ai-empty">和 AI 聊聊画布里的素材、提示词与创作方向</div>}
+              {aiMsgs.map((m, i) => (<div key={i} className={'cxe-ai-msg ' + m.role}><span className="cxe-ai-role">{m.role === 'user' ? '我' : 'AI'}</span><div className="cxe-ai-tx">{m.content || (m._stream ? '思考中…' : '')}</div></div>))}
+              <div ref={aiEndRef} />
+            </div>
+            <div className="cxe-ai-input">
+              <textarea value={aiInput} onChange={e => setAiInput(e.target.value)} placeholder="输入你想问的，例如：帮我写一段雨夜天台的画面提示词…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
+              <button disabled={aiBusy || !aiInput.trim()} onClick={sendAi}>{aiBusy ? '…' : '↑'}</button>
+            </div>
+          </div>
+        )}
         {toast && <div className="cxe-toast">{toast}</div>}
       </div>
       {ctx && (

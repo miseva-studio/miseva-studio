@@ -17,8 +17,7 @@ export const SKILLS = [
 
 export const STARTERS = [
   { k: '素材', t: '从素材开始', s: '上传本地素材，开启创作', ic: '▧', g: 'linear-gradient(135deg,#38bdf8,#6366f1)' },
-  { k: '模板', t: '从模板开始', s: '挑选现成工作流，自由编辑', ic: '▤', g: 'linear-gradient(135deg,#22d3ee,#0ea5e9)' },
-  { k: '角色', t: '从角色开始', s: '用主体形象，展开创作', ic: '◎', g: 'linear-gradient(135deg,#f59e0b,#ec4899)' },
+  { k: '角色', t: '从角色开始', s: '设计角色形象，展开创作', ic: '◎', g: 'linear-gradient(135deg,#f59e0b,#ec4899)' },
   { k: '灵感', t: '从灵感开始', s: '和 AI 聊聊，找点创作灵感', ic: '✦', g: 'linear-gradient(135deg,#818cf8,#a855f7)' },
 ]
 export const TOOLS = [
@@ -26,7 +25,9 @@ export const TOOLS = [
   { k: 'image', ic: '▧', label: '图片' },
   { k: 'video', ic: '▶', label: '视频' },
   { k: 'audio', ic: '♪', label: '音频' },
+  { k: 'timeline', ic: '▦', label: '时间线' },
   { k: 'subject', ic: '◎', label: '主体' },
+  { k: '3d', ic: '◈', label: '3D' },
   { k: 'inspire', ic: '✦', label: '更多' },
 ]
 export const CTX_NODES = [
