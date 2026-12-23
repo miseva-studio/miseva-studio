@@ -17,6 +17,7 @@ export const SKILLS = [
 
 export const STARTERS = [
   { k: '素材', t: '从素材开始', s: '上传本地素材，开启创作', ic: '▧', g: 'linear-gradient(135deg,#38bdf8,#6366f1)' },
+  { k: '模板', t: '从模板开始', s: '挑选现成工作流，自由编辑', ic: '▤', g: 'linear-gradient(135deg,#22c55e,#0ea5e9)' },
   { k: '角色', t: '从角色开始', s: '设计角色形象，展开创作', ic: '◎', g: 'linear-gradient(135deg,#f59e0b,#ec4899)' },
   { k: '灵感', t: '从灵感开始', s: '和 AI 聊聊，找点创作灵感', ic: '✦', g: 'linear-gradient(135deg,#818cf8,#a855f7)' },
 ]

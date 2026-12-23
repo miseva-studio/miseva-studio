@@ -740,6 +740,7 @@ export default function CanvasEditor(P) {
                     setAiMsgs(m => m.length ? m : [{ role: 'assistant', content: '想做什么样的画面或短片？告诉我题材、角色或一句灵感，我来帮你拆成提示词和分镜思路。' }])
                   } else if (s.k === '素材') { pendingPosRef.current = null; uploadRef.current?.click() }
                   else if (s.k === '角色') pickSubjectNode()
+                  else if (s.k === '模板') openWf()
                   else startFrom(s.k)
                 }}>
                   <div className="cxe-start-ic" style={{ background: s.g }}>{s.ic}</div>
