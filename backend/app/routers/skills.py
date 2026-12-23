@@ -209,7 +209,7 @@ def list_experts():
     return rows
 
 
-EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@main/seed/experts.json"
+EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@main/seed/experts.json?v=2"
 EXPERT_SEED_FALLBACK_URLS = [
     EXPERT_SEED_URL,
     "https://ghproxy.net/https://raw.githubusercontent.com/miseva-studio/miseva-studio/main/seed/experts.json",
@@ -217,10 +217,10 @@ EXPERT_SEED_FALLBACK_URLS = [
 ]
 
 
-def _fetch_seed_url(url, timeout=3.5):
+def _fetch_seed_url(url, timeout=12):
     req = urllib.request.Request(url, headers={"User-Agent": "aistudio-seed/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read(3 * 1024 * 1024).decode("utf-8", "ignore"))
+        return json.loads(r.read(15 * 1024 * 1024).decode("utf-8", "ignore"))
 
 
 def _load_expert_seed():
@@ -230,7 +230,7 @@ def _load_expert_seed():
     for u in EXPERT_SEED_FALLBACK_URLS:
         if u and u not in urls:
             urls.append(u)
-    for url in urls:
+    for idx, url in enumerate(urls):
         box = {}
         def _work(u=url, b=box):
             try:
@@ -238,7 +238,7 @@ def _load_expert_seed():
             except Exception as e:
                 b["err"] = str(e)
         th = threading.Thread(target=_work, daemon=True)
-        th.start(); th.join(3.0)
+        th.start(); th.join(15.0 if idx == 0 else 8.0)
         data = box.get("data")
         if isinstance(data, dict) and isinstance(data.get("experts"), list) and data["experts"]:
             return data, "github"
@@ -312,20 +312,29 @@ async def import_expert_seed(req: Request):
                         d["meta_extra"] = meta_raw[:4000]
                 except Exception:
                     pass
+            files_extra = "[]"
+            if isinstance(sk.get("files"), list) and sk.get("files"):
+                try:
+                    ex = [{"name": str(f.get("name") or ""), "content": str(f.get("content") or "")} for f in sk.get("files") if isinstance(f, dict) and f.get("name")]
+                    if ex:
+                        files_extra = json.dumps(ex, ensure_ascii=False)
+                except Exception:
+                    files_extra = "[]"
+            d["files_extra"] = files_extra
             d["skill_md"] = _skill_md_text({"slug": slug, **d})
             if old and not overwrite:
                 skipped_s += 1
                 continue
             if old:
                 db.execute(
-                    "UPDATE skills SET descr=?, name_cn=?, name_en=?, brief_cn=?, brief_en=?, emoji=?, source=?, skill_md=?, readme=?, meta_extra=?, updated_at=? WHERE id=?",
-                    (d["descr"], d["name_cn"], d["name_en"], d["brief_cn"], d["brief_en"], d["emoji"], d["source"], d["skill_md"], d["readme"], d["meta_extra"], t, old["id"]),
+                    "UPDATE skills SET descr=?, name_cn=?, name_en=?, brief_cn=?, brief_en=?, emoji=?, source=?, skill_md=?, readme=?, meta_extra=?, files_extra=?, updated_at=? WHERE id=?",
+                    (d["descr"], d["name_cn"], d["name_en"], d["brief_cn"], d["brief_en"], d["emoji"], d["source"], d["skill_md"], d["readme"], d["meta_extra"], d["files_extra"], t, old["id"]),
                 )
                 updated_s += 1
             else:
                 db.execute(
-                    "INSERT INTO skills(id,expert_id,slug,descr,name_cn,name_en,brief_cn,brief_en,emoji,source,skill_md,readme,meta_extra,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (db.uid(), eid, slug, d["descr"], d["name_cn"], d["name_en"], d["brief_cn"], d["brief_en"], d["emoji"], d["source"], d["skill_md"], d["readme"], d["meta_extra"], t, t),
+                    "INSERT INTO skills(id,expert_id,slug,descr,name_cn,name_en,brief_cn,brief_en,emoji,source,skill_md,readme,meta_extra,files_extra,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (db.uid(), eid, slug, d["descr"], d["name_cn"], d["name_en"], d["brief_cn"], d["brief_en"], d["emoji"], d["source"], d["skill_md"], d["readme"], d["meta_extra"], d["files_extra"], t, t),
                 )
                 added_s += 1
     return {"ok": True, "source": src, "experts_added": added_e, "experts_skipped": skipped_e,
