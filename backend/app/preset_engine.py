@@ -131,17 +131,21 @@ def _preset_models(p):
     return []
 
 
+_PRESET_MATCH_STOP = {"通用", "场景", "城市", "画面", "镜头", "动作", "人物", "时间", "故事", "现场", "现代", "真实"}
+
+
 def _preset_hay_match(p, hay_l):
+    """自动挑预设的关键词命中分：只认 ≥2 字的实词标签；忽略单字标签（暗/接/慢…）、泛词与“通用”兑底。"""
     sc = 0
     for tg in (p.get("tags") or []):
         t = str(tg).strip().lower()
-        if t and t in hay_l:
+        if len(t) < 2 or t in _PRESET_MATCH_STOP:
+            continue
+        if t in hay_l:
             sc += 2
     nm = str(p.get("name") or "").lower()
     if len(nm) >= 2 and nm in hay_l:
         sc += 3
-    if "通用" in [str(x) for x in (p.get("tags") or [])]:
-        sc += 1
     return sc
 
 
