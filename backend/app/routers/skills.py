@@ -209,11 +209,11 @@ def list_experts():
     return rows
 
 
-EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://raw.githubusercontent.com/miseva-studio/miseva-studio/main/seed/experts.json"
+EXPERT_SEED_URL = os.environ.get("AISTUDIO_EXPERT_SEED_URL") or "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@main/seed/experts.json"
 EXPERT_SEED_FALLBACK_URLS = [
     EXPERT_SEED_URL,
-    "https://cdn.jsdelivr.net/gh/miseva-studio/miseva-studio@main/seed/experts.json",
-    "https://github.com/miseva-studio/miseva-studio/raw/main/seed/experts.json",
+    "https://ghproxy.net/https://raw.githubusercontent.com/miseva-studio/miseva-studio/main/seed/experts.json",
+    "https://raw.githubusercontent.com/miseva-studio/miseva-studio/main/seed/experts.json",
 ]
 
 
@@ -238,7 +238,7 @@ def _load_expert_seed():
             except Exception as e:
                 b["err"] = str(e)
         th = threading.Thread(target=_work, daemon=True)
-        th.start(); th.join(3.5)
+        th.start(); th.join(3.0)
         data = box.get("data")
         if isinstance(data, dict) and isinstance(data.get("experts"), list) and data["experts"]:
             return data, "github"
