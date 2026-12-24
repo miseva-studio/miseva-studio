@@ -423,6 +423,29 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
     if snips:
         blocks.append("【写法配方参考（按本段剧情自动挑选，只借写法、不新增剧情；标签编号按实际素材替换）】\n" + "\n".join(snips))
 
+    # 2.4) 写法配方五维（运镜/表演/关系/光线/构图；auto/fixed/off；追加参考，不覆盖剧本与写法 SKILL）
+    if task in ("prompt", "prompt_fix") and (_pid or isinstance(shot, dict)):
+        try:
+            from . import recipe_engine as _re
+            _rr = _re.route_for_plan(_pid, _script_id, shot=shot if isinstance(shot, dict) else None,
+                                     extra=extra if isinstance(extra, dict) else None, plan=_plan,
+                                     script=script if isinstance(script, dict) else None)
+            _rt = _rr["route"]
+            trace["recipe"] = {
+                "routing": _rt.get("routing") or "auto",
+                "dims": _rr.get("dims_used") or {},
+                "picked": _rt.get("trace") or [],
+                "skipped": (_rt.get("skipped") or [])[:14],
+                "fight": bool(_rr.get("fight")),
+                "chars": len(_rr.get("tail") or ""),
+            }
+            if _rt.get("conflict"):
+                trace["recipe"]["conflict"] = _rt.get("conflict")
+            if _rr.get("tail"):
+                blocks.append(_rr["tail"].strip())
+        except Exception as _re_err:
+            trace["recipe"] = {"routing": "auto", "picked": [], "skipped": [], "error": str(_re_err)[:140]}
+
     # 2.5) 写法 SKILL（按段/按镜自动匹配；项目→集→段分层开关，失败不影响主流程）
     _skill_user_text = ""
     if task in ("prompt", "prompt_fix", "storyboard"):

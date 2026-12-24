@@ -85,8 +85,8 @@ def rules_models():
 
 
 @router.get("/api/rules/preview")
-def rules_preview(task: str = "prompt", shot_id: str = ""):
-    """预览某个生成口将注入的写作规则 / 预设 / 检查要求（不调用模型）。"""
+def rules_preview(task: str = "prompt", shot_id: str = "", pid: str = "", script_id: str = ""):
+    """预览某个生成口将注入的写作规则 / 预设 / 检查 / 写法配方与 SKILL（不调用模型）。"""
     from ..preset_engine import active_presets, apply_overrides, compose_prompt_context, project_model
     shot = db.one("SELECT * FROM shots WHERE id=?", (shot_id,)) if shot_id else None
     ov = None
@@ -96,7 +96,16 @@ def rules_preview(task: str = "prompt", shot_id: str = ""):
         except Exception:
             ov = None
     r_eff, m_eff = apply_overrides(_rules(), ov if isinstance(ov, (dict, list)) else None, project_model(shot.get("project_id")) if shot else None)
-    ctx = compose_prompt_context(task, rules=r_eff, shot=shot, model=m_eff)
+    _pid = pid or ((shot or {}).get("project_id") or "")
+    _sid = script_id or ((shot or {}).get("script_id") or "")
+    _script_row = None
+    if not shot and _sid:
+        try:
+            _script_row = db.one("SELECT id, project_id, title, content FROM scripts WHERE id=?", (_sid,))
+        except Exception:
+            _script_row = None
+    ctx = compose_prompt_context(task, rules=r_eff, shot=shot, model=m_eff,
+                                 extra={"pid": _pid, "script_id": _sid} if _pid else None, script=_script_row)
     return {
         "task": task,
         "shot_id": shot_id or "",

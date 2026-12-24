@@ -4,12 +4,31 @@ import { toast, uiConfirm } from '../ui.js'
 import PlanWizard from './PlanWizard.jsx'
 import SkillPanel, { triggerText } from './SkillPanel.jsx'
 import '../writeSkills.css'
+import '../recipeFive.css'
 
 /* 创作方案 · 结构化方案页：七节结构化方案（项目默认 / 本集覆盖）+ 版本历史 + 写法 SKILL + 注入预览。 */
 const enc = encodeURIComponent
 const TABS = [['wizard', '向导'], ['sections', '结构化方案'], ['skills', '写法 SKILL'], ['versions', '版本历史']]
-const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap']
-const EP_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap']
+const STRUCT_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe']
+const EP_KEYS = ['workType', 'aspect', 'aspects', 'language', 'region', 'videoModel', 'promptModel', 'format', 'aesthetic', 'styleNote', 'visualBrief', 'promptBrief', 'episodeGuide', 'action', 'seam', 'promptStyle', 'promptNote', 'output', 'expertMap', 'recipe']
+const RECIPE_DIMS = [
+  ['camera', '运镜', '镜头运动与景别'],
+  ['acting', '表演', '表演情绪与强度（可绑定对白语气）'],
+  ['relation', '双人关系', '两人互动与站位关系'],
+  ['lighting', '光线', '布光与影调'],
+  ['composition', '构图', '画面构图与平衡'],
+]
+const RECIPE_MODE_LABEL = { auto: '自动', fixed: '指定', off: '关闭' }
+const RECIPE_KIND_LABEL = { camera: '运镜', acting: '表演', relation: '关系', lighting: '光线', composition: '构图' }
+const normRecipe = (r) => {
+  const x = (r && typeof r === 'object') ? r : {}
+  const dims = {}
+  for (const [d] of RECIPE_DIMS) {
+    const s = (x.dims && typeof x.dims[d] === 'object') ? x.dims[d] : {}
+    dims[d] = { mode: ['auto', 'fixed', 'off'].includes(s.mode) ? s.mode : 'auto', id: s.id || '', level: s.level || '' }
+  }
+  return { routing: x.routing === 'off' ? 'off' : 'auto', dims }
+}
 const ASPECTS = [['9:16', '9:16 竖屏'], ['16:9', '16:9 横屏'], ['21:9', '21:9 宽幕'], ['1:1', '1:1 方形'], ['3:4', '3:4 竖'], ['4:3', '4:3 横']]
 const WORK_TYPES = [['', '稍后设置'], ['domestic', '国内剧'], ['overseas', '海外剧'], ['narration', '解说故事类'], ['other', '其他']]
 const LANG_OPTIONS = [['inherit', '沿用原文或创作要求'], ['zh', '中文普通话'], ['en', '英语'], ['ja', '日语'], ['ko', '韩语'], ['yue', '粤语']]
@@ -31,7 +50,7 @@ const EXPERT_ROLE_ROWS = [
 ]
 const RES_OPTIONS = [['', '未设（跟随导演台）'], ['480p', '480p（约 0.4 百万像素）'], ['720p', '720p（约 0.9 百万像素）'], ['1080p', '1080p（约 2 百万像素）']]
 const SEED_MODES = [['', '未设'], ['固定', '固定'], ['随机', '随机']]
-const EMPTY_DRAFT = { workType: '', aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {} }
+const EMPTY_DRAFT = { workType: '', aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {}, recipe: { routing: 'auto', dims: {} } }
 
 const pick = (obj, keys) => {
   const out = {}
@@ -44,7 +63,7 @@ const fmtTime = (ts) => {
   const p = (x) => String(x).padStart(2, '0')
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
-const SC_SUB = { spec: '作品类型 · 画幅 · 生成格式 · 模型', look: '画风 · 统一画面要求 · 本集创作要求', motion: '动作强度 · 段缝衔接', writing: '提示词写法 · 目标模型格式', rules: '专家技能映射 · 规则与检查入口', output: '工作流 · 分辨率 · 时长 · 步数 · 种子', check: '注入预览 · 生效检查' }
+const SC_SUB = { spec: '作品类型 · 画幅 · 生成格式 · 模型', look: '画风 · 统一画面要求 · 本集创作要求', motion: '动作强度 · 段缝衔接', writing: '提示词写法 · 目标模型格式', rules: '专家技能映射 · 规则与检查入口', output: '工作流 · 分辨率 · 时长 · 步数 · 种子', recipe: '运镜 · 表演 · 关系 · 光线 · 构图（自动 / 指定 / 关闭）', check: '注入预览 · 生效检查' }
 
 export default function PlanHub(props) {
   const { pid, project, cur, list, myShots, title, content, plan, save, setTab, reload, now } = props
@@ -64,7 +83,8 @@ export default function PlanHub(props) {
   const [pvShot, setPvShot] = useState('')
   const [pv, setPv] = useState(null)
   const [pvBusy, setPvBusy] = useState(false)
-  const [openSecs, setOpenSecs] = useState({ spec: true, look: true, motion: true, writing: false, rules: false, output: true, check: false })
+  const [rnLib, setRnLib] = useState(null)
+  const [openSecs, setOpenSecs] = useState({ spec: true, look: true, motion: true, writing: false, rules: false, output: true, recipe: false, check: false })
   const timer = useRef(null)
   const draftRef = useRef(draft)
   draftRef.current = draft
@@ -82,7 +102,7 @@ export default function PlanHub(props) {
       const r = await get(`/api/projects/${enc(pid)}/plan/effective?script_id=${enc(sid)}`)
       setEff(r || null)
       const p = (r && r.plan) || {}
-      setDraft({ ...EMPTY_DRAFT, ...p, aspects: Array.isArray(p.aspects) && p.aspects.length ? p.aspects : [p.aspect || '9:16'], expertMap: (p.expertMap && typeof p.expertMap === 'object') ? p.expertMap : {}, output: (p.output && typeof p.output === 'object') ? p.output : {} })
+      setDraft({ ...EMPTY_DRAFT, ...p, aspects: Array.isArray(p.aspects) && p.aspects.length ? p.aspects : [p.aspect || '9:16'], expertMap: (p.expertMap && typeof p.expertMap === 'object') ? p.expertMap : {}, output: (p.output && typeof p.output === 'object') ? p.output : {}, recipe: normRecipe(p.recipe) })
       setLoaded(true)
     } catch (e) { toast('读取创作方案失败：' + (e.message || e)); setLoaded(true) }
   }
@@ -97,11 +117,13 @@ export default function PlanHub(props) {
       get('/api/experts').catch(() => []),
       get('/api/director/models').catch(() => null),
       get('/api/rules/models').catch(() => null),
-    ]).then(([ex, dm, rm]) => {
+      get('/api/recipes').catch(() => null),
+    ]).then(([ex, dm, rm, rl]) => {
       if (!alive) return
       setExperts(Array.isArray(ex) ? ex : [])
       setWorkflows(((dm && dm.workflows) || []).filter(Boolean))
       setPromptModels(((rm && rm.models) || []).filter(Boolean))
+      setRnLib(rl || null)
     })
     return () => { alive = false }
   }, [pid])
@@ -150,6 +172,12 @@ export default function PlanHub(props) {
   }
   const applyOut = (patch) => apply({ output: { ...(draftRef.current.output || {}), ...patch } })
   const applyExpert = (role, v) => apply({ expertMap: { ...(draftRef.current.expertMap || {}), [role]: v } })
+  const applyRecipe = (patch) => apply({ recipe: normRecipe({ ...normRecipe(draftRef.current.recipe), ...patch }) })
+  const applyRecipeDim = (d, patch) => {
+    const cur = normRecipe(draftRef.current.recipe)
+    cur.dims[d] = { ...cur.dims[d], ...patch }
+    apply({ recipe: cur })
+  }
 
   const clearEpisode = async () => {
     if (!curSid) return
@@ -158,7 +186,7 @@ export default function PlanHub(props) {
     try {
       const r = await del(`/api/projects/${enc(pid)}/plan/episode/${enc(curSid)}`)
       if (r && r.plan) {
-        setDraft({ ...EMPTY_DRAFT, ...r.plan, aspects: Array.isArray(r.plan.aspects) && r.plan.aspects.length ? r.plan.aspects : [r.plan.aspect || '9:16'], expertMap: (r.plan.expertMap && typeof r.plan.expertMap === 'object') ? r.plan.expertMap : {}, output: (r.plan.output && typeof r.plan.output === 'object') ? r.plan.output : {} })
+        setDraft({ ...EMPTY_DRAFT, ...r.plan, aspects: Array.isArray(r.plan.aspects) && r.plan.aspects.length ? r.plan.aspects : [r.plan.aspect || '9:16'], expertMap: (r.plan.expertMap && typeof r.plan.expertMap === 'object') ? r.plan.expertMap : {}, output: (r.plan.output && typeof r.plan.output === 'object') ? r.plan.output : {}, recipe: normRecipe(r.plan.recipe) })
       }
       setEff(e => e ? { ...e, epOverride: {}, base: r.base || e.base } : e)
       toast('已清除本集覆盖')
@@ -187,7 +215,7 @@ export default function PlanHub(props) {
       const listShots = myShots || []
       const shotId = pvShot || (listShots[0] && listShots[0].id) || ''
       const [r, s] = await Promise.all([
-        get(`/api/rules/preview?task=prompt&shot_id=${enc(shotId)}`),
+        get(`/api/rules/preview?task=prompt&shot_id=${enc(shotId)}&pid=${enc(pid || '')}&script_id=${enc((cur && cur.id) || '')}`),
         post('/api/write-skills/preview', { project_id: pid, script_id: (cur && cur.id) || '', shot_id: shotId, text: String((cur && cur.content) || '').slice(0, 4000), task: 'prompt' }),
       ])
       setPv({ rules: r || {}, skills: s || {}, shotId })
@@ -225,6 +253,8 @@ export default function PlanHub(props) {
   )
 
   const modelProf = promptModels.find(m => m.id === draft.promptModel) || null
+  const rc = normRecipe(draft.recipe)
+  const rnTotal = Object.values((rnLib && rnLib.counts) || {}).reduce((a, b) => a + b, 0)
   const ovTag = (k) => (scope === 'episode' && Object.prototype.hasOwnProperty.call(epOverride, k)) ? <em>本集覆盖</em> : null
 
   const renderSections = () => (
@@ -429,7 +459,70 @@ export default function PlanHub(props) {
         </>
       ))}
 
-      {sec('check', 7, '检查生效', (
+      {sec('recipe', 7, '写法配方（五维）', (
+        <>
+          <div className="pst-row">
+            <span className="pst-label">配方路由 {ovTag('recipe')}</span>
+            <div className="pst-chips">
+              <button className={'pst-chipbtn' + (rc.routing !== 'off' ? ' on' : '')} onClick={() => applyRecipe({ routing: 'auto' })}>开启（逐维自动 / 指定 / 关闭）</button>
+              <button className={'pst-chipbtn' + (rc.routing === 'off' ? ' on' : '')} onClick={() => applyRecipe({ routing: 'off' })}>整体关闭</button>
+            </div>
+            <span className="pst-hint">写提示词时按本段画面描述与对白从五维配方库挑候选写法，作为「参考」追加；剧本已写明的运镜 / 光线 / 构图不覆盖；动作强度 R1/R2/R3 或打斗段不叠加运镜与双人关系。</span>
+          </div>
+          {RECIPE_DIMS.map(([d, lb, ds]) => {
+            const s = (rc.dims && rc.dims[d]) || { mode: 'auto', id: '', level: '' }
+            const opts = (rnLib && rnLib[d]) || []
+            const hit = s.mode === 'fixed' && s.id ? opts.find(x => x.id === s.id) : null
+            return (
+              <div className="pst-row" key={d}>
+                <span className="pst-label">{lb}配方 <i>{ds}</i></span>
+                <div className="pst-chips">
+                  {['auto', 'fixed', 'off'].map(m => <button key={m} className={'pst-chipbtn' + (s.mode === m ? ' on' : '')} onClick={() => applyRecipeDim(d, { mode: m })}>{RECIPE_MODE_LABEL[m]}</button>)}
+                </div>
+                {s.mode === 'fixed' && (
+                  <>
+                    <select className="pst-select" style={{ marginTop: 6 }} value={s.id || ''} onChange={e => applyRecipeDim(d, { id: e.target.value })}>
+                      <option value="">选择一条{lb}配方…</option>
+                      {opts.map(r => <option key={r.id} value={r.id}>{r.name}{r.group ? ' · ' + r.group : ''}</option>)}
+                    </select>
+                    {d === 'acting' && (
+                      <div className="pst-chips" style={{ marginTop: 6 }}>
+                        {[['', '强度自动'], ['restrained', '克制'], ['medium', '中等'], ['expressive', '外放']].map(([k, l]) => <button key={k} className={'pst-chipbtn' + ((s.level || '') === k ? ' on' : '')} onClick={() => applyRecipeDim(d, { level: k })}>{l}</button>)}
+                      </div>
+                    )}
+                    {hit && <span className="pst-hint rn-hit">{hit.zh || hit.en}</span>}
+                  </>
+                )}
+              </div>
+            )
+          })}
+          <div className="pst-hint">每镜总预算约 900 字：超出时先丢自动补充的维度，人工指定的维度优先保留；同一段英文描述不会重复发送。修改自动保存，切换「本集」作用域可单独覆盖。</div>
+          <details className="rn-lib-wrap">
+            <summary className="pst-hint" style={{ cursor: 'pointer' }}>浏览五维配方库（{rnTotal || '…'} 条）</summary>
+            {!rnLib && <div className="pst-hint" style={{ marginTop: 6 }}>配方库读取中…</div>}
+            {rnLib && (
+              <div className="rn-lib">
+                {RECIPE_DIMS.map(([d, lb]) => (
+                  <div key={d} className="rn-lib-dim">
+                    <b>{lb}（{((rnLib && rnLib[d]) || []).length}）</b>
+                    <div className="rn-lib-list">
+                      {((rnLib && rnLib[d]) || []).map(r => (
+                        <div className="rn-lib-item" key={r.id} title={r.en || r.zh || r.name}>
+                          <span className="rn-lib-name">{r.name}{r.group ? <em> · {r.group}</em> : null}</span>
+                          {r.zh ? <span className="rn-lib-zh">{r.zh}</span> : null}
+                          {(r.cues && r.cues.length) ? <span className="rn-lib-cues">触发词：{r.cues.slice(0, 6).join('、')}</span> : null}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </details>
+        </>
+      ))}
+
+      {sec('check', 8, '检查生效', (
         <div className="pst-pv">
           <div className="pst-grid2">
             <div className="pst-row">
@@ -458,6 +551,7 @@ export default function PlanHub(props) {
                 <span className="pst-chip ok">预设 {((pv.rules && pv.rules.trace && pv.rules.trace.presets) || []).length}</span>
                 <span className="pst-chip">检查项 {((pv.rules && pv.rules.trace && pv.rules.trace.checks) || []).length}</span>
                 <span className="pst-chip ok">写法 SKILL 已发送 {((pv.skills && pv.skills.sent) || []).length}</span>
+                <span className="pst-chip">写法配方 {((pv.rules && pv.rules.trace && pv.rules.trace.recipe && pv.rules.trace.recipe.picked) || []).length}</span>
                 <span className="pst-chip">未发送 {((pv.skills && pv.skills.skipped) || []).length}</span>
                 <span className="pst-chip">模型：{(pv.rules && pv.rules.model) || 'h3'}</span>
                 <span className="pst-chip">方案来源：项目默认{scope === 'episode' && epCount ? ' + 本集覆盖 ' + epCount + ' 项' : ''}</span>
@@ -465,6 +559,20 @@ export default function PlanHub(props) {
               <div className="pst-pv-grid">
                 <div className="pst-pv-box"><b>生效写作规则</b>{((pv.rules && pv.rules.trace && pv.rules.trace.rules) || []).map(r => r.title || r.id).join('、') || '（无）'}</div>
                 <div className="pst-pv-box"><b>生效预设 / 写法配方</b>{((pv.rules && pv.rules.trace && pv.rules.trace.presets) || []).map(p => (p.cat ? '[' + p.cat + '] ' : '') + (p.name || p.id)).join('、') || '（无）'}{((pv.rules && pv.rules.trace && pv.rules.trace.snippets) || []).length ? '；配方：' + (pv.rules.trace.snippets || []).map(s => s.name).join('、') : ''}</div>
+                <div className="pst-pv-box"><b>写法配方五维（运镜 / 表演 / 关系 / 光线 / 构图）</b>{(() => {
+                  const rcPv = pv.rules && pv.rules.trace && pv.rules.trace.recipe
+                  if (!rcPv) return '（本次未返回配方路由）'
+                  if (rcPv.error) return '配方路由出错：' + rcPv.error
+                  const lines = []
+                  if (rcPv.routing === 'off') lines.push('已在创作方案中整体关闭（不注入候选写法）')
+                  const picks = rcPv.picked || []
+                  picks.forEach(p => lines.push('[' + (RECIPE_KIND_LABEL[p.kind] || p.kind) + '] ' + p.name + (p.level ? ' · ' + ({ restrained: '克制', medium: '中等', expressive: '外放' }[p.level] || p.level) : '') + (p.why && p.why.length ? '（' + p.why.join('、') + '）' : '')))
+                  if (!picks.length && rcPv.routing !== 'off') lines.push('本次没有选中配方' + ((rcPv.skipped || []).length ? '：' + (rcPv.skipped || []).slice(0, 3).join('；') : ''))
+                  if ((rcPv.skipped || []).length && picks.length) lines.push('未注入：' + (rcPv.skipped || []).slice(0, 5).join('；'))
+                  if (rcPv.conflict && rcPv.conflict.reason) lines.push('⚠ ' + rcPv.conflict.reason)
+                  lines.push('候选写法字数：' + (rcPv.chars || 0) + ' / 900')
+                  return lines.join('\n')
+                })()}</div>
                 <div className="pst-pv-box"><b>写法 SKILL 已发送</b>{((pv.skills && pv.skills.sent) || []).map(s => s.name + '（' + (s.mode === 'on' ? '手动开启' : s.reason) + '）').join('\n') || '（无）'}</div>
                 <div className="pst-pv-box"><b>写法 SKILL 未发送</b>{((pv.skills && pv.skills.skipped) || []).filter(s => s.reason !== '已关闭').slice(0, 12).map(s => s.name + ' — ' + s.reason).join('\n') || '（无）'}</div>
               </div>
@@ -475,7 +583,7 @@ export default function PlanHub(props) {
               <div className="pst-hint">每次生成 / 修正提示词后，导演台会记下回执「本稿写法 SKILL：已发送 N 条」，可点开核对。</div>
             </>
           ) : (
-            <div className="pst-hint">点击「运行检查 / 注入预览」，查看当前方案 + 写法 SKILL 会对这一段实际注入哪些规则、预设、检查与写法纪律。</div>
+            <div className="pst-hint">点击「运行检查 / 注入预览」，查看当前方案 + 写法 SKILL + 五维写法配方会对这一段实际注入哪些规则、预设、检查与写法纪律。</div>
           )}
         </div>
       ))}

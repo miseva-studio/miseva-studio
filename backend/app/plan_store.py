@@ -13,7 +13,7 @@ FLAT_KEYS = (
     "mode", "source", "text", "idea", "promptText", "projectName",
     "workType", "aspect", "language", "region", "videoModel", "promptModel",
     "format", "aesthetic", "styleNote", "action", "seam", "promptStyle", "promptNote",
-    "visualBrief", "promptBrief", "episodeGuide",
+    "visualBrief", "promptBrief", "episodeGuide", "recipe",
 )
 STR_LIMITS = {
     "mode": 24, "source": 24, "workType": 32, "aspect": 16, "language": 24, "region": 60,
@@ -27,12 +27,42 @@ INTERNAL_KEYS = ("version", "versions", "epOverrides", "skillSettings", "epSkill
 EP_KEYS = (
     "workType", "aspect", "aspects", "language", "region", "videoModel", "promptModel",
     "format", "aesthetic", "styleNote", "visualBrief", "promptBrief", "episodeGuide",
-    "action", "seam", "promptStyle", "promptNote", "output", "expertMap",
+    "action", "seam", "promptStyle", "promptNote", "output", "expertMap", "recipe",
 )
 # 会进入版本快照的字段（结构化方案）
 VERSIONED_KEYS = EP_KEYS
 
 OUTPUT_KEYS = ("workflowId", "resolution", "duration", "steps", "seedMode", "seed", "note")
+
+_RECIPE_DIMS = ("camera", "acting", "relation", "lighting", "composition")
+_RECIPE_MODES = ("auto", "fixed", "off")
+_RECIPE_LEVELS = ("restrained", "medium", "expressive")
+
+
+def _clean_recipe(v):
+    """写法配方五维：routing(auto/off) + dims{camera,acting,relation,lighting,composition: {mode,id,level?}}。"""
+    if not isinstance(v, dict):
+        return {}
+    out = {"routing": "off" if str(v.get("routing") or "") == "off" else "auto", "dims": {}}
+    dims = v.get("dims") if isinstance(v.get("dims"), dict) else {}
+    for d in _RECIPE_DIMS:
+        x = dims.get(d) if isinstance(dims.get(d), dict) else {}
+        mode = str(x.get("mode") or "auto")
+        if mode not in _RECIPE_MODES:
+            mode = "auto"
+        item = {"mode": mode}
+        rid = str(x.get("id") or "").strip()
+        if rid:
+            item["id"] = rid[:64]
+        if d == "acting":
+            lv = str(x.get("level") or "").strip()
+            if lv in _RECIPE_LEVELS:
+                item["level"] = lv
+        out["dims"][d] = item
+    _all_auto = all((not item.get("id")) and item.get("mode") == "auto" for item in out["dims"].values())
+    if out["routing"] == "auto" and _all_auto:
+        return {}
+    return out
 
 
 def _clean_output(v):
@@ -69,6 +99,9 @@ def clean(body, keys=None):
             continue
         if k == "output":
             out[k] = _clean_output(v)
+            continue
+        if k == "recipe":
+            out[k] = _clean_recipe(v)
             continue
     return out
 
