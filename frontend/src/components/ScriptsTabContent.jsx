@@ -245,36 +245,24 @@ function DeliverShot({ s, pad2, assets }) {
   )
 }
 
-/* 交付预检列表用：按段关键帧缩略图（优先本段参考图/资产图，其次已采用成片视频首帧，最后占位） */
+/* 交付预检列表用：按段关键帧缩略图（已采用成片 → 后端 ffmpeg 抽帧缓存 /api/shots/{id}/thumb；无成片回退参考图 / 资产图，最后占位） */
 const _isVideoLike = (a) => a && (String(a.kind || '').toLowerCase() === 'video' || /\.(mp4|mov|mkv|webm)$/i.test(String(a.url || a.path || a.name || '')))
 function PfThumb({ s, assets }) {
-  const [src, setSrc] = useState('')
-  const [kind, setKind] = useState('')
+  const [thumbBad, setThumbBad] = useState(false)
   const chosenId = (() => {
     try { const p = typeof s.params === 'string' ? JSON.parse(s.params || '{}') : (s.params || {}); return (p && p.chosenTakeId) || '' } catch (e) { return '' }
   })()
-  useEffect(() => {
-    let alive = true
-    const amap = new Map((assets || []).map(a => [a.id, a]))
-    const slots = abParse(s.slots)
-    const slotImg = (slots.img || []).map(id => amap.get(id)).find(a => a && a.url && !_isVideoLike(a))
-    const assetImg = s.asset_id ? amap.get(s.asset_id) : null
-    const imgUrl = (slotImg && slotImg.url) || (assetImg && assetImg.url && !_isVideoLike(assetImg) ? assetImg.url : '')
-    if (imgUrl) { setSrc(imgUrl); setKind('image'); return () => { alive = false } }
-    if (chosenId) {
-      get(`/api/shots/${encodeURIComponent(s.id)}/takes`).then(r => {
-        if (!alive) return
-        const t = (((r && r.items) || []).find(x => x.chosen || x.id === chosenId)) || null
-        if (t && t.url) { setSrc(t.url); setKind('video') } else { setSrc(''); setKind('') }
-      }).catch(() => { if (alive) { setSrc(''); setKind('') } })
-    } else { setSrc(''); setKind('') }
-    return () => { alive = false }
-  }, [s.id, s.asset_id, s.slots, s.params, assets, chosenId])
+  useEffect(() => { setThumbBad(false) }, [s.id, chosenId])
+  const amap = new Map((assets || []).map(a => [a.id, a]))
+  const slots = abParse(s.slots)
+  const slotImg = (slots.img || []).map(id => amap.get(id)).find(a => a && a.url && !_isVideoLike(a))
+  const assetImg = s.asset_id ? amap.get(s.asset_id) : null
+  const refImg = (slotImg && slotImg.url) || (assetImg && assetImg.url && !_isVideoLike(assetImg) ? assetImg.url : '')
+  const useThumb = !!chosenId && !thumbBad
+  const src = useThumb ? `/api/shots/${encodeURIComponent(s.id)}/thumb?k=${encodeURIComponent(chosenId)}` : refImg
   return (
-    <span className={'scr-pf-th' + (src ? ' has' : '')} title={src ? (kind === 'video' ? '已采用成片缩略图' : '本段参考图 / 资产图') : '暂无缩略图'}>
-      {kind === 'image' && src ? <img src={src} alt="" loading="lazy" /> : null}
-      {kind === 'video' && src ? <video src={src + '#t=0.1'} muted preload="metadata" playsInline /> : null}
-      {!src ? <span className="scr-pf-th-ph">▣</span> : null}
+    <span className={'scr-pf-th' + (src ? ' has' : '')} title={useThumb ? '已采用成片首帧（后端抽帧缓存）' : (refImg ? '本段参考图 / 资产图' : '暂无缩略图')}>
+      {src ? <img src={src} alt="" loading="lazy" onError={() => { if (useThumb) setThumbBad(true) }} /> : <span className="scr-pf-th-ph">▣</span>}
     </span>
   )
 }
@@ -286,6 +274,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const [dfilter, setDfilter] = useState('all')
   const [pfOpen, setPfOpen] = useState(false)
   const [focusId, setFocusId] = useState('')
+  const [focusNote, setFocusNote] = useState('')
   const focusTimer = useRef(null)
   useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current) }, [])
   const [regenBusy, setRegenBusy] = useState('')
@@ -384,12 +373,22 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const scopeShotIds = dfilter === 'all' ? null : pfRows.map(({ s }) => s.id)
   const scopeEmpty = !!scopeShotIds && !scopeShotIds.length
   const scopeNote = scopeShotIds ? `按当前筛选「${dfilterLabel}」仅 ${scopeShotIds.length} 段` : ''
-  /* 定位到交付列表里的某段（从确认清单点击行触发）：滚动到可见并高亮 2.8 秒 */
+  /* 定位到交付列表里的某段（从确认清单点击行触发）：滚动到可见并高亮；含⚠ 风险段同时在交付行显示风险详情 */
   const locateShot = (id) => {
     if (!id) return
-    setFocusId(id)
+    const row = baseRows.find(r => r.s && r.s.id === id)
+    let note = ''
+    if (row) {
+      const m = row.m
+      const parts = []
+      if (m.vs) parts.push('成片需更新：' + m.vs)
+      else if (m.ps) parts.push('提示词待更新：' + m.ps)
+      if (m.ar) parts.push('故事档案已变更：建议先复核提示词 / 成片')
+      note = parts.join('；')
+    }
+    setFocusId(id); setFocusNote(note)
     if (focusTimer.current) clearTimeout(focusTimer.current)
-    focusTimer.current = setTimeout(() => setFocusId(''), 2800)
+    focusTimer.current = setTimeout(() => { setFocusId(''); setFocusNote('') }, note ? 5200 : 2800)
     setTimeout(() => {
       try {
         const el = document.getElementById('deliver-row-' + id)
@@ -646,6 +645,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                   {m.vs ? <span className="scr-dtag warn" title={m.vs}>视频需更新</span> : null}
                   {m.ar ? <span className="scr-dtag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
                 </div>
+                {focusId === s.id && focusNote ? <div className="scr-deliver-focus-note" title={focusNote}>⚠ 定位段风险：{focusNote}</div> : null}
                 {rv === 'rework' && p.reworkReason ? <div className="scr-deliver-reason" title={p.reworkReason}>返工原因：{p.reworkReason}</div> : null}
               </div>
               <div className="scr-deliver-ops">

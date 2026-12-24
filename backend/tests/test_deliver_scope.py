@@ -137,3 +137,62 @@ def test_concat_scope_shot_ids(client, monkeypatch):
         assert j3["count"] == 3 and j3["scoped"] is False and j3["shot_ids"] == []
     finally:
         _cleanup()
+
+
+def test_shot_thumb_ffmpeg_cache(client):
+    """交付预检缩略图：后端 ffmpeg 抽帧 + 磁盘缓存（同 take 二次请求命中缓存；无成片 404）。"""
+    import glob
+    import subprocess
+    from app import db, config as cfgmod
+    pid, sid, sh, tk, sh2 = "p_th1", "s_th1", "sh_th1", "tk_th1", "sh_th2"
+    rel = os.path.join(pid, "th.mp4")
+    full = os.path.join(cfgmod.ASSET_DIR, rel)
+    tdir = os.path.join(cfgmod.DATA_DIR, "thumbs")
+
+    def _clean():
+        db.execute("DELETE FROM shots WHERE id IN (?,?)", (sh, sh2))
+        db.execute("DELETE FROM shot_takes WHERE id=?", (tk,))
+        for tb, i in (("scripts", sid), ("projects", pid)):
+            db.execute("DELETE FROM %s WHERE id=?" % tb, (i,))
+        for f in glob.glob(os.path.join(tdir, "%s_*.jpg" % sh)) + glob.glob(os.path.join(tdir, "%s_*.jpg" % sh2)):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+
+    _clean()
+    try:
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        subprocess.run(["/usr/bin/ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                        "-f", "lavfi", "-i", "color=c=green:s=160x90:r=24:d=1.0",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", full], check=True, timeout=40)
+        t = db.now()
+        db.execute("INSERT INTO projects(id,name,description,cover,created_at,updated_at) VALUES(?,?,?,?,?,?)", (pid, "缩略图测试", "", "", t, t))
+        db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)", (sid, pid, "第1集", "台词", t, t))
+        cols = "id,project_id,script_id,segment_id,idx,title,scene,shot_size,duration,description,dialogue,camera,prompt,status,params,slots"
+        db.execute("INSERT INTO shots(%s) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)" % cols,
+                   (sh, pid, sid, "", 1, "有片", "内景", "中景", "1s", "d", "", "", "p", "idle", json.dumps({"chosenTakeId": tk, "review": "accepted"}), "{}"))
+        db.execute("INSERT INTO shots(%s) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)" % cols,
+                   (sh2, pid, sid, "", 2, "无片", "内景", "中景", "1s", "d", "", "", "p", "idle", "{}", "{}"))
+        db.execute("INSERT INTO shot_takes(id,shot_id,project_id,number,file,url,source,duration,status,chosen,params,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (tk, sh, pid, 1, rel, "/media/" + rel, "test", 1.0, "done", 0, "{}", t, t))
+
+        r = client.get("/api/shots/%s/thumb" % sh)
+        assert r.status_code == 200, r.text
+        assert r.headers.get("content-type", "").startswith("image/jpeg")
+        assert r.content[:2] == b"\xff\xd8" and len(r.content) > 200
+        assert "max-age" in (r.headers.get("cache-control") or "")
+        cached = glob.glob(os.path.join(tdir, "%s_*.jpg" % sh))
+        assert len(cached) == 1
+        first_mtime = os.path.getmtime(cached[0])
+        # 二次请求命中缓存（?k= 仅做前端缓存刷新，不影响服务端）
+        r2 = client.get("/api/shots/%s/thumb?k=abc123" % sh)
+        assert r2.status_code == 200 and r2.content == r.content
+        assert os.path.getmtime(cached[0]) == first_mtime and len(glob.glob(os.path.join(tdir, "%s_*.jpg" % sh))) == 1
+        # 无成片 → 404（前端回退参考图 / 占位）
+        r3 = client.get("/api/shots/%s/thumb" % sh2)
+        assert r3.status_code == 404
+        # 镜头不存在 → 404
+        assert client.get("/api/shots/nope_thumb/thumb").status_code == 404
+    finally:
+        _clean()

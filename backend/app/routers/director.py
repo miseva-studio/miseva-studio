@@ -4,6 +4,7 @@ import json
 import os
 import random
 import re
+import subprocess
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -497,6 +498,91 @@ def takes_list(sid: str):
     r = _takes_list(sid)
     r["neighbors"] = _take_neighbors(shot)
     return r
+
+
+# ---------------- 交付缩略图：已采用成片统一 ffmpeg 抽帧 + 磁盘缓存（data/thumbs） ----------------
+def _thumb_dir():
+    d = os.path.join(cfg.DATA_DIR, "thumbs")
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:
+        pass
+    return d
+
+
+def _safe_name(v, n=50):
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", str(v or ""))[:n]
+
+
+@router.get("/api/shots/{sid}/thumb")
+def shot_thumb(sid: str, k: str = ""):
+    """本段已采用成片的缩略图（ffmpeg 抽首帧，按 take + mtime 缓存；加 ?k= 可做前端缓存刷新）。
+    没有已采用成片 / 文件不在本机 / 抽帧失败 → 404（前端回退参考图或占位）。"""
+    from fastapi.responses import FileResponse
+    shot = _shot(sid)
+    _takes_ensure()
+    p = _params(shot)
+    ch = str(p.get("chosenTakeId") or "").strip()
+    take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sid)) if ch else None
+    if not take:
+        take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sid,))
+    if not take or str(take.get("status") or "") != "done":
+        raise HTTPException(404, "本段还没有已采用成片")
+    try:
+        from .post import _resolve_media_path
+        src = _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url"))
+    except Exception:
+        src = ""
+    if not src:
+        raise HTTPException(404, "成片文件不在本机")
+    try:
+        st = os.stat(src)
+    except Exception:
+        raise HTTPException(404, "成片文件不可读")
+    tdir = _thumb_dir()
+    cache = os.path.join(tdir, "%s_%s_%d.jpg" % (_safe_name(sid), _safe_name(take.get("id"), 40), int(st.st_mtime)))
+    headers = {"Cache-Control": "public, max-age=300"}
+    if not os.path.isfile(cache) or os.path.getsize(cache) < 200:
+        tmp = cache + ".%d.tmp.jpg" % os.getpid()
+        def _run(args):
+            try:
+                pr = subprocess.run(args, capture_output=True, timeout=25)
+                return pr.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 200
+            except Exception:
+                return False
+        ok = _run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "0.1", "-i", src,
+                   "-frames:v", "1", "-vf", "scale=160:-2", "-q:v", "6", tmp])
+        if not ok and os.path.isfile(tmp):
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
+        if not ok:
+            ok = _run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", src,
+                       "-frames:v", "1", "-vf", "scale=160:-2", "-q:v", "6", tmp])
+        if not ok:
+            if os.path.isfile(tmp):
+                try:
+                    os.remove(tmp)
+                except Exception:
+                    pass
+            raise HTTPException(404, "缩略图生成失败")
+        try:
+            os.replace(tmp, cache)
+        except Exception:
+            pass
+    # 清理同一镜头的旧缓存（保留最近 6 个）
+    try:
+        pre = _safe_name(sid) + "_"
+        olds = [f for f in os.listdir(tdir) if f.startswith(pre) and f.endswith(".jpg")]
+        olds.sort(key=lambda f: os.path.getmtime(os.path.join(tdir, f)))
+        for f in olds[:-6]:
+            fp = os.path.join(tdir, f)
+            if fp != cache:
+                os.remove(fp)
+    except Exception:
+        pass
+    return FileResponse(cache, media_type="image/jpeg", headers=headers)
 
 
 @router.post("/api/shots/{sid}/takes/import")

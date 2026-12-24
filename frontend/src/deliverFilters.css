@@ -46,3 +46,6 @@ body.light .scr-pf-th-ph{color:#9aa8bd}
 .scr-deliver-row.focus{outline:2px solid #4c8dff;outline-offset:-2px;background:rgba(76,141,255,.12);animation:scrFocusPulse 1.2s ease 2}
 @keyframes scrFocusPulse{0%,100%{background:rgba(76,141,255,.18)}50%{background:rgba(76,141,255,.04)}}
 body.light .scr-deliver-row.focus{background:rgba(76,141,255,.08)}
+/* 定位段风险详情（确认清单点击含⚠ 风险段时在交付行内展开） */
+.scr-deliver-focus-note{flex:1 1 100%;margin-top:4px;padding:5px 8px;border:1px solid rgba(230,185,106,.42);border-radius:7px;background:rgba(230,185,106,.1);color:#ffd08a;font-size:11.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+body.light .scr-deliver-focus-note{color:#a16207;background:rgba(230,185,106,.14);border-color:rgba(230,185,106,.55)}

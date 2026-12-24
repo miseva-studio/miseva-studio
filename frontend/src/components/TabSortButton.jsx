@@ -163,12 +163,18 @@ export default function TabSortButton({
               {projects && projects.length ? (
                 <>
                   <div className="tabord-copy-list">
-                    {projects.map(p => (
-                      <label className="tabord-copy-item" key={p.id}>
-                        <input type="checkbox" checked={copySel.includes(p.id)} onChange={() => toggleCopyItem(p.id)} />
-                        <span>{p.name || p.id}</span>
-                      </label>
-                    ))}
+                    {projects.map(p => {
+                      const has = projHasContent(p)
+                      const nS = Number(p.scripts) || 0, nH = Number(p.shots) || 0, nA = Number(p.assets) || 0
+                      const stat = `剧${nS} · 镜${nH} · 素${nA}`
+                      return (
+                        <label className={'tabord-copy-item' + (has ? ' has' : '')} key={p.id} title={`${p.name || p.id} · ${stat}${has ? '（有内容）' : '（空项目）'}`}>
+                          <input type="checkbox" checked={copySel.includes(p.id)} onChange={() => toggleCopyItem(p.id)} />
+                          <span className="tabord-copy-name">{p.name || p.id}</span>
+                          <span className="tabord-copy-stat">{stat}</span>
+                        </label>
+                      )
+                    })}
                   </div>
                   <div className="tabord-copy-ops">
                     <button type="button" onClick={toggleAllCopy} title="一键勾选 / 取消勾选全部其它项目">{copySel.length === projects.length ? '取消全选' : '全选'}</button>
