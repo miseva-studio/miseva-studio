@@ -314,6 +314,20 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     } catch (e) { toast(e.message || '混音提交失败') }
     finally { setBusy('') }
   }
+  const exportSub = async (fmt) => {
+    if (!cur || !cur.id) return
+    try {
+      const r = await get(`/api/scripts/${encodeURIComponent(cur.id)}/post/srt?format=${fmt}`)
+      if (r && r.count > 0 && r.text) {
+        const blob = new Blob([r.text], { type: 'text/plain;charset=utf-8' })
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${(cur && cur.title) || '本集'}-字幕.${r.ext || fmt}`; a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 800)
+        toast(`已按后期字幕设置导出 ${fmt.toUpperCase()}（${r.count} 条，总时长 ${r.duration}s${fmt === 'ass' ? '，带字幕样式' : ''}）`)
+        return
+      }
+      if (r && r.count === 0) { toast('所有段都设为不加字幕，或本集没有可出声的台词；可到「后期工作台」调整字幕设置'); return }
+    } catch (e) { toast('导出字幕失败：' + (e.message || e)) }
+  }
   const exportSrt = async () => {
     if (!cur || !cur.id) return
     try {
@@ -387,6 +401,8 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
           <button className="sbx-btn primary" disabled={busy === 'mix' || !myShots.length} onClick={doMix} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4（内嵌可开关的软字幕轨）">{busy === 'mix' ? '提交中…' : '混音导出（配音/配乐/环境音）'}</button>
           <button className="sbx-btn" disabled={busy === 'concat' || !myShots.length} onClick={() => doConcat(false)} title="不要求审核通过，只要有已采用成片就串接">串接本集（全部已采用）</button>
           <button className="sbx-btn" onClick={exportSrt} title="按分镜台词与分镜时长估算时间轴，导出 SRT 字幕">导出字幕 SRT</button>
+  <button className="sbx-btn" onClick={() => exportSub('ass')} title="按后期工作台保存的字幕样式（字体 / 字号 / 颜色 / 描边 / 位置）导出 ASS 字幕">导出字幕 ASS</button>
+  <button className="sbx-btn" onClick={() => exportSub('vtt')} title="导出网页字幕 VTT">导出字幕 VTT</button>
           <button className="sbx-btn" onClick={() => exportLedger('txt')}>导出台账 TXT</button>
           <button className="sbx-btn" onClick={() => exportLedger('json')}>导出台账 JSON</button>
           <button className="sbx-btn" disabled={!myShots.length} onClick={exportShots}>导出分镜 TXT</button>

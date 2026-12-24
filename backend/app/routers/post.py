@@ -8,11 +8,12 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
-from .. import config as cfg, db, workflows
+from .. import config as cfg, db, subtitle_style as st, workflows
 from ..common import add_asset, create_task, update_task
 from . import review as rv
 
@@ -67,12 +68,25 @@ def _clean_refs(raw):
     return out
 
 
+def _clean_style_safe(v):
+    try:
+        return st.clean_style(v)
+    except Exception:
+        return st.clean_style({})
+
+
+def _proj_style(proj):
+    """项目级字幕样式（校验并展开；坏数据回退默认样式）。"""
+    return _clean_style_safe((proj or {}).get("subtitleStyle"))
+
+
 def _proj_post(pid):
     v = db.get_setting("post_" + str(pid or ""), {}) or {}
     if not isinstance(v, dict):
         v = {}
     return {"music": _clean_media(v.get("music"), project=None), "ambience": _clean_media(v.get("ambience"), project=None),
-            "voice_ref": _clean_ref(v.get("voice_ref")), "voice_refs": _clean_refs(v.get("voice_refs"))}
+            "voice_ref": _clean_ref(v.get("voice_ref")), "voice_refs": _clean_refs(v.get("voice_refs")),
+            "subtitleStyle": _clean_style_safe(v.get("subtitleStyle"))}
 
 
 def _audio_assets(pid, limit=80):
@@ -253,6 +267,7 @@ def _shot_view(shot):
         "auto_subtitle": auto,
         "subtitle": {"mode": sub_mode, "lines": eff_lines, "saved": bool(saved_lines), "saved_lines": saved_lines, "count": len(eff_lines)},
         "mix": _clean_mix(post.get("mix")),
+        "subtitle_style": _proj_style(proj),
         "music": _media_effective("music", post.get("music"), proj),
         "ambience": _media_effective("ambience", post.get("ambience"), proj),
         "project_post": proj,
@@ -297,7 +312,7 @@ def _episode_view(sid):
             "has_video": bool(ch), "review": str(p.get("review") or "pending"),
         })
     return {"script_id": sid, "project_id": pid, "title": sc.get("title") or "", "shots": shots,
-            "project_post": proj, "voice_ref": proj.get("voice_ref") or {}, "voice_refs": proj.get("voice_refs") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
+            "project_post": proj, "subtitle_style": _proj_style(proj), "voice_ref": proj.get("voice_ref") or {}, "voice_refs": proj.get("voice_refs") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
 
 
 # ---------------- 读 ----------------
@@ -316,6 +331,14 @@ def project_post_get(pid: str):
     if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
         raise HTTPException(404, "项目不存在")
     return _proj_post(pid)
+
+
+@router.get("/api/post/subtitle/fonts")
+def post_subtitle_fonts():
+    """字幕样式可选项：字体（登记镜像内中文字体）/ 预设 / 默认样式与字号档位。"""
+    st.ensure_fonts()
+    return {"fonts": st.fonts_list(), "presets": st.presets_view(), "defaults": st.clean_style({}),
+            "size_pct": st.SIZE_PCT, "positions": list(st.POSITIONS)}
 
 
 # ---------------- 写：单段后期设置 ----------------
@@ -465,6 +488,11 @@ async def project_post_save(pid: str, req: Request):
     for k in MEDIA_KINDS:
         if isinstance(b.get(k), dict):
             cur[k] = _merge_media(cur.get(k), b[k])
+    if "subtitleStyle" in b:
+        try:
+            cur["subtitleStyle"] = st.clean_style(b.get("subtitleStyle"))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
     db.set_setting("post_" + pid, cur)
     return {"ok": True, **cur}
 
@@ -536,25 +564,19 @@ async def script_post_batch(sid: str, req: Request):
     return {"ok": True, "updated": n, "kind": kind}
 
 
-# ---------------- 按后期设置导出整集 SRT ----------------
+# ---------------- 按后期设置导出整集字幕（SRT / VTT / ASS 带样式） ----------------
 def _fmt_srt(t):
-    ms = max(0, int(round(float(t) * 1000)))
-    h = ms // 3600000
-    m = (ms % 3600000) // 60000
-    s = (ms % 60000) // 1000
-    x = ms % 1000
-    return "%02d:%02d:%02d,%03d" % (h, m, s, x)
+    return st.fmt_srt(t)
 
 
-@router.get("/api/scripts/{sid}/post/srt")
-def script_post_srt(sid: str):
+def _episode_cues(sid):
+    """整集字幕时间轴：逐段按后期字幕设置（自动/自定义/不加）累加时长，返回绝对时间的 cues。"""
     sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
     if not sc:
         raise HTTPException(404, "剧本不存在")
     rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
     cursor = 0.0
-    idx = 0
-    out = []
+    cues = []
     segs = []
     for r in rows:
         p = _params(r)
@@ -567,16 +589,42 @@ def script_post_srt(sid: str):
         if mode != "off":
             saved = _clean_sub_lines(sub.get("lines"), dur) if sub.get("lines") else []
             lines = saved if (mode in ("auto", "custom") and saved) else _auto_subtitle_lines(r, p, dlg)
+        n_cues = 0
         for ln in lines:
-            st = cursor + max(0.0, float(ln.get("start") or 0))
-            en = cursor + min(dur, float(ln.get("end") or dur))
-            if en <= st:
+            t0 = cursor + max(0.0, float(ln.get("start") or 0))
+            t1 = cursor + min(dur, float(ln.get("end") or dur))
+            txt = str(ln.get("text") or "").strip()
+            if t1 <= t0 or not txt:
                 continue
-            idx += 1
-            out += [str(idx), "%s --> %s" % (_fmt_srt(st), _fmt_srt(en)), str(ln.get("text") or ""), ""]
-        segs.append({"idx": r.get("idx"), "title": r.get("title") or "", "start": round(cursor, 2), "end": round(cursor + dur, 2), "cues": len(lines), "mode": mode})
+            n_cues += 1
+            cues.append({"start": round(t0, 3), "end": round(t1, 3), "text": txt})
+        segs.append({"idx": r.get("idx"), "title": r.get("title") or "", "start": round(cursor, 2), "end": round(cursor + dur, 2), "cues": n_cues, "mode": mode})
         cursor += dur
-    return {"srt": "\n".join(out), "count": idx, "duration": round(cursor, 2), "segments": segs}
+    return {"project_id": sc.get("project_id") or "", "title": sc.get("title") or "", "cues": cues, "segments": segs, "duration": round(cursor, 2)}
+
+
+@router.get("/api/scripts/{sid}/post/srt")
+def script_post_srt(sid: str, format: str = "srt"):
+    """按后期字幕设置导出整集字幕：format=srt（默认，兼容旧返回）/ vtt / ass（带项目字幕样式）。"""
+    info = _episode_cues(sid)
+    cues = info["cues"]
+    fmt = str(format or "srt").strip().lower()
+    if fmt not in ("srt", "vtt", "ass"):
+        raise HTTPException(400, "字幕格式只支持 srt / vtt / ass")
+    if fmt == "ass":
+        proj = _proj_post(info.get("project_id") or "")
+        style = _proj_style(proj)
+        text = st.to_ass(cues, style, 1280, 720, title=info.get("title") or "觅映字幕")
+    elif fmt == "vtt":
+        text = st.to_vtt(cues)
+    else:
+        text = st.to_srt(cues)
+    out = {"format": fmt, "ext": fmt, "text": text, "count": len(cues), "duration": info["duration"], "segments": info["segments"]}
+    if fmt == "srt":
+        out["srt"] = text
+    if fmt == "ass":
+        out["style"] = _proj_style(_proj_post(info.get("project_id") or ""))
+    return out
 
 
 # ---------------- 配乐 / 环境音一键生成并绑定（ACE-Step / Stable Audio） ----------------
@@ -1155,6 +1203,15 @@ def _mix_opts(b):
             return max(lo, min(hi, float(b.get(k) if b.get(k) is not None else d)))
         except Exception:
             return d
+    # 字幕处理：subtitle_export = none / soft（MP4 内软字幕轨，不依赖字体）/ burn（按项目字幕样式烧录进画面，需中文字体）
+    se = str(b.get("subtitle_export") or "").strip().lower()
+    if se not in ("none", "soft", "burn"):
+        if b.get("burn_subtitles") is True:
+            se = "burn"
+        elif b.get("embed_subtitles") is False:
+            se = "none"
+        else:
+            se = "soft"
     return {
         "only_accepted": bool(b.get("only_accepted")) if b.get("only_accepted") is not None else False,
         "keep_original": bool(b.get("keep_original")) if b.get("keep_original") is not None else True,
@@ -1162,7 +1219,9 @@ def _mix_opts(b):
         "voice_volume": _f("voice_volume", 1.0),
         "music_volume": _f("music_volume", 0.35),
         "ambience_volume": _f("ambience_volume", 0.5),
-        "embed_subtitles": bool(b.get("embed_subtitles")) if b.get("embed_subtitles") is not None else True,
+        "embed_subtitles": se == "soft",
+        "burn_subtitles": se == "burn",
+        "subtitle_export": se,
         "keep_resolution": bool(b.get("keep_resolution")) if b.get("keep_resolution") is not None else False,
     }
 
@@ -1257,6 +1316,7 @@ def _mix_plan(sid, opts):
 
 async def _run_mix(tid, pid, sid, opts, name):
     srt_path = ""
+    ass_path = ""
     try:
         update_task(tid, status="running", progress=10)
         plan = _mix_plan(sid, opts)
@@ -1316,21 +1376,44 @@ async def _run_mix(tid, pid, sid, opts, name):
             else:
                 fc.append("".join(alabels) + "amix=inputs=%d:normalize=0:duration=longest,apad,atrim=duration=%.3f,asetpts=PTS-STARTPTS[a%d]" % (len(alabels), dur, i))
         N = len(segs)
-        fc.append("".join("[v%d][a%d]" % (i, i) for i in range(N)) + "concat=n=%d:v=1:a=1[vout][aout]" % N)
-        srt_text = ""
-        if opts.get("embed_subtitles"):
+        sub_mode = opts.get("subtitle_export") or ("soft" if opts.get("embed_subtitles") else "none")
+        cues = []
+        if sub_mode in ("soft", "burn"):
             try:
-                srt_text = (script_post_srt(sid) or {}).get("srt") or ""
+                cues = _episode_cues(sid).get("cues") or []
             except Exception:
-                srt_text = ""
+                cues = []
+        burn = False
+        style_used = None
+        if sub_mode == "burn" and cues:
+            try:
+                proj = _proj_post(pid or plan.get("pid") or "")
+                style_used = _proj_style(proj)
+                st.ensure_fonts()
+                ass_path = os.path.join(tempfile.gettempdir(), "miseva_sub_%s.ass" % tid)
+                with open(ass_path, "w", encoding="utf-8") as f:
+                    f.write(st.to_ass(cues, style_used, W, H, title=str(plan.get("script_title") or "觅映字幕")))
+                burn = True
+            except Exception:
+                burn = False
+                ass_path = ""
+        if burn:
+            fc.append("".join("[v%d][a%d]" % (i, i) for i in range(N)) + "concat=n=%d:v=1:a=1[vcat][aout]" % N)
+            fdir = st.fonts_dir().replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+            fpath = ass_path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+            fc.append("[vcat]subtitles=filename='%s':fontsdir='%s'[vout]" % (fpath, fdir))
+        else:
+            fc.append("".join("[v%d][a%d]" % (i, i) for i in range(N)) + "concat=n=%d:v=1:a=1[vout][aout]" % N)
         si = -1
-        if srt_text.strip():
-            rel_srt = os.path.join(pid or "common", "mix_%s.srt" % tid)
-            srt_path = os.path.join(cfg.ASSET_DIR, rel_srt)
-            os.makedirs(os.path.dirname(srt_path), exist_ok=True)
-            with open(srt_path, "w", encoding="utf-8") as f:
-                f.write(srt_text)
-            si = add_in(srt_path)
+        if sub_mode == "soft" and cues:
+            srt_text = st.to_srt(cues)
+            if srt_text.strip():
+                rel_srt = os.path.join(pid or "common", "mix_%s.srt" % tid)
+                srt_path = os.path.join(cfg.ASSET_DIR, rel_srt)
+                os.makedirs(os.path.dirname(srt_path), exist_ok=True)
+                with open(srt_path, "w", encoding="utf-8") as f:
+                    f.write(srt_text)
+                si = add_in(srt_path)
         rel = os.path.join(pid or "common", "mix_%s.mp4" % tid)
         full = os.path.join(cfg.ASSET_DIR, rel)
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -1351,18 +1434,26 @@ async def _run_mix(tid, pid, sid, opts, name):
         try:
             if srt_path and os.path.isfile(srt_path):
                 os.remove(srt_path)
+            if ass_path and os.path.isfile(ass_path):
+                os.remove(ass_path)
         except Exception:
             pass
         out_name = name or (str(plan.get("script_title") or "本集") + " · 混音成片.mp4")
-        aid = add_asset(pid, "video", out_name, rel, "", {"task_id": tid, "op": "mix", "parts": N, "subtitles": bool(si >= 0)})
+        has_subs = bool(si >= 0 or burn)
+        aid = add_asset(pid, "video", out_name, rel, "", {"task_id": tid, "op": "mix", "parts": N, "subtitles": has_subs, "burned": burn,
+                                                      "subtitle_export": sub_mode, "subtitle_preset": (style_used or {}).get("preset") if burn else ""})
         voice_n = sum(len(s.get("voices") or []) for s in segs)
-        result = {"asset_id": aid, "path": rel, "parts": N, "voices": voice_n, "subtitles": bool(si >= 0), "skipped": len(plan.get("skipped") or []),
+        result = {"asset_id": aid, "path": rel, "parts": N, "voices": voice_n, "subtitles": has_subs, "burned": burn, "subtitle_export": sub_mode,
+                  "subtitle_style": ({k: style_used.get(k) for k in ("preset", "font", "sizePct", "color", "outlineColor", "stroke", "bold", "box")} if burn and style_used else None),
+                  "skipped": len(plan.get("skipped") or []),
                   "assets": [{"id": aid, "kind": "video", "url": "/media/" + rel, "name": out_name}]}
         update_task(tid, status="done", progress=100, result=json.dumps(result, ensure_ascii=False))
     except Exception as ex:
         try:
             if srt_path and os.path.isfile(srt_path):
                 os.remove(srt_path)
+            if ass_path and os.path.isfile(ass_path):
+                os.remove(ass_path)
         except Exception:
             pass
         update_task(tid, status="failed", error=str(ex)[:500])

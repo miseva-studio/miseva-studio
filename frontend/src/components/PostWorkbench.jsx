@@ -10,6 +10,12 @@ const SUB_MODES = [['auto', '按对白生成'], ['custom', '自定义'], ['off',
 const MEDIA_LABEL = { music: '配乐', ambience: '环境音' }
 const RATE_OPTS = [[0, '正常'], [-20, '慢 (-20%)'], [-10, '稍慢 (-10%)'], [10, '稍快 (+10%)'], [20, '快 (+20%)']]
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
+const SUB_SIZE_PCT = { small: 4.0, medium: 5.2, large: 6.5 }
+const hexRgba = (hex, op) => {
+  const h = String(hex || '#000000').replace('#', '')
+  const r = parseInt(h.slice(0, 2), 16) || 0, g = parseInt(h.slice(2, 4), 16) || 0, b = parseInt(h.slice(4, 6), 16) || 0
+  return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, (Number(op) || 0) / 100))})`
+}
 
 const mediaToDraft = (m) => {
   if (!m) return { mode: 'follow', enabled: false, prompt: '', assetId: '' }
@@ -36,7 +42,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [ttsWf, setTtsWf] = useState('')
   const [genBusy, setGenBusy] = useState('')
   const [mixOpen, setMixOpen] = useState(false)
-  const [mix, setMix] = useState({ only_accepted: false, keep_original: true, embed_subtitles: true, keep_resolution: false, orig_volume: '0.35', voice_volume: '1', music_volume: '0.35', ambience_volume: '0.5' })
+  const [mix, setMix] = useState({ only_accepted: false, keep_original: true, embed_subtitles: true, subtitle_export: 'soft', keep_resolution: false, orig_volume: '0.35', voice_volume: '1', music_volume: '0.35', ambience_volume: '0.5' })
+  const [subPresets, setSubPresets] = useState([])
+  const [subFonts, setSubFonts] = useState([])
+  const [subStyle, setSubStyle] = useState(null)
+  const [subStyleBusy, setSubStyleBusy] = useState('')
   const [mixDraft, setMixDraft] = useState({ skip: false, keep_original: '', orig_volume: '', voice_volume: '', music_volume: '', ambience_volume: '', voice_offset: '' })
   const fileRef = useRef(null)
   const refUpRef = useRef(null)
@@ -86,7 +96,10 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   }
   const refresh = async () => { await loadOverview(false); if (selId) await loadShot(selId) }
 
-  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); loadOverview(true) }, [sid])
+  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); setSubStyle(null); loadOverview(true) }, [sid])
+  useEffect(() => {
+    if (ov && ov.subtitle_style) setSubStyle(s => s || ov.subtitle_style)
+  }, [ov])
   useEffect(() => {
     get('/api/post/audio-workflows').then(r => {
       const m = (r && r.music) || (r && r.workflows) || []
@@ -99,6 +112,10 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       setTtsWfs(list)
       const pref = list.find(w => w.runnable && !/emo/i.test(w.id || '')) || list.find(w => w.runnable) || list[0]
       setTtsWf(prev => prev || ((pref && pref.id) || ''))
+    }).catch(() => {})
+    get('/api/post/subtitle/fonts').then(r => {
+      setSubPresets((r && r.presets) || [])
+      setSubFonts((r && r.fonts) || [])
     }).catch(() => {})
   }, [])
   useEffect(() => { if (selId) { loadShot(selId); setSubTab(prev => prev) } }, [selId])
@@ -193,6 +210,22 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     setSubDraft({ mode: 'custom', lines })
     await savePost({ subtitle: { mode: 'custom', lines } }, '已用对白自动时间轴重置自定义字幕')
   }
+
+  /* ---------- 字幕样式（整集统一；导出 ASS / 烧录硬字幕共用） ---------- */
+  const patchSubStyle = (patch) => setSubStyle(s => s ? { ...s, ...patch } : s)
+  const applySubPreset = (p) => { if (p && p.style) setSubStyle({ ...p.style }) }
+  const saveSubStyle = async () => {
+    if (!subStyle || !pid) return
+    setSubStyleBusy('save')
+    try {
+      const r = await post(`/api/projects/${enc(pid)}/post`, { subtitleStyle: subStyle })
+      setSubStyle((r && r.subtitleStyle) || subStyle)
+      await refresh()
+      toast('字幕样式已保存（导出 ASS / 烧录硬字幕时生效）')
+    } catch (e) { toast('保存字幕样式失败：' + (e.message || e)) } finally { setSubStyleBusy('') }
+  }
+  const curStylePreset = (subPresets || []).find(p => p.id === ((subStyle && subStyle.preset) || 'classic'))
+  const curStyleLabel = (curStylePreset && curStylePreset.label) || ((subStyle && subStyle.preset) || '经典白字黑边')
 
   /* ---------- 配乐 / 环境音 ---------- */
   const setMediaMode = (kind, mode) => {
@@ -327,7 +360,9 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     setGenBusy('mix')
     try {
       const body = {
-        only_accepted: !!mix.only_accepted, keep_original: !!mix.keep_original, embed_subtitles: !!mix.embed_subtitles, keep_resolution: !!mix.keep_resolution,
+        only_accepted: !!mix.only_accepted, keep_original: !!mix.keep_original,
+        subtitle_export: mix.subtitle_export || 'soft', embed_subtitles: (mix.subtitle_export || 'soft') !== 'none',
+        keep_resolution: !!mix.keep_resolution,
         orig_volume: Number(mix.orig_volume) || 0.35, voice_volume: Number(mix.voice_volume) || 1,
         music_volume: Number(mix.music_volume) || 0.35, ambience_volume: Number(mix.ambience_volume) || 0.5,
       }
@@ -338,7 +373,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       const nm = (res.assets && res.assets[0] && res.assets[0].name) || '混音成片.mp4'
       if (reload) await reload()
       await refresh()
-      toast('混音完成：' + nm + (res.subtitles ? '（含软字幕轨）' : '') + '，到项目素材 / 素材库查看')
+      toast('混音完成：' + nm + (res.burned ? '（已烧录硬字幕）' : (res.subtitles ? '（含软字幕轨）' : '（无字幕）')) + '，到项目素材 / 素材库查看')
       setMixOpen(false)
     } catch (e) { toast('混音失败：' + (e.message || e)) } finally { setGenBusy('') }
   }
@@ -492,6 +527,79 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     )
   }
 
+  const renderSubStyle = () => {
+    if (!subStyle) return null
+    const s = subStyle
+    const fo = (subFonts || []).find(f => f.id === s.font)
+    const fam = fo && fo.family ? `"${fo.family}", "SimHei", "KaiTi", "Microsoft YaHei", sans-serif` : '"SimHei", "KaiTi", "Microsoft YaHei", sans-serif'
+    const previewSize = Math.max(12, Math.round(10 + Number(s.sizePct || 5.2) * 2.2))
+    return (
+      <div className="po-card po-substyle">
+        <div className="po-card-h">
+          <b>字幕样式（整集统一）</b>
+          <span className="po-hint">导出 ASS 软字幕与混音烧录硬字幕共用；保存后对新导出/烧录生效，不改已有成片。</span>
+          <span className="po-grow" />
+          <button className="po-btn primary" disabled={subStyleBusy === 'save'} onClick={saveSubStyle}>{subStyleBusy === 'save' ? '保存中…' : '保存字幕样式'}</button>
+        </div>
+        <div className="po-row">
+          <span className="po-label">样式预设</span>
+          <div className="po-chips po-wrap">
+            {(subPresets || []).map(p => <button key={p.id} className={'po-chip' + (s.preset === p.id ? ' on' : '')} onClick={() => applySubPreset(p)}>{p.label}</button>)}
+          </div>
+        </div>
+        <div className="po-row">
+          <span className="po-label">字体</span>
+          <select className="po-inp po-sel" value={s.font} onChange={e => patchSubStyle({ font: e.target.value })}>
+            {(subFonts || []).map(f => <option key={f.id} value={f.id} disabled={!f.available}>{f.label}{f.available ? '' : '（未安装）'}</option>)}
+          </select>
+          <span className="po-label">位置</span>
+          <div className="po-chips">
+            {[['bottom', '底部'], ['middle', '居中'], ['top', '顶部']].map(([k, lb]) => <button key={k} className={'po-chip' + (s.position === k && s.posX == null ? ' on' : '')} onClick={() => patchSubStyle({ position: k, posX: null, posY: null })}>{lb}</button>)}
+          </div>
+          <label className="po-hint po-chk"><input type="checkbox" checked={!!s.box} onChange={e => patchSubStyle({ box: e.target.checked })} /> 半透明底框</label>
+          <label className="po-hint po-chk"><input type="checkbox" checked={!!s.bold} onChange={e => patchSubStyle({ bold: e.target.checked })} /> 粗体</label>
+        </div>
+        <div className="po-row">
+          <span className="po-label">字号 {Number(s.sizePct || 5.2).toFixed(1)}%</span>
+          <input type="range" min="2" max="15" step="0.1" value={Number(s.sizePct) || 5.2} onChange={e => patchSubStyle({ sizePct: Number(e.target.value) })} style={{ width: 110 }} />
+          <div className="po-chips">
+            {[['small', '小'], ['medium', '中'], ['large', '大']].map(([k, lb]) => <button key={k} className={'po-chip' + (s.size === k ? ' on' : '')} onClick={() => patchSubStyle({ size: k, sizePct: SUB_SIZE_PCT[k] })}>{lb}</button>)}
+          </div>
+          <span className="po-label">描边 {s.stroke}</span>
+          <input type="range" min="0" max="3" step="1" value={Number(s.stroke) || 0} onChange={e => patchSubStyle({ stroke: Number(e.target.value) })} style={{ width: 70 }} />
+          <span className="po-label">阴影 {s.shadow}</span>
+          <input type="range" min="0" max="4" step="1" value={Number(s.shadow) || 0} onChange={e => patchSubStyle({ shadow: Number(e.target.value) })} style={{ width: 70 }} />
+        </div>
+        <div className="po-row">
+          <span className="po-label">文字色</span>
+          <input type="color" className="po-color" value={s.color} onChange={e => patchSubStyle({ color: e.target.value.toUpperCase() })} title={s.color} />
+          <span className="po-label">描边/底框色</span>
+          <input type="color" className="po-color" value={s.outlineColor} onChange={e => patchSubStyle({ outlineColor: e.target.value.toUpperCase() })} title={s.outlineColor} />
+          {s.box && <><span className="po-label">底框不透明度 {s.boxOpacity}%</span><input type="range" min="0" max="100" step="5" value={Number(s.boxOpacity) || 0} onChange={e => patchSubStyle({ boxOpacity: Number(e.target.value) })} style={{ width: 90 }} /></>}
+          <span className="po-grow" />
+          {s.posX != null ? (
+            <>
+              <span className="po-label">自定义位置 X {s.posX}% · Y {s.posY}%</span>
+              <input type="range" min="0" max="100" step="1" value={s.posX} onChange={e => patchSubStyle({ posX: Number(e.target.value) })} style={{ width: 80 }} title="横向位置（画面宽百分比）" />
+              <input type="range" min="0" max="100" step="1" value={s.posY} onChange={e => patchSubStyle({ posY: Number(e.target.value) })} style={{ width: 80 }} title="纵向位置（画面高百分比）" />
+              <button className="po-btn sm" onClick={() => patchSubStyle({ posX: null, posY: null })}>用位置档位</button>
+            </>
+          ) : <button className="po-btn sm" onClick={() => patchSubStyle({ posX: 50, posY: 78 })} title="按画面百分比定位（如竖屏短视频放在 78% 高度）">自定义位置…</button>}
+        </div>
+        <div className="po-sub-prev">
+          <span style={{
+            fontFamily: fam, color: s.color, fontWeight: s.bold ? 700 : 400, fontSize: previewSize + 'px', lineHeight: 1.35,
+            WebkitTextStroke: s.box ? '0' : `${Math.max(0, Number(s.stroke) || 0) * 0.5}px ${s.outlineColor}`,
+            textShadow: s.shadow ? '0 2px 4px rgba(0,0,0,.85)' : (s.box ? 'none' : `0 0 1px ${s.outlineColor}`),
+            background: s.box ? hexRgba(s.outlineColor, s.boxOpacity) : 'transparent',
+            padding: s.box ? '2px 9px' : 0, borderRadius: s.box ? 4 : 0, whiteSpace: 'nowrap',
+          }}>夜色温柔，剑来！字幕预览</span>
+        </div>
+        <div className="po-hint">字体来自服务端已登记的中文字体（黑体 / 楷体 / 普惠体 / 竹石体）；硬字幕烧录会重新编码视频，软字幕轨不依赖字体。预览为网页近似效果，实际以 ffmpeg libass 烧录结果为准。</div>
+      </div>
+    )
+  }
+
   const renderSubtitle = () => {
     if (!view) return null
     const mode = view.subtitle.mode
@@ -540,6 +648,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             {(view.duration > 0 && subDraft.lines.some(x => Number(x.end) > view.duration + 0.05)) ? <div className="po-hint po-bad">⚠ 有字幕结束时间超过本段时长 {view.duration}s，保存时会自动裁到段尾。</div> : null}
           </>
         )}
+        {renderSubStyle()}
       </>
     )
   }
@@ -694,13 +803,22 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       {mixOpen && (
         <div className="po-card">
           <div className="po-card-h"><b>混音导出成片</b>
-            <span className="po-hint">按段顺序把采纳成片串接后混入：逐句配音（按配音时间点延后叠加）+ 生效的配乐 + 环境音；输出 MP4 到项目素材。软字幕是 MP4 内可开关的字幕轨（不烧录画面，不依赖字体）。</span>
+            <span className="po-hint">按段顺序把采纳成片串接后混入：逐句配音（按配音时间点延后叠加）+ 生效的配乐 + 环境音；输出 MP4 到项目素材。字幕可选不处理 / 嵌入可开关的软字幕轨（不烧录画面）/ 按项目字幕样式烧录硬字幕（重新编码，中文由服务端字体渲染）。</span>
           </div>
           <div className="po-row">
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.only_accepted} onChange={e => setMix(m => ({ ...m, only_accepted: e.target.checked }))} /> 仅已通过审核的段</label>
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.keep_original} onChange={e => setMix(m => ({ ...m, keep_original: e.target.checked }))} /> 保留原声（有配音/配乐/环境音时压低）</label>
-            <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.embed_subtitles} onChange={e => setMix(m => ({ ...m, embed_subtitles: e.target.checked }))} /> 嵌入软字幕轨</label>
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="不勾时统一按 1280×720@24 输出；勾选时按第一段成片的分辨率输出"><input type="checkbox" checked={!!mix.keep_resolution} onChange={e => setMix(m => ({ ...m, keep_resolution: e.target.checked }))} /> 保留原片分辨率（不勾=1280×720）</label>
+          </div>
+          <div className="po-row">
+            <span className="po-label">字幕处理</span>
+            <div className="po-chips">
+              {[['none', '不加字幕'], ['soft', '嵌入软字幕轨'], ['burn', '烧录硬字幕']].map(([k, lb]) => (
+                <button key={k} className={'po-chip' + ((mix.subtitle_export || 'soft') === k ? ' on' : '')} disabled={!!genBusy} onClick={() => setMix(m => ({ ...m, subtitle_export: k }))}>{lb}</button>
+              ))}
+            </div>
+            <span className="po-hint">{((mix.subtitle_export || 'soft') === 'burn') ? ('按项目字幕样式「' + curStyleLabel + '」烧录进画面（需字体，已由服务端登记）') : ((mix.subtitle_export || 'soft') === 'soft' ? 'MP4 内可开关的字幕轨，不烧录、不依赖字体、不改画质' : '不嵌入也不烧录字幕')}</span>
+            {((mix.subtitle_export || 'soft') === 'burn') ? <button className="po-btn sm" onClick={() => setSubTab('subtitle')} title="到本段「字幕」页修改整集字幕样式">改字幕样式…</button> : null}
           </div>
           <div className="po-row">
             <span className="po-label" style={{ minWidth: 0 }}>原声</span>

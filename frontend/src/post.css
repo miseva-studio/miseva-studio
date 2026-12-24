@@ -80,3 +80,13 @@
 .po-tlbar { display: flex; gap: 8px; align-items: center; gap: 6px; }
 .po-proj-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 9px; }
 @media (max-width: 980px) { .po-main { flex-direction: column; } .po-side { width: 100%; } }
+
+/* 字幕样式卡片（字幕页：预设 / 字体 / 字号 / 颜色 / 描边 / 位置 / 底框 + 网页近似预览） */
+.po-substyle { margin-top: 4px; }
+.po-chips.po-wrap { flex-wrap: wrap; gap: 4px; border: none; border-radius: 0; overflow: visible; background: transparent; }
+.po-chips.po-wrap .po-chip { border: 1px solid #22344f; border-radius: 7px; }
+.po-sel { height: 28px; border-radius: 6px; border: 1px solid #22344f; background: #0b0c12; color: #e6eefb; font-size: 12px; padding: 0 6px; max-width: 280px; }
+.po-color { width: 34px; height: 26px; padding: 0; border: 1px solid #22344f; border-radius: 6px; background: #0b0c12; cursor: pointer; }
+.po-chk { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.po-sub-prev { position: relative; min-height: 74px; border-radius: 8px; border: 1px solid #1b2a41; background: linear-gradient(120deg, #1d2c44, #0e1420 65%); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 8px 10px; }
+.po-sub-prev span { max-width: 100%; }
