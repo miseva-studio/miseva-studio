@@ -6,7 +6,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import comfy, config as cfg, db, kb_sync, llm, seg_archive, skill_engine, stale
+from .. import comfy, config as cfg, db, kb_sync, llm, seg_archive, skill_engine, stale, writing_spec
 from ..common import _chk_cancel, _is_cancelled, _llm_done, _llm_fail, _llm_task, add_asset, create_task, extract_json, normalize_prompt_sections, translate_prompt_cn, update_task
 from ..rules import _rules
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -43,36 +43,11 @@ def _seg_duration(text: str) -> int:
 
 
 def _parse_dur_sec(v):
-    """镜头时长解析（'10s'/'10 秒'/'00:10' → 10.0）；无法解析返回 0。"""
-    if isinstance(v, (int, float)):
-        return float(v)
-    t = str(v or "").strip().lower()
-    if not t:
-        return 0.0
-    m = re.search(r"(\d+(?:\.\d+)?)", t)
-    return float(m.group(1)) if m else 0.0
+    return writing_spec.parse_duration_sec(v)
 
 
 def _h3_multishot_rule(dur):
-    """H3 长镜头强制内部拆镜规则：≥8s 拆 2~4 个 [Shot]，带递增时间码。"""
-    try:
-        d = float(dur or 0)
-    except Exception:
-        d = 0.0
-    if d < 8:
-        return ""
-    if d >= 12:
-        lo, hi = 3, 4
-    else:
-        lo, hi = 2, 3
-    return (
-        f"【长镜头内部拆镜 · 强制】本镜总时长 {d:g} 秒（≥8 秒），必须在同一提示词内拆成 {lo}~{hi} 个 [Shot]：\n"
-        "1) detailed_description（或 integrated_multimodal_description）从 [Shot 1] 开始；从第 2 镜起，每镜必须以 [Shot N] At MM:SS.mmm 开头（例如 [Shot 2] At 00:03.500），时间码严格递增且小于总时长；\n"
-        f"2) 每个内部镜头约 2.5~4.5 秒，{lo}~{hi} 镜时长之和等于 {d:g} 秒；\n"
-        "3) 拆镜必须有明确的景别/机位/职责变化（如建立空间 → 推进人物 → 细节或情绪特写），相邻镜头保持轴线、人物站位与左右方向、服装道具、光线和动作连续；\n"
-        "4) 不得新增人物、道具或对白，不得改变剧情；对白仍保持原语言与规定格式；\n"
-        "5) 即使原镜头只有一个动作，也要用景别推进或反应镜头完成切分，不能只写 [Shot 1] 一条。"
-    )
+    return writing_spec.multishot_rule(dur)
 
 
 def _seg_title_rule(text, i):
@@ -1047,7 +1022,7 @@ async def shot_prompt_generate(sid: str, req: Request):
     if not out:
         _llm_fail(_tid_pg, "模型没有返回提示词")
         raise HTTPException(502, "模型没有返回提示词")
-    out = out[:12000]
+    out = writing_spec.clip_prompt(out)
     out = normalize_prompt_sections(out)
     _pg_issues = check_text(rules=_rules_pg, scope="prompt", text=out, ctx=shot_check_ctx(s))
     _afix = None
@@ -1058,7 +1033,7 @@ async def shot_prompt_generate(sid: str, req: Request):
                 "需要修正的问题：\n" + "\n".join("- %s %s" % (x.get("code"), x.get("message")) for x in _pg_issues if x.get("level") == "error")
             ) + _ctx_pg["text"]
             _fixed = await llm.chat_once(provider, model, [{"role": "system", "content": _fix_sys}, {"role": "user", "content": out}], temperature=0.2, max_tokens=2000)
-            _fixed = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (_fixed or "").strip()).strip()[:12000]
+            _fixed = writing_spec.clip_prompt(re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (_fixed or "").strip()).strip())
             _fixed = normalize_prompt_sections(_fixed)
             if _fixed and len(_fixed) >= 20:
                 _new_issues = check_text(rules=_rules_pg, scope="prompt", text=_fixed, ctx=shot_check_ctx(s))
@@ -1143,11 +1118,11 @@ async def shot_prompt_translate(sid: str, req: Request):
         _llm_fail(_tid_pt, "生成中文对照失败：模型没有返回中文译文")
         raise HTTPException(502, "生成中文对照失败：模型没有返回中文译文")
     try:
-        db.execute("UPDATE shots SET prompt_cn=? WHERE id=?", (out[:12000], sid))
+        db.execute("UPDATE shots SET prompt_cn=? WHERE id=?", (writing_spec.clip_prompt(out), sid))
     except Exception:
         pass
     _llm_done(_tid_pt, {"shot_id": sid, "chars": len(out)})
-    return {"text": out[:12000]}
+    return {"text": writing_spec.clip_prompt(out)}
 
 
 @router.post("/api/shots/{sid}/generate")

@@ -7,7 +7,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, llm, model_catalog, skill_engine, video_ai, workflows, stale
+from .. import config as cfg, db, llm, model_catalog, skill_engine, video_ai, workflows, stale, writing_spec
 from ..rules import _rules
 from ..common import _llm_done, _llm_fail, _llm_task, normalize_prompt_sections, translate_prompt_cn
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -391,7 +391,7 @@ async def prompt_fix(sid: str, req: Request):
         _llm_fail(_tid_pf, f"提示词修正失败：{str(e)[:200]}")
         raise HTTPException(502, f"提示词修正失败：{str(e)[:200]}")
     out = re.sub(r"<!--\s*options\s*-->[\s\S]*?<!--\s*/options\s*-->", "", out or "", flags=re.I)
-    out = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", out.strip()).strip()[:12000]
+    out = writing_spec.clip_prompt(re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", out.strip()).strip())
     out = normalize_prompt_sections(out)
     if not out:
         _llm_fail(_tid_pf, "模型没有返回修正稿")

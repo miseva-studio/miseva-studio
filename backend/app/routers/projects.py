@@ -5,7 +5,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, kb_sync
+from .. import config as cfg, db, kb_sync, writing_spec
 from ..rules import _rule_catalog, _rules
 
 ASSET_DIR = cfg.ASSET_DIR
@@ -79,9 +79,9 @@ def _detect_project_kind(pid, name=""):
 
 @router.get("/api/rules/models")
 def rules_models():
-    """目标模型档案（选模型 → 写法/格式/推荐预设/负面词）。"""
+    """目标模型档案（选模型 → 写法/格式/推荐预设/负面词） + 统一写作规格版本。"""
     from ..preset_engine import model_profiles
-    return {"models": model_profiles()}
+    return {"models": model_profiles(), "writing_spec": writing_spec.spec_info()}
 
 
 @router.get("/api/rules/preview")
