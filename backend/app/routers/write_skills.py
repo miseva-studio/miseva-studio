@@ -45,7 +45,11 @@ async def write_skills_preview(req: Request):
         text = " ".join(str(shot.get(k) or "") for k in ("title", "scene", "description", "dialogue", "camera"))
     if seg.get("content"):
         text = (text + " " + str(seg.get("content"))[:2000]).strip()
+    _stage = str(b.get("stage") or "")
+    if task == "author" and not _stage:
+        _stage = "script"
     res = ws.resolve(pid=pid, script_id=sid, shot_id=shot_id, text=text, task=task,
+                     stage=_stage,
                      shot=shot if isinstance(shot, dict) else None, segment=seg, script=script)
     res["effective"] = ws.effective_settings(pid, sid, shot_id)
     return res

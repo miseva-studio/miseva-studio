@@ -969,6 +969,22 @@ async def chat(req: Request):
                 base_sys = base_sys + _cc["text"]
         except Exception:
             pass
+        # AI 编剧类写法 SKILL（author）：剧本医生按意图挂大纲 / 写剧本 / 诊断修订阶段
+        if studio:
+            try:
+                from .. import write_skills as _wsk_chat
+                _ct = content or ""
+                if any(x in _ct for x in ("诊断", "点评", "问题", "修改建议", "毛病", "哪里不好", "体检")):
+                    _astage = "revision"
+                elif any(x in _ct for x in ("大纲", "分集", "梗概", "集数")):
+                    _astage = "outline"
+                else:
+                    _astage = "script"
+                _ares = _wsk_chat.resolve_author(pid=pid or "", stage=_astage, text=_ct[:1500])
+                if _ares.get("text"):
+                    base_sys = base_sys + "\n\n" + _ares["text"]
+            except Exception:
+                pass
         # 统一技能引擎：对话页手选专家；剧本医生按用途自动映射（项目可覆盖）
         _eff_expert = ""
         if studio:

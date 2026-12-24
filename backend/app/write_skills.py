@@ -13,15 +13,20 @@ from . import db, plan_store
 SPEC_VERSION = "1.0.0"
 
 KINDS = [
+    ("base", "格式底座", "按创作方案的生成格式（T2VA / I2VA / FL2VA / REF2VA）自动挂载的写法底座"),
     ("resident", "常驻增强", "启用后每段都注入（可关）"),
+    ("author", "AI 编剧", "AI 编剧 / 大纲 / 写剧本 / 剧本医生时按阶段注入"),
     ("auto", "按需自动", "按本段文字/格式命中触发条件才注入"),
-    ("scene", "场景写法", "按场景类型（对话/空镜/旁白/转场…）自动匹配"),
+    ("scene", "场景写法", "按场景类型（对话/空镜/旁白/动作/产品…）自动匹配"),
+    ("mv", "MV SKILL", "整曲 MV 项目专用写法：按歌词与场景自动选一套（默认叙事 MV）"),
 ]
 KIND_LABELS = {k: lb for k, lb, _ in KINDS}
 INJECT_AT = [("system_addon", "系统附加（默认）"), ("user_guidance", "用户指令附加"), ("checklist", "检查清单")]
 MODES = [("on", "始终开启"), ("auto", "按需自动"), ("off", "关闭")]
-TRIGGER_KEYS = ("anyKeywords", "allKeywords", "excludeKeywords", "hasDialogue", "minSpeakers", "formats", "minDuration", "maxDuration")
-SKILL_MAX_CHARS = 1000
+TRIGGER_KEYS = ("anyKeywords", "allKeywords", "excludeKeywords", "hasDialogue", "minSpeakers", "formats", "minDuration", "maxDuration", "stages")
+SKILL_MAX_CHARS = 2600
+DEFAULT_MV_SKILL_ID = "builtin:mv:story"
+_PROMPT_TASKS = ("prompt", "prompt_fix", "storyboard")
 
 # ---------------- 内置写法 SKILL（原创简短条目） ----------------
 BUILTIN_SKILLS = [
@@ -106,7 +111,156 @@ BUILTIN_SKILLS = [
      "triggers": {"anyKeywords": ["群像", "众人", "人群", "围观", "一众人", "队伍", "士兵", "观众"]}},
 ]
 
-_TRIGGER_STR_LIST = ("anyKeywords", "allKeywords", "excludeKeywords", "formats")
+# ---------------- 第二批内置写法 SKILL（6 类 53 条：base / resident / author / auto / scene / mv） ----------------
+BUILTIN_SKILLS += [
+    # ===== 格式底座（base，按创作方案 format 自动挂载） =====
+    {"id": "builtin:base:t2va", "kind": "base", "mode": "auto", "priority": 96, "name": "T2VA 文生视频 · 三段底座",
+     "summary": "纯文字生成：integrated_multimodal_description / overall_soundscape / non_diegetic_music 三段",
+     "body": "严格输出 integrated_multimodal_description / overall_soundscape / non_diegetic_music 三段结构；纯文字生成，不引入 <Subject N> / <Audio N> 参考编号；画面从 [Shot 1] 起按时间推进。",
+     "triggers": {"formats": ["t2va"]}},
+    {"id": "builtin:base:i2va", "kind": "base", "mode": "auto", "priority": 95, "name": "I2VA 图生视频 · 三段底座",
+     "summary": "从首图已确认的画面状态起笔，只写后续连续变化",
+     "body": "严格输出 integrated_multimodal_description / overall_soundscape / non_diegetic_music 三段结构；从首图已确认的画面状态起笔，只写后续连续变化，不重新描述首图已有构图；不引入 <Subject N> / <Audio N> 参考编号。",
+     "triggers": {"formats": ["i2va"]}},
+    {"id": "builtin:base:fl2va", "kind": "base", "mode": "auto", "priority": 94, "name": "FL2VA 首尾帧 · 三段底座",
+     "summary": "动作从首帧连续过渡到尾帧，写清中间过程",
+     "body": "严格输出 integrated_multimodal_description / overall_soundscape / non_diegetic_music 三段结构；动作从首帧状态连续过渡到尾帧，写清中间过程、运动方向与速度变化，不跳切、不凭空改变主体；不引入参考编号。",
+     "triggers": {"formats": ["fl2va"]}},
+    {"id": "builtin:base:ref2va", "kind": "base", "mode": "auto", "priority": 93, "name": "REF2VA 多参考 · 六段底座",
+     "summary": "subject_definitions / summary / retention_analysis / detailed_description / overall_soundscape / non_diegetic_music",
+     "body": "严格输出 subject_definitions / summary / retention_analysis / detailed_description / overall_soundscape / non_diegetic_music 六段结构；逐个定义 <Subject N> 与参考映射，retention_analysis 按出场镜头写保留程度，detailed_description 从 [Shot 1] 起笔。",
+     "triggers": {"formats": ["ref2va"]}},
+
+    # ===== 常驻增强（新增 2 条） =====
+    {"id": "builtin:resident:cinematic", "kind": "resident", "mode": "on", "priority": 78, "name": "电影化镜头表达",
+     "summary": "先定事件与起止状态，再分配动作/对白/反应/切点；参考图只作外观依据",
+     "body": "先在内部确定本段主要事件、起始状态、可见变化与结束状态，再分配动作、对白、反应与切点，不用抽象「电影感」代替画面。参考图只提供已绑定的人物/场景/道具外观，不凭文字声称看过图；同一只手不要同时做冲突动作，受伤、持物与衣装跨镜连续；段落之间只承接可见结束状态，不强制复制上一段构图。",
+     "triggers": {}},
+    {"id": "builtin:resident:colossal-scale", "kind": "resident", "mode": "auto", "priority": 76, "name": "巨物尺度与压迫感构图",
+     "summary": "拍巨兽/巨舰/高楼时仰拍并借前景小物衬大小",
+     "body": "拍巨兽、巨舰、高楼等巨物时，从低处仰拍或借前景小物与人物衬托尺度；固定巨物在画面中的方向与距离，镜头移动平稳缓慢，让观众感到压迫与渺小，避免把巨物拍成普通大小。",
+     "triggers": {"anyKeywords": ["巨兽", "巨舰", "巨人", "巨型", "庞然大物", "摩天", "遮天蔽日", "万丈", "巨大身影", "巨物", "高楼"]}},
+
+    # ===== AI 编剧（author，按阶段注入：大纲 / 写剧本 / 剧本医生） =====
+    {"id": "builtin:author:premise", "kind": "author", "mode": "auto", "priority": 790, "name": "故事方向与人物选择",
+     "summary": "从人物最想保住的东西出发，改变选择与后果",
+     "body": "从人物此刻最想保住的东西出发，用世界里已经成立的限制让他作出有代价的选择。若要求多个方向，改变选择和后果，保留已定身份、关系和结局；允许平静的选择。",
+     "triggers": {"stages": ["premise", "outline"]}},
+    {"id": "builtin:author:outline", "kind": "author", "mode": "auto", "priority": 789, "name": "分集因果与场次交接",
+     "summary": "每场接住上一步难题，场尾交代谁的选择改变了什么",
+     "body": "每个转折都能回答「为什么偏偏现在」。场首接住上一步留下的难题，场尾交代谁的选择改变了谁能做的事；合并重复功能的场次；伏笔要有可回看的依据，作者没要求揭晓就留着。",
+     "triggers": {"stages": ["outline"]}},
+    {"id": "builtin:author:knowledge", "kind": "author", "mode": "auto", "priority": 788, "name": "人物关系与知情边界",
+     "summary": "分清谁亲眼见到、谁听说、谁只在猜；称呼符合关系与场合",
+     "body": "依已确认的世界规则判断哪些办法行得通；按当时的关系、辈分和场合写称呼。分清谁亲眼见到、谁听说、谁只在猜；知情必须有来路，观众看见不代表人物知道；后文安排不能倒灌到当下。",
+     "triggers": {"stages": ["outline", "script", "revision"]}},
+    {"id": "builtin:author:handoff", "kind": "author", "mode": "auto", "priority": 787, "name": "人物动作与持物交接",
+     "summary": "核对物品去向、动作是否完成与伤势连续性",
+     "body": "默查每件关键物品从谁手里到了哪里，区分打算做、尝试过和已完成；交出后原持有人不能又拿来用，未交代取回就保持去向未明；已做完的动作不重复；以同一时间线最近的确证为准，短时姿势和情绪随场景变化。",
+     "triggers": {"stages": ["script", "revision"]}},
+    {"id": "builtin:author:scene", "kind": "author", "mode": "auto", "priority": 786, "name": "场内选择与结果",
+     "summary": "让观众看清谁做了什么、结果如何；不加旁白解释心情",
+     "body": "无声心理只写原稿支持的动作或停顿；旁白只补画面没说出的事，人物听不见就不回应；写清对方如何接住或避开这个选择，保留静场和微小变化；作者指定做成的事，写到结果落地，不能以伸手、打算或想象代替；不为解释心情添加道具，也不在收尾后补感悟。",
+     "triggers": {"stages": ["script"]}},
+    {"id": "builtin:author:dialogue", "kind": "author", "mode": "auto", "priority": 785, "name": "人物声口与潜台词",
+     "summary": "按关系与顾忌区分用词停顿；回答接住对方刚说的话",
+     "body": "按关系和顾忌区分称呼、用词与停顿；让回答接住对方刚说或做的事，可避答或沉默，不轮流解释背景；保留原句与归属，情绪动作放在台词外；按需用「人名：对白」「人名（OS）：画外说话」「旁白：解说」区分，不把心理描写擅自念出。",
+     "triggers": {"stages": ["script"]}},
+    {"id": "builtin:author:prose", "kind": "author", "mode": "auto", "priority": 784, "name": "小说视角与叙事距离",
+     "summary": "跟随选定人称与视角人物在意的细节推进",
+     "body": "从上章留下的变化往前写，不复述收尾；按指定视角选择人物此刻会注意到的细节，让判断随见闻改变；区分心里想的和说出口的，旁人只能回应听见或看见的事，转述保留不确定性；略去无变化的过程，把篇幅留给犹豫、取舍或后果，抵达指定收笔处即停。",
+     "triggers": {"stages": ["prose"]}},
+    {"id": "builtin:author:revision", "kind": "author", "mode": "auto", "priority": 783, "name": "按证据诊断与局部修订",
+     "summary": "先找影响理解的原因，用原句说明影响与最小改法",
+     "body": "只处理原文能定位的问题：先核对因果、知情和人物选择，再看表达；区分有意隐瞒和缺少依据；诊断时用原句说明影响和最小改法；改稿时只动授权范围，保留原有留白、事实、原句和收尾，不顺手续写。",
+     "triggers": {"stages": ["revision"]}},
+
+    # ===== 场景写法（新增 10 条） =====
+    {"id": "builtin:scene:stage-axis-reaction", "kind": "scene", "mode": "auto", "priority": 44, "name": "非接触对峙与空间连续",
+     "summary": "共享景别定左右与锚点，动作只做一次，反应不抢先",
+     "body": "非接触对峙：先用共享景别交代双方左右方位、纵深、朝向与一个固定背景锚点，两人区域保持分开；促发动作只做一次，先让观众看见动作，再给对方可观察的反应，最后留一个可辨的下一步选择；切近景沿用脚位、朝向、视线对象、手上物与动作进度；换拍摄方向前先用含双方与锚点的画面重新定位。",
+     "triggers": {"anyKeywords": ["对峙", "僵持", "隔空", "对视", "冷场", "无言", "沉默地看"]}},
+    {"id": "builtin:scene:stage-reaction-music", "kind": "scene", "mode": "auto", "priority": 43, "name": "乐句与表演反应",
+     "summary": "表演变化落在乐句/换气上，重复乐句不重复换反应",
+     "body": "有音轨或歌词时，先标出乐句、换气与重音，选择一次表情或动作变化与乐句含义对应；重复乐句沿用同一表演者与画面位置，只有剧情状态变化才更换反应；静场保留一个完整气口；切镜接入同一乐句位置与身体动作进度，不逐拍乱切。",
+     "triggers": {"anyKeywords": ["乐句", "配乐", "歌声", "旋律", "副歌", "前奏", "间奏", "尾奏", "音乐起"]}},
+    {"id": "builtin:scene:vfx-light-anchor", "kind": "scene", "mode": "auto", "priority": 42, "name": "虚构光效四态",
+     "summary": "写清起光、最亮、消退与残留位置；跨镜续写不重新触发",
+     "body": "仅当剧本已有虚构光效时使用：写清触发前无光、触发后出现、覆盖范围达到峰值、收束后残留四态，原文只给部分状态时保留有依据的状态；用已有地面图形或物件作固定中心，写清边缘、方向、大小、透明度与亮度变化；同一效果跨镜从上镜末态续写，不重新触发；光止后照明回到同场基线。",
+     "triggers": {"anyKeywords": ["法术", "光效", "光阵", "符文", "结界", "灵力", "金光", "剑气", "光柱", "能量", "圣光"]}},
+    {"id": "builtin:scene:stage-continuity-seam", "kind": "scene", "mode": "auto", "priority": 41, "name": "双镜尾首验收",
+     "summary": "前镜尾帧给可辨姿态，后镜首帧接同一动作进度",
+     "body": "前镜保持可辨的人物位置、朝向、视线、手上物与光源方向；要求动作继续时，在正在进行的可辨阶段出镜；要求停下时，静止时长放在完整原句与原动作之后；后镜先承接同一个动作进度，用一项公共场景锚点复核屏幕方向，并记录持续效果剩余范围与亮度；场景确变时显式提示时间或地点。",
+     "triggers": {"anyKeywords": ["衔接", "接上", "续接", "承上", "连贯", "上镜", "下一镜"]}},
+    {"id": "builtin:scene:performance-transfer-cue", "kind": "scene", "mode": "auto", "priority": 40, "name": "表演参考与口型一致",
+     "summary": "参考只借表演节奏与口型，身份/服装/画风来自目标图",
+     "body": "有表演参考或口型要求时：参考只提供口型、下颌、表情、视线、眨眼与停顿节奏；角色身份、服装、画风与场景一律来自目标参考图；只在对应人物说话时开口，其余在场人物闭口并保留聆听反应；有参考音频时按音频归属与停顿时序，不跟随别人的口型；插画或动漫角色保持原画风表现。",
+     "triggers": {"anyKeywords": ["口型", "表演参考", "表演迁移", "对口型", "唱句", "对唱"]}},
+    {"id": "builtin:scene:combat-action-choreography", "kind": "scene", "mode": "auto", "priority": 39, "name": "动作打斗",
+     "summary": "共享景别定轴线与距离，动作落在意图与反应上",
+     "body": "采用虚构非接触的动作与镜头调度：先以共享景别和场景锚点交代双方左右方位、轴线与距离，换轴前用含双方的画面过渡，不左右瞬移互换；动作围绕可辨意图与可读反应展开，短镜落清一个起势与应对节拍，长镜再分段推进；明确道具的交接、脱手与落地去向，镜尾保留清晰朝向、重心与跨镜末态；不写伤害细节，不新增未授权的特效或物件。",
+     "triggers": {"anyKeywords": ["打斗", "交手", "挥拳", "出拳", "厮杀", "格斗", "搏斗", "对决", "过招", "出招"]}},
+    {"id": "builtin:scene:chase-spatial-pursuit", "kind": "scene", "mode": "auto", "priority": 38, "name": "追逐与立体空间调度",
+     "summary": "定行进方向与间距，借前景遮挡与高低落差制造速度",
+     "body": "追逐/追车/跑酷：开场用含追者、逃者与路径参照的共享景别建立行进方向、前后间距与高低落差；全程保持同一屏幕运动方向，换向或越轴前先给转弯或折返过渡；用走廊拐角、阶梯、门框、栏杆或车流等前景遮挡制造速度与纵深，交代跨跃、急停转弯的脚步落点与重心缓冲；短镜只写一次加速、受阻或拉开/缩短间距的变化；保留呼吸、衣摆与发丝惯性，镜尾停在可承接下一镜的朝向与间距。",
+     "triggers": {"anyKeywords": ["追逐", "追赶", "追车", "逃跑", "逃离", "跑酷", "翻墙", "跨跃", "天台追", "楼道追", "走廊追"]}},
+    {"id": "builtin:scene:solo-closeup-expression", "kind": "scene", "mode": "auto", "priority": 37, "name": "单人特写与情绪表演",
+     "summary": "先起态再写到最终表情，微推或稳定凝视，不夸张摆头",
+     "body": "单人特写：先交代角色起初神情，再写眼神、眉眼或嘴角如何变到最后状态，一次表情变化只演一遍；保持面部皮肤肌理、发丝与领口细节清晰，不磨皮、不改已确认外貌；机位以缓慢微推或稳定凝视为主，不加无因果剧烈晃动或强广角畸变；有短句对白时明确口型起落与收尾微停顿，避免开口后视线飘忽或连续大幅摆头。",
+     "triggers": {"anyKeywords": ["特写", "近景", "面部", "神情", "微表情", "眼眶", "嘴角"]}},
+    {"id": "builtin:scene:product-showcase", "kind": "scene", "mode": "auto", "priority": 36, "name": "产品展示",
+     "summary": "实物比例与材质不变形，高光跟随光源，不加漂浮文字",
+     "body": "产品展示：主体结构、外形比例与材质质感（金属纹理、哑光涂层、透明玻璃、织物肌理）保持与设定及画风一致，全程不变形不闪烁；高光与反光顺着现有光源方位平滑扫过表面，突出结构转折与做工，不让无关粒子或强眩光遮挡商品；画面不生成漂浮促销文字、图标角标或拼贴对比框；运镜跟随展示重点，声音只取原文交代的环境或动作声。",
+     "triggers": {"anyKeywords": ["产品", "卖点", "功能演示", "实物展示", "商品", "开箱", "展示台"]}},
+    {"id": "builtin:scene:multishot-breakdown", "kind": "scene", "mode": "auto", "priority": 35, "name": "段内多镜拆解",
+     "summary": "按时间切分每一拍的核心变化，景别/机位形成阶梯反差",
+     "body": "段内含多拍或多镜拆解时，严格按时间段切分每一拍的主体动作、景别递进与构图重点，每拍聚焦 1 个明确核心变化；跨拍只推进新的姿态与视角切换，不重复抄写人物基础身份与固定长背景；相邻两拍景别、机位角度形成清晰阶梯反差，单首帧/首尾帧未明确切镜时仍从一镜连续变化；按总时长分配各镜，原文指定的镜数、动作顺序与结束状态逐一落实，结束动作之后不另加新动作。",
+     "triggers": {"anyKeywords": ["分镜", "多镜", "拆解", "连续切镜", "多拍", "镜头切换"]}},
+
+    # ===== MV SKILL（整曲 MV 项目：按歌词/场景自动选一套，默认叙事 MV） =====
+    {"id": "builtin:mv:story", "kind": "mv", "mode": "auto", "priority": 500, "name": "叙事 MV",
+     "summary": "有完整故事时用：按剧情接着拍，位置、持物与动作能接上",
+     "body": "按已给剧情写本镜发生的一件事，接上前镜的动作、视线和物品去向，结尾留下下一镜能接住的姿态或方向；没有前情时从本镜可见事实起笔。反应镜头写人物看见什么后有何变化；空镜用原场景已出现的细节提示时间或情绪，不提前展示后文才揭示的结果。若是正面演唱唱句的画面，把剧情动作放在句间，唱句中保持面部清楚，歌词时间以项目原曲时间轴为准。",
+     "triggers": {}},
+    {"id": "builtin:mv:phrase", "kind": "mv", "mode": "auto", "priority": 500, "name": "按乐句讲故事",
+     "summary": "一句歌词对应一个可见变化，重复乐句再往前走一步",
+     "body": "按本镜给出的唱句和主题安排一个可见动作：句初交代对象，句末留出反应；歌词里的比喻可用人物的选择表达，不逐字画成特效；重复的乐句沿用熟悉的构图，只改变人物距离、视线或物件状态；已标明尾奏时可回到先前地点收尾；只用已给的时间与乐段，不自行划分主副歌或改切点。",
+     "triggers": {"anyKeywords": ["乐句", "歌词", "副歌", "主歌", "句末"]}},
+    {"id": "builtin:mv:stage", "kind": "mv", "mode": "auto", "priority": 500, "name": "演唱会与舞台现场",
+     "summary": "全景交代台口站位，正面拍歌手，间奏切乐手或观众",
+     "body": "按本镜景别选一个重点：全景交代台口、主角与背景的相对位置，换机位仍沿用站位、灯光方向与服装；歌手正面或轻侧面的胸像为主，话筒低于嘴唇，唱句内避开背身、强逆光和切走；纯画面镜头可沿舞台边缘移动展示空间层次；间奏只切到素材里已有的乐手、观众反应或舞台细节，没有观众就留在台上，不凭空加人、灯牌、烟火或欢呼声。",
+     "triggers": {"anyKeywords": ["演唱会", "舞台", "现场", "灯光", "观众", "欢呼", "安可"]}},
+    {"id": "builtin:mv:performance", "kind": "mv", "mode": "auto", "priority": 500, "name": "歌手特写与演唱",
+     "summary": "唱句内正面胸像保持嘴部可见，换气只写小变化",
+     "body": "以指定歌手为唯一主角：开口前先稳住视线，唱句内以正面或轻侧面的胸像为主，嘴部不被话筒、发丝或前景遮住；换气时只写可见的小变化，如目光抬起、肩膀放松；长句保持自然连续，不逐字点头；没有句间空隙就不插入停顿；纯画面按本镜剧情写可见动作，不安排开口，不补呼吸音。",
+     "triggers": {"anyKeywords": ["特写", "歌手", "演唱", "唱句", "镜头前"]}},
+    {"id": "builtin:mv:band", "kind": "mv", "mode": "auto", "priority": 500, "name": "乐队与乐器演奏",
+     "summary": "只拍已给的乐手与乐器，保持持握方向与演奏动作",
+     "body": "只拍已给出的乐手和乐器：先让身体、双手和乐器在同一画面里对上位置，跨镜保持持握方向、站位与外观；按已有演奏动作选一处细节，如手指离开琴键、鼓槌回弹，保留动作前后的接触与回落，不在动作中途换手或更换乐器；没有谱面不编具体音符或指法；指定歌手演唱时以歌手的脸为主，乐手只作背景；纯画面可跟随视线转到其他已给乐手。",
+     "triggers": {"anyKeywords": ["乐队", "吉他", "鼓手", "贝斯", "键盘", "钢琴", "演奏", "乐器", "架子鼓"]}},
+    {"id": "builtin:mv:dance", "kind": "mv", "mode": "auto", "priority": 500, "name": "舞蹈与走位",
+     "summary": "手脚完整入画，写清起势、重心转移与落脚姿态",
+     "body": "纯画面尽量让手脚完整入画，留出移动方向的空间；每镜写清起势、一次重心转移和落脚后的姿态，镜头跟随移动，不抢在动作前转向；多人时用已有领舞、排位和朝向说明队形变化，保持人数、左右关系与服装，单人不添伴舞；无节拍标记时按动作收束，不自编拍数；演唱镜头优先面部和上身节奏，背转与大幅走位只放在已给的空隙里。",
+     "triggers": {"anyKeywords": ["舞蹈", "齐舞", "独舞", "队形", "走位", "转身", "舞步"]}},
+    {"id": "builtin:mv:duet", "kind": "mv", "mode": "auto", "priority": 500, "name": "双人对唱与合唱",
+     "summary": "用站位与视线区分人物，谁唱哪句按标注",
+     "body": "沿用人物身份与左右站位：轮到谁就把焦点交给谁，句末用目光或身体朝向把注意力交给下一人，听者用反应接住；仅在明确分工时按标注安排演唱者，未标明分工就保留本镜主角，不猜声部、不拆歌词、不承诺多人逐声部同步；纯画面可拍两人的距离和视线变化；只有一人时沿用单人表演，不补第二人或复制角色。",
+     "triggers": {"anyKeywords": ["对唱", "合唱", "双人", "轮流唱", "和声"]}},
+    {"id": "builtin:mv:rhythm", "kind": "mv", "mode": "auto", "priority": 500, "name": "节奏卡点与转场",
+     "summary": "在重拍或原切点完成一次干净动作，每切点只用一种衔接",
+     "body": "只用本镜已有节奏提示，让一次干净的动作在重拍或原切点完成；未给拍点时按现有镜长安排起落，不虚构精确秒数；相邻镜头可用相同运动方向、形状或遮挡接续，每个切点选一种衔接方式，不把多次转场塞进一个连续镜头；演唱时保持嘴部连续可见，节奏交给肩部动作或背景变化；没有实际切镜不增加分镜编号。",
+     "triggers": {"anyKeywords": ["卡点", "节奏", "重拍", "鼓点", "快歌", "混剪", "踩点"]}},
+    {"id": "builtin:mv:travel", "kind": "mv", "mode": "auto", "priority": 500, "name": "旅行与生活纪实",
+     "summary": "围绕地点选观察位置，保留天气时段与随身物品连续性",
+     "body": "围绕已给地点和人物选一个观察位置：远景交代行进路线，近景抓一个正在发生的细节，如车窗倒影移过脸侧，只选符合本镜素材的一项；用走向、视线或沿途相似形状衔接；保留天气、时段和随身物品的连续性，不添加陌生地标、字幕或虚构行程；演唱时保持人物面部稳定，让沿途环境在背景中移动；空镜延续前一镜的运动方向。",
+     "triggers": {"anyKeywords": ["旅拍", "旅行", "街景", "旅途", "在路上", "公路", "海边", "城市漫步"]}},
+    {"id": "builtin:mv:instrumental", "kind": "mv", "mode": "auto", "priority": 500, "name": "纯音乐与氛围空镜",
+     "summary": "前奏/间奏用光影、风、水面或镜头移动表现音乐起伏",
+     "body": "沿用已有空间和主体：开场给观众一个定位点，中段从距离、方向、光线中选一项推进，结尾停在能接下一镜的画面；依据实际段落或已给重拍设计变化，长音保持连续运动，停顿允许镜头静下来，重复旋律用同一主体换景别，缺节拍时不编秒数；纯画面不增加台词、字幕、乐手、演唱或音效；已有演唱镜头仍遵循原曲歌词窗口，不静音或删词。",
+     "triggers": {"anyKeywords": ["纯音乐", "前奏", "间奏", "尾奏", "器乐", "无歌词", "氛围", "空镜"]}},
+]
+
+_TRIGGER_STR_LIST = ("anyKeywords", "allKeywords", "excludeKeywords", "formats", "stages")
 FORMATS = ("t2va", "i2va", "fl2va", "ref2va")
 
 
@@ -391,7 +545,7 @@ def _dur(text):
         return 0.0
 
 
-def build_facts(text="", shot=None, segment=None, script=None, plan=None):
+def build_facts(text="", shot=None, segment=None, script=None, plan=None, task="", stage="", is_mv=False):
     shot = shot if isinstance(shot, dict) else {}
     segment = segment if isinstance(segment, dict) else {}
     parts = [str(text or "")]
@@ -414,7 +568,7 @@ def build_facts(text="", shot=None, segment=None, script=None, plan=None):
     fmt = str((plan or {}).get("format") or "").strip().lower()
     dur = _dur(shot.get("duration")) or _dur(segment.get("duration"))
     return {"text": full, "text_l": full.lower(), "hasDialogue": has_dialogue, "speakers": speakers,
-            "format": fmt, "duration": dur}
+            "format": fmt, "duration": dur, "task": str(task or ""), "stage": str(stage or "").lower(), "isMv": bool(is_mv)}
 
 
 def trigger_match(skill, facts):
@@ -452,6 +606,12 @@ def trigger_match(skill, facts):
         if str(facts.get("format") or "") not in [str(x).lower() for x in trig["formats"]]:
             return False, []
         hits.append("格式=" + str(facts.get("format")))
+    if trig.get("stages"):
+        want = [str(x).lower() for x in trig["stages"]]
+        cur = str(facts.get("stage") or "").lower()
+        if not cur or cur not in want:
+            return False, []
+        hits.append("阶段=" + cur)
     if trig.get("minDuration"):
         if float(facts.get("duration") or 0) < float(trig["minDuration"]):
             return False, []
@@ -478,6 +638,8 @@ def describe_triggers(trig):
         parts.append("说话人≥%s" % trig["minSpeakers"])
     if trig.get("formats"):
         parts.append("格式：" + "/".join(str(x) for x in trig["formats"]))
+    if trig.get("stages"):
+        parts.append("编剧阶段：" + "/".join(str(x) for x in trig["stages"]))
     if trig.get("minDuration"):
         parts.append("时长≥%ss" % trig["minDuration"])
     if trig.get("maxDuration"):
@@ -485,8 +647,40 @@ def describe_triggers(trig):
     return "；".join(parts) or "无触发条件"
 
 
-def resolve(pid="", script_id="", shot_id="", text="", task="prompt", shot=None, segment=None, script=None, plan=None, use_layers=True):
-    """计算当前段生效的写法 SKILL：返回 sent/skipped/渲染文本/trace。"""
+def _task_kinds(task, is_mv=False):
+    """按任务决定本次可注入的 SKILL 类：prompt 类挂 base/resident/auto/scene（MV 项目加 mv）；author 只挂 author。"""
+    t = str(task or "prompt").strip().lower()
+    if t == "author":
+        return ("author",)
+    if t in _PROMPT_TASKS:
+        ks = ["base", "resident", "auto", "scene"]
+        if is_mv:
+            ks.append("mv")
+        return tuple(ks)
+    return None
+
+
+def _is_mv(pid="", plan=None):
+    p = plan if isinstance(plan, dict) else {}
+    if str(p.get("mode") or "").lower() == "mv" or str(p.get("source") or "").lower() == "mv":
+        return True
+    if pid:
+        try:
+            return bool(db.get_setting("mv_" + str(pid), None))
+        except Exception:
+            pass
+    return False
+
+
+def resolve_author(pid="", stage="script", text="", task="author"):
+    """AI 编剧 / 大纲 / 写剧本 / 剧本医生：按阶段挂载 author 类 SKILL，返回 resolve 结果。"""
+    return resolve(pid=pid or "", script_id="", shot_id="", text=text, task=task, stage=stage, plan={}, use_layers=bool(pid))
+
+
+def resolve(pid="", script_id="", shot_id="", text="", task="prompt", stage="", shot=None, segment=None, script=None, plan=None, use_layers=True):
+    """计算当前段生效的写法 SKILL：返回 sent/skipped/渲染文本/trace。
+    task=prompt/prompt_fix/storyboard → base/resident/auto/scene（MV 项目额外按歌词/场景选一套 mv）；
+    task=author（配合 stage=outline/script/revision…）→ 只挂 author 类。"""
     try:
         skills = all_skills()
     except Exception:
@@ -498,10 +692,17 @@ def resolve(pid="", script_id="", shot_id="", text="", task="prompt", shot=None,
             plan = plan_store.effective(pid, script_id)
         except Exception:
             plan = {}
-    facts = build_facts(text=text, shot=shot, segment=segment, script=script, plan=plan)
+    is_mv = _is_mv(pid, plan)
+    allowed = _task_kinds(task, is_mv)
+    facts = build_facts(text=text, shot=shot, segment=segment, script=script, plan=plan, task=task, stage=stage, is_mv=is_mv)
     sent, skipped = [], []
+    mv_deferred = []
     for sk in skills:
         sid = sk["id"]
+        kind = sk.get("kind") or "auto"
+        if allowed is not None and kind not in allowed:
+            skipped.append({"id": sid, "name": sk["name"], "kind": kind, "reason": "不适用于当前任务"})
+            continue
         if not sk.get("enabled", True):
             skipped.append({"id": sid, "name": sk["name"], "kind": sk["kind"], "reason": "已停用"})
             continue
@@ -512,11 +713,37 @@ def resolve(pid="", script_id="", shot_id="", text="", task="prompt", shot=None,
         if mode == "on":
             sent.append({"id": sid, "name": sk["name"], "kind": sk["kind"], "mode": "on", "reason": "手动开启", "priority": sk.get("priority", 50), "body": sk.get("body") or "", "inject_at": sk.get("inject_at") or "system_addon"})
             continue
+        if kind == "mv":
+            mv_deferred.append((sk, mode))
+            continue
         ok, hits = trigger_match(sk, facts)
         if ok:
             sent.append({"id": sid, "name": sk["name"], "kind": sk["kind"], "mode": "auto", "reason": "；".join(hits), "priority": sk.get("priority", 50), "body": sk.get("body") or "", "inject_at": sk.get("inject_at") or "system_addon"})
         else:
             skipped.append({"id": sid, "name": sk["name"], "kind": sk["kind"], "reason": trigger_fail_reason(sk, facts)})
+    # MV SKILL：按歌词/场景命中一套（命中词最多者优先）；都不命中时用默认叙事 MV（若未被关闭）
+    if mv_deferred:
+        chosen = None
+        low_txt = facts.get("text_l") or ""
+        for sk, _mode in mv_deferred:
+            trig = sk.get("triggers") or {}
+            if not trig:
+                continue
+            ok, hits = trigger_match(sk, facts)
+            if not ok:
+                continue
+            score = len([k for k in (trig.get("anyKeywords") or []) if str(k).lower() in low_txt])
+            if chosen is None or score > chosen[2]:
+                chosen = (sk, hits, score)
+        if chosen is None:
+            default = next(((sk, m) for sk, m in mv_deferred if sk["id"] == DEFAULT_MV_SKILL_ID), None)
+            if default:
+                chosen = (default[0], ["默认 MV 写法"], 0)
+        for sk, _mode in mv_deferred:
+            if chosen and sk["id"] == chosen[0]["id"]:
+                sent.append({"id": sk["id"], "name": sk["name"], "kind": sk["kind"], "mode": "auto", "reason": "；".join(chosen[1]), "priority": sk.get("priority", 50), "body": sk.get("body") or "", "inject_at": sk.get("inject_at") or "system_addon"})
+            else:
+                skipped.append({"id": sk["id"], "name": sk["name"], "kind": sk["kind"], "reason": "MV 项目按歌词/场景只选一套 MV 写法"})
     # 排序：手动开启优先，其次按优先级
     sent.sort(key=lambda x: (0 if x.get("mode") == "on" else 1, -int(x.get("priority") or 50)))
     sys_lines, user_lines, check_lines = [], [], []
@@ -537,10 +764,12 @@ def resolve(pid="", script_id="", shot_id="", text="", task="prompt", shot=None,
             sys_lines.append(line)
     text_out = ""
     if sys_lines:
-        text_out = "【写法 SKILL（本段已启用/触发，必须遵守）】\n" + "\n".join(sys_lines)
+        header = "【编剧 SKILL（按阶段自动挂载，写剧本 / 诊断修订时遵守）】" if str(task or "") == "author" else "【写法 SKILL（本段已启用/触发，必须遵守）】"
+        text_out = header + "\n" + "\n".join(sys_lines)
     return {
         "task": task,
-        "facts": {"hasDialogue": facts["hasDialogue"], "speakers": facts["speakers"], "format": facts["format"], "duration": facts["duration"]},
+        "stage": str(stage or ""),
+        "facts": {"hasDialogue": facts["hasDialogue"], "speakers": facts["speakers"], "format": facts["format"], "duration": facts["duration"], "stage": facts.get("stage") or "", "isMv": bool(is_mv)},
         "sent": [{k: v for k, v in x.items() if k not in ("body",)} for x in sent],
         "skipped": skipped,
         "text": text_out,
@@ -562,6 +791,8 @@ def trigger_fail_reason(skill, facts):
         return "需要%s" % ("对白" if trig.get("hasDialogue") else "无对白")
     if trig.get("formats"):
         return "仅适用格式：" + "/".join(str(x) for x in trig["formats"])
+    if trig.get("stages"):
+        return "仅适用阶段：" + "/".join(str(x) for x in trig["stages"])
     if trig.get("minSpeakers"):
         return "说话人数不足"
     return "触发条件未满足"

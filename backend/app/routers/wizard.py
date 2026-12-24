@@ -179,6 +179,16 @@ OUTLINE_SYS = """你是资深短剧 / 漫剧总编剧与策划。根据用户给
 - 全部用中文（除用户指定语言），不要写分镜、不要写提示词。"""
 
 
+def _author_skills_text(pid, stage, text):
+    """AI 编剧阶段自动挂载 author 类写法 SKILL（大纲 / 写剧本 / 续卷开篇）；失败不影响主流程。"""
+    try:
+        from .. import write_skills as _wsk
+        res = _wsk.resolve_author(pid=pid or "", stage=stage, text=text or "")
+        return res.get("text") or ""
+    except Exception:
+        return ""
+
+
 @router.post("/api/wizard/outline")
 async def wizard_outline(req: Request):
     b = await req.json()
@@ -193,7 +203,9 @@ async def wizard_outline(req: Request):
     _tid = _llm_task("", "wizard_outline", "AI 编剧：生成大纲", {"episodes": eps})
     user = "【故事想法】%s\n【题材】%s\n【画风】%s\n【目标集数】%d 集\n【每集时长】约 %d 秒\n请输出完整大纲 JSON。" % (
         idea[:4000], genre or "不限", style or "不限", eps, ep_dur)
-    msgs = [{"role": "system", "content": OUTLINE_SYS}, {"role": "user", "content": user}]
+    _ask_text = _author_skills_text(str(b.get("project_id") or ""), "outline", idea + " " + genre + " " + style)
+    _sys_outline = OUTLINE_SYS + (("\n\n" + _ask_text) if _ask_text else "")
+    msgs = [{"role": "system", "content": _sys_outline}, {"role": "user", "content": user}]
     try:
         text = await _ask(msgs, temperature=0.7, max_tokens=6000)
     except HTTPException:
@@ -294,7 +306,9 @@ async def wizard_script(req: Request):
         "【本集大纲】" + ("第%d集 %s：%s" % (ep_no, (cur_ep or {}).get("title") or "", (cur_ep or {}).get("summary") or "")),
         "【本次任务】" + task_txt,
     ])
-    msgs = [{"role": "system", "content": SCRIPT_SYS}, {"role": "user", "content": user}]
+    _ask_text = _author_skills_text(str(b.get("project_id") or ""), "script", (idea + " " + chars + " " + ep_lines)[:2500])
+    _sys_script = SCRIPT_SYS + (("\n\n" + _ask_text) if _ask_text else "")
+    msgs = [{"role": "system", "content": _sys_script}, {"role": "user", "content": user}]
     try:
         text = await _ask(msgs, temperature=0.75, max_tokens=6000)
     except HTTPException:
@@ -585,7 +599,9 @@ async def wizard_from_handoff(req: Request):
     if write_scene:
         try:
             user = "【上卷交接单】\n%s\n\n%s\n\n请写新卷第 1 集的第一场。" % (text[:6500], ("【上卷主要人物】\n" + people_txt) if people_txt else "")
-            out = await _ask([{"role": "system", "content": HANDOFF_SCRIPT_SYS}, {"role": "user", "content": user}], temperature=0.75, max_tokens=5000)
+            _ask_text = _author_skills_text("", "script", text[:1800])
+            _sys_handoff = HANDOFF_SCRIPT_SYS + (("\n\n" + _ask_text) if _ask_text else "")
+            out = await _ask([{"role": "system", "content": _sys_handoff}, {"role": "user", "content": user}], temperature=0.75, max_tokens=5000)
             c = _strip_fence(out).strip()
             if len(c) >= 60:
                 content, engine = c, "ai"

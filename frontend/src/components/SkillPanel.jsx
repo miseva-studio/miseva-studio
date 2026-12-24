@@ -6,16 +6,19 @@ import '../writeSkills.css'
 /* 写法 SKILL 面板：目录 + 分层开关（项目/本集/本段）+ 注入预览 + 用户写法 CRUD。
    与「专家 Skill」不同：写法 SKILL 直接注入提示词写稿的系统提示。 */
 
-const KIND_ORDER = ['resident', 'auto', 'scene']
-const KIND_LABEL = { resident: '常驻增强', auto: '按需自动', scene: '场景写法' }
+const KIND_ORDER = ['base', 'resident', 'author', 'auto', 'scene', 'mv']
+const KIND_LABEL = { base: '格式底座', resident: '常驻增强', author: 'AI 编剧', auto: '按需自动', scene: '场景写法', mv: 'MV SKILL' }
 const KIND_DESC = {
+  base: '按创作方案的生成格式（T2VA / I2VA / FL2VA / REF2VA）自动挂载的写法底座',
   resident: '启用后每段都注入（可关）',
+  author: 'AI 编剧 / 大纲 / 写剧本 / 剧本医生时按阶段自动注入',
   auto: '按本段文字 / 格式命中触发条件才注入',
-  scene: '按场景类型（对话 / 空镜 / 旁白 / 转场…）自动匹配',
+  scene: '按场景类型（对话 / 空镜 / 旁白 / 动作 / 产品…）自动匹配',
+  mv: '整曲 MV 项目专用写法：按歌词与场景自动选一套（默认叙事 MV）',
 }
 const MODE_BTN = [['on', '开'], ['auto', '自动'], ['off', '关']]
 const FORMAT_OPTS = [['t2va', 'T2VA'], ['i2va', 'I2VA'], ['fl2va', 'FL2VA'], ['ref2va', 'REF2VA']]
-const EMPTY_EDIT = { id: '', name: '', kind: 'auto', summary: '', body: '', anyText: '', hasDialogue: '', formats: [], mode: 'auto', inject_at: 'system_addon', origTriggers: {} }
+const EMPTY_EDIT = { id: '', name: '', kind: 'auto', summary: '', body: '', anyText: '', hasDialogue: '', formats: [], stagesText: '', mode: 'auto', inject_at: 'system_addon', origTriggers: {} }
 
 export function triggerText(t) {
   if (!t || typeof t !== 'object' || !Object.keys(t).length) return '无触发条件（启用即生效）'
@@ -27,6 +30,7 @@ export function triggerText(t) {
   if (t.hasDialogue === false) parts.push('无对白')
   if (t.minSpeakers) parts.push('说话人≥' + t.minSpeakers)
   if (t.formats && t.formats.length) parts.push('格式：' + t.formats.join('/'))
+  if (t.stages && t.stages.length) parts.push('编剧阶段：' + t.stages.join('/'))
   if (t.minDuration) parts.push('时长≥' + t.minDuration + 's')
   if (t.maxDuration) parts.push('时长≤' + t.maxDuration + 's')
   return parts.join('；') || '无触发条件（启用即生效）'
@@ -42,6 +46,7 @@ export default function SkillPanel({ pid = '', scriptId = '', shotId = '', scope
   const [openId, setOpenId] = useState('')
   const [pv, setPv] = useState(null)
   const [pvBusy, setPvBusy] = useState(false)
+  const [pvTask, setPvTask] = useState('prompt')
   const [edit, setEdit] = useState(null)
   const [editBusy, setEditBusy] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -107,11 +112,12 @@ export default function SkillPanel({ pid = '', scriptId = '', shotId = '', scope
     } catch (e) { toast('保存失败：' + (e.message || e)) } finally { setBusyId('') }
   }
 
-  const refreshPreview = async (silent = false) => {
+  const refreshPreview = async (silent = false, taskOverride) => {
     if (!pid && !shotId) { if (!silent) toast('缺少项目'); return }
     if (!silent) setPvBusy(true)
     try {
-      const r = await post('/api/write-skills/preview', { project_id: pid, script_id: scriptId, shot_id: shotId, text: text || '', task: 'prompt' })
+      const task = taskOverride || pvTask || 'prompt'
+      const r = await post('/api/write-skills/preview', { project_id: pid, script_id: scriptId, shot_id: shotId, text: text || '', task })
       setPv(r || null)
     } catch (e) { if (!silent) toast('预览失败：' + (e.message || e)) } finally { if (!silent) setPvBusy(false) }
   }
@@ -128,7 +134,7 @@ export default function SkillPanel({ pid = '', scriptId = '', shotId = '', scope
   const openNew = () => { setEdit({ ...EMPTY_EDIT }) }
   const openEdit = (s) => {
     const t = s.triggers || {}
-    setEdit({ id: s.id, name: s.name, kind: s.kind, summary: s.summary || '', body: s.body || '', anyText: (t.anyKeywords || []).join('，'), hasDialogue: t.hasDialogue === true ? 'true' : (t.hasDialogue === false ? 'false' : ''), formats: t.formats || [], mode: s.mode || 'auto', inject_at: s.inject_at || 'system_addon', origTriggers: t })
+    setEdit({ id: s.id, name: s.name, kind: s.kind, summary: s.summary || '', body: s.body || '', anyText: (t.anyKeywords || []).join('，'), hasDialogue: t.hasDialogue === true ? 'true' : (t.hasDialogue === false ? 'false' : ''), formats: t.formats || [], stagesText: (t.stages || []).join('，'), mode: s.mode || 'auto', inject_at: s.inject_at || 'system_addon', origTriggers: t })
   }
   const saveEdit = async () => {
     if (!edit || editBusy) return
@@ -137,12 +143,14 @@ export default function SkillPanel({ pid = '', scriptId = '', shotId = '', scope
     setEditBusy(true)
     try {
       const trig = { ...(edit.origTriggers || {}) }
-      delete trig.anyKeywords; delete trig.hasDialogue; delete trig.formats
+      delete trig.anyKeywords; delete trig.hasDialogue; delete trig.formats; delete trig.stages
       const kws = String(edit.anyText || '').split(/[,，、\n]/).map(x => x.trim()).filter(Boolean)
       if (kws.length) trig.anyKeywords = kws
       if (edit.hasDialogue === 'true') trig.hasDialogue = true
       if (edit.hasDialogue === 'false') trig.hasDialogue = false
       if (edit.formats && edit.formats.length) trig.formats = edit.formats
+      const stgs = String(edit.stagesText || '').split(/[,，、\n]/).map(x => x.trim()).filter(Boolean)
+      if (stgs.length) trig.stages = stgs
       const body = { id: edit.id || undefined, name: edit.name, kind: edit.kind, summary: edit.summary, body: edit.body, triggers: trig, mode: edit.mode, inject_at: edit.inject_at }
       const r = await post('/api/write-skills', body)
       toast(r && r.skill && r.skill.id && edit.id ? '已保存写法 SKILL' : '已新建写法 SKILL')
@@ -241,6 +249,12 @@ export default function SkillPanel({ pid = '', scriptId = '', shotId = '', scope
             })}
             <span className="ws-tip">生成格式限制（可不选）</span>
           </div>
+          {edit.kind === 'author' ? (
+            <div className="ws-form-row">
+              <input type="text" style={{ flex: '1 1 260px' }} placeholder="编剧阶段（premise / outline / script / revision / prose，用逗号分隔）" value={edit.stagesText} onChange={e => setEdit({ ...edit, stagesText: e.target.value })} />
+              <span className="ws-tip">只有对应阶段（AI 编剧大纲 / 写剧本 / 剧本医生）才注入</span>
+            </div>
+          ) : null}
           <textarea placeholder="写法正文（注入提示词写作纪律的正文，建议 60~160 字）" value={edit.body} onChange={e => setEdit({ ...edit, body: e.target.value })} />
         </div>
       )}
@@ -312,10 +326,12 @@ export default function SkillPanel({ pid = '', scriptId = '', shotId = '', scope
         <div className="ws-pv">
           <div className="ws-pv-h">
             <b>注入预览</b>
+            <button className={'pst-chipbtn' + (pvTask === 'prompt' ? ' on' : '')} style={{ height: 24, padding: '0 8px', fontSize: 11.5 }} onClick={() => { setPvTask('prompt'); refreshPreview(false, 'prompt') }}>按写提示词</button>
+            <button className={'pst-chipbtn' + (pvTask === 'author' ? ' on' : '')} style={{ height: 24, padding: '0 8px', fontSize: 11.5 }} onClick={() => { setPvTask('author'); refreshPreview(false, 'author') }} title="AI 编剧阶段（大纲 / 写剧本 / 剧本医生）会挂哪些 SKILL">按 AI 编剧</button>
             <span className="pst-chip ok">已发送 {String((pv.sent || []).length)} 条</span>
             <span className="pst-chip">未发送 {String((pv.skipped || []).length)} 条</span>
             <span className="pst-chip">约 {String(pv.chars || 0)} 字符</span>
-            <span className="ws-tip">本段判定：{pv.facts && pv.facts.hasDialogue ? '有对白' : '无对白'} · 说话人 {String((pv.facts && pv.facts.speakers) || 0)} · 格式 {(pv.facts && pv.facts.format) || '未设'} · 时长 {String((pv.facts && pv.facts.duration) || 0)}s</span>
+            <span className="ws-tip">{pv.task === 'author' ? '编剧阶段预览' : '本段判定：' + (pv.facts && pv.facts.hasDialogue ? '有对白' : '无对白') + ' · 说话人 ' + String((pv.facts && pv.facts.speakers) || 0) + ' · 格式 ' + ((pv.facts && pv.facts.format) || '未设') + ' · 时长 ' + String((pv.facts && pv.facts.duration) || 0) + 's'}{pv.facts && pv.facts.isMv ? ' · MV 项目' : ''}</span>
           </div>
           <div className="ws-pv-list">
             {(pv.sent || []).map(x => <div key={x.id}>✓ <b>{x.name}</b> · {x.mode === 'on' ? '手动开启' : x.reason}</div>)}

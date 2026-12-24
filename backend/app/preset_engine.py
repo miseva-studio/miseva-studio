@@ -94,7 +94,7 @@ GENRE_RULE_IDS = set(GENRE_RULE_MAP.values())
 # 创作方案里的动作强度选项 → 对应“动作强度”预设名
 ACTION_PRESET_NAME = {"R1": "克制写实", "R2": "强动作打斗", "R3": "玄幻大招"}
 
-BUDGET_CHARS = 5600
+BUDGET_CHARS = 7600
 _RISK_WORDS = ["自杀", "自残", "血腥", "砍头", "枪杀", "毒品", "色情", "裸体"]
 _CHECK_BY_ID = {str(c.get("id")): c for c in BUILTIN_CHECKS}
 
