@@ -54,6 +54,89 @@ async def _fetch_manifest(url):
 
 
 _UPDATE_TRUSTED_HOSTS = {"github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"}
+_UPDATE_PUBLIC_DEFAULT = "/.autodl/users/1/1122679"
+
+
+def _update_public_dir(app_s=None):
+    """AutoDL 公共文件目录（参考实例同路径）：实例内只读挂载；可用 settings app.update_public_dir 或环境变量 AISTUDIO_UPDATE_PUBLIC_DIR 覆盖。"""
+    a = app_s if isinstance(app_s, dict) else (db.get_setting("app", {}) or {})
+    cand = a.get("update_public_dir") or os.environ.get("AISTUDIO_UPDATE_PUBLIC_DIR") or _UPDATE_PUBLIC_DEFAULT
+    return str(cand or "").strip()
+
+
+def _sha256_file(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _public_update_source(app_s=None):
+    """读取公共文件目录里的 update-manifest.json + 对应升级包（本地文件）。
+    目录/清单不存在返回 None；清单或包不合法抛 RuntimeError。"""
+    from urllib.parse import urlparse
+    d = _update_public_dir(app_s)
+    if not d or not os.path.isdir(d):
+        return None
+    mpath = os.path.join(d, "update-manifest.json")
+    if not os.path.isfile(mpath):
+        return None
+    try:
+        mm = json.loads(open(mpath, encoding="utf-8").read())
+    except Exception:
+        raise RuntimeError("公共文件清单格式无效")
+    if not isinstance(mm, dict) or not str(mm.get("version") or "").strip():
+        raise RuntimeError("公共文件清单缺少版本号")
+    pkg_name = os.path.basename(urlparse(str(mm.get("url") or "")).path) or str(mm.get("file") or "")
+    if not pkg_name or pkg_name in (".", "..") or "/" in pkg_name or "\\" in pkg_name:
+        raise RuntimeError("公共文件清单缺少升级包文件名")
+    pkg = os.path.join(d, pkg_name)
+    if not os.path.isfile(pkg):
+        raise RuntimeError("公共文件缺少升级包：" + pkg_name)
+    if mm.get("size"):
+        try:
+            if int(mm.get("size")) != os.path.getsize(pkg):
+                raise RuntimeError("升级包大小与清单不一致")
+        except ValueError:
+            pass
+    sha = str(mm.get("sha256") or "").strip().lower()
+    if sha and _sha256_file(pkg) != sha:
+        raise RuntimeError("升级包 sha256 与清单不一致")
+    return {"source": "public", "manifest": mm, "manifest_path": mpath, "pkg_path": pkg, "pkg_name": pkg_name, "public_dir": d}
+
+
+async def _resolve_update(app_s, explicit_url=""):
+    """更新源解析：优先 AutoDL 公共文件目录，不可用再回退在线 manifest URL。"""
+    from urllib.parse import urlparse
+    url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
+    if explicit_url:
+        cfg_h = (urlparse(url).hostname or "").lower()
+        url = explicit_url
+        mu = urlparse(url)
+        mh = (mu.hostname or "").lower()
+        if mu.scheme != "https" or (mh not in _UPDATE_TRUSTED_HOSTS and mh != cfg_h):
+            raise RuntimeError("不受信任的升级清单地址")
+        mm = await _fetch_manifest(url)
+        return {"source": "remote", "manifest": mm if isinstance(mm, dict) else {}, "manifest_ref": url}
+    pub_err = ""
+    try:
+        pub = _public_update_source(app_s)
+        if pub:
+            return {"source": "public", "manifest": pub["manifest"], "manifest_ref": pub["manifest_path"],
+                    "pkg_path": pub["pkg_path"], "pkg_name": pub["pkg_name"], "public_dir": pub["public_dir"]}
+    except Exception as e:
+        pub_err = str(e)[:140]
+    if not url:
+        raise RuntimeError(("公共文件：" + pub_err) if pub_err else "未配置更新源（manifest URL）")
+    try:
+        mm = await _fetch_manifest(url)
+    except Exception as e:
+        if pub_err:
+            raise RuntimeError("公共文件：" + pub_err + "；在线源：" + str(e)[:100])
+        raise
+    return {"source": "remote", "manifest": mm if isinstance(mm, dict) else {}, "manifest_ref": url}
 
 
 @router.get("/api/update/check")
@@ -62,18 +145,19 @@ async def update_check():
     cur = app_s.get("version") or "0.1.0"
     url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
     out = {"current": cur, "latest": cur, "has_update": False, "notes": "", "url": "", "sha256": "", "title": "",
-           "checked_at": int(time.time() * 1000), "history": app_s.get("update_history") or [], "manifest": url, "error": ""}
-    if not url:
-        out["error"] = "未配置更新源（manifest URL）"
-        return out
+           "checked_at": int(time.time() * 1000), "history": app_s.get("update_history") or [], "manifest": url, "error": "",
+           "source": "", "pkg_file": "", "public_dir": ""}
     try:
-        mm = await _fetch_manifest(url)
+        res = await _resolve_update(app_s)
+        mm = res["manifest"]
         latest = str(mm.get("version") or cur)
         out.update({"latest": latest, "notes": mm.get("notes") or "", "url": mm.get("url") or "",
                     "sha256": mm.get("sha256") or "", "title": mm.get("title") or "",
-                    "has_update": latest != cur and _ver_tuple(latest) > _ver_tuple(cur)})
+                    "has_update": latest != cur and _ver_tuple(latest) > _ver_tuple(cur),
+                    "source": res.get("source") or "", "pkg_file": res.get("pkg_name") or "",
+                    "manifest": res.get("manifest_ref") or url, "public_dir": res.get("public_dir") or ""})
     except Exception as e:
-        out["error"] = "检查更新失败：" + str(e)[:140]
+        out["error"] = "检查更新失败：" + str(e)[:200]
     return out
 
 
@@ -81,59 +165,69 @@ async def update_check():
 async def update_apply(req: Request):
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
-    url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
     from urllib.parse import urlparse
     try:
         b = await req.json()
     except Exception:
         b = {}
-    if b.get("manifest"):
-        mu = urlparse(str(b["manifest"]))
-        mh = (mu.hostname or "").lower()
-        cfg_h = (urlparse(url).hostname or "").lower() if url else ""
-        if mu.scheme != "https" or (mh not in _UPDATE_TRUSTED_HOSTS and mh != cfg_h):
-            raise HTTPException(400, "不受信任的升级清单地址")
-        url = b["manifest"]
-    if not url:
-        raise HTTPException(400, "未配置更新源（manifest URL）")
+    b = b if isinstance(b, dict) else {}
     try:
-        mm = await _fetch_manifest(url)
+        res = await _resolve_update(app_s, explicit_url=str(b.get("manifest") or ""))
     except Exception as e:
-        raise HTTPException(502, "读取更新清单失败：" + str(e)[:140])
+        raise HTTPException(502, "读取更新清单失败：" + str(e)[:200])
+    mm = res["manifest"]
     latest = str(mm.get("version") or "")
-    pkg = mm.get("url") or ""
     if not latest or latest == cur or _ver_tuple(latest) <= _ver_tuple(cur):
         return {"ok": True, "changed": False, "version": cur}
-    if not pkg:
-        raise HTTPException(400, "清单未提供升级包地址（url）")
-    pu = urlparse(pkg)
-    ph = (pu.hostname or "").lower()
-    mh2 = (urlparse(url).hostname or "").lower()
-    if pu.scheme != "https" or (ph not in _UPDATE_TRUSTED_HOSTS and ph != mh2):
-        raise HTTPException(400, "清单中的升级包地址不受信任")
     tmp = "/tmp/aistudio_update_%d.tgz" % int(time.time())
-    try:
-        total = 0
-        async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
-            async with client.stream("GET", pkg) as r:
-                if r.status_code >= 400:
-                    raise RuntimeError("HTTP %d" % r.status_code)
-                with open(tmp, "wb") as f:
-                    async for chunk in r.aiter_bytes():
-                        total += len(chunk)
-                        if total > 200 * 1024 * 1024:
-                            raise RuntimeError("升级包过大")
-                        f.write(chunk)
-    except Exception as e:
-        raise HTTPException(502, "下载升级包失败：" + str(e)[:160])
+    if res.get("source") == "public":
+        pkg_local = res.get("pkg_path") or ""
+        if not pkg_local or not os.path.isfile(pkg_local):
+            raise HTTPException(400, "公共文件中的升级包不存在")
+        try:
+            import shutil
+            await asyncio.to_thread(shutil.copyfile, pkg_local, tmp)
+        except Exception as e:
+            raise HTTPException(500, "读取公共文件升级包失败：" + str(e)[:160])
+    else:
+        pkg = mm.get("url") or ""
+        if not pkg:
+            raise HTTPException(400, "清单未提供升级包地址（url）")
+        pu = urlparse(pkg)
+        ph = (pu.hostname or "").lower()
+        mh2 = (urlparse(res.get("manifest_ref") or "").hostname or "").lower()
+        if pu.scheme != "https" or (ph not in _UPDATE_TRUSTED_HOSTS and ph != mh2):
+            raise HTTPException(400, "清单中的升级包地址不受信任")
+        try:
+            total = 0
+            async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
+                async with client.stream("GET", pkg) as r:
+                    if r.status_code >= 400:
+                        raise RuntimeError("HTTP %d" % r.status_code)
+                    with open(tmp, "wb") as f:
+                        async for chunk in r.aiter_bytes():
+                            total += len(chunk)
+                            if total > 200 * 1024 * 1024:
+                                raise RuntimeError("升级包过大")
+                            f.write(chunk)
+        except Exception as e:
+            raise HTTPException(502, "下载升级包失败：" + str(e)[:160])
     sha = str(mm.get("sha256") or "").strip().lower()
     if sha:
-        import hashlib
-        h = await asyncio.to_thread(lambda: hashlib.sha256(open(tmp, "rb").read()).hexdigest())
+        h = await asyncio.to_thread(_sha256_file, tmp)
         if h.lower() != sha:
             try: os.remove(tmp)
             except Exception: pass
             raise HTTPException(400, "升级包校验失败（sha256 不匹配）")
+    try:
+        if mm.get("size") and int(mm.get("size")) != os.path.getsize(tmp):
+            try: os.remove(tmp)
+            except Exception: pass
+            raise HTTPException(400, "升级包大小与清单不一致")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
     def _extract():
         import tarfile
         try:
@@ -157,12 +251,13 @@ async def update_apply(req: Request):
         raise HTTPException(500, "解压升级包失败：" + str(e)[:160])
     a = db.get_setting("app", {}) or {}
     hist = a.get("update_history") or []
-    hist.insert(0, {"from": cur, "to": latest, "at": int(time.time() * 1000), "ok": True, "title": mm.get("title") or ""})
+    hist.insert(0, {"from": cur, "to": latest, "at": int(time.time() * 1000), "ok": True,
+                    "title": mm.get("title") or "", "source": res.get("source") or ""})
     a["update_history"] = hist[:30]
     a["version"] = latest
     db.set_setting("app", a)
     threading.Timer(1.2, lambda: os._exit(0)).start()
-    return {"ok": True, "changed": True, "version": latest, "restarting": True, "history": hist[:30]}
+    return {"ok": True, "changed": True, "version": latest, "restarting": True, "source": res.get("source") or "", "history": hist[:30]}
 
 
 # ---------------- system status / control ----------------

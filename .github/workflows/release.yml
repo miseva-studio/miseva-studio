@@ -34,4 +34,9 @@ jobs:
           NOTES="$(cat /tmp/notes.txt)"
           python3 deploy/make_release.py --version "$VERSION" --title "觅映 Miseva $VERSION" --notes "$NOTES" --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" --out "release/$VERSION" --source .
           ls -lh "release/$VERSION"
-          gh release create "$GITHUB_REF_NAME" "release/$VERSION/aistudio-$VERSION.tgz" "release/$VERSION/update-manifest.json" --title "觅映 Miseva $VERSION" --notes "$NOTES" --verify-tag
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "release/$VERSION/aistudio-$VERSION.tgz" "release/$VERSION/update-manifest.json" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "觅映 Miseva $VERSION" --notes "$NOTES"
+          else
+            gh release create "$GITHUB_REF_NAME" "release/$VERSION/aistudio-$VERSION.tgz" "release/$VERSION/update-manifest.json" --title "觅映 Miseva $VERSION" --notes "$NOTES" --verify-tag
+          fi
