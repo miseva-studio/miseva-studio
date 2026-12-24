@@ -7,9 +7,11 @@ import TakeCompareModal from '../director/TakeCompareModal.jsx'
 import PromptRichView from './PromptRichView.jsx'
 import SkillPanel from './SkillPanel.jsx'
 import '../directorDesk.css'
+import '../directorMatrix.css'
 import '../writeSkills.css'
 
 /* 短剧工作室 · 导演台：段落 + 资产卡 + 提示词 + 模型/显存推荐 + 多版本选片 */
+const MATRIX_FILTERS = [['all', '全部'], ['missing', '缺提示词'], ['stale', '提示词待更新'], ['video', '成片需更新'], ['archive', '档案待复核'], ['issue', '有错误/提醒']]
 const IMG_N = 9, AUD_N = 3, VID_N = 3
 const emptySlots = () => ({ img: Array(IMG_N).fill(''), aud: Array(AUD_N).fill(''), vid: Array(VID_N).fill('') })
 const stripExt = (s) => String(s || '').replace(/\.[^.]+$/, '')
@@ -182,6 +184,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const [stylePresetName, setStylePresetName] = useState('')
   const [checkAllOpen, setCheckAllOpen] = useState(false)
   const [matrixOpen, setMatrixOpen] = useState(false)
+  const [matrixFilter, setMatrixFilter] = useState('all')
+  const [batchBusy, setBatchBusy] = useState('')
   const [takeOpen, setTakeOpen] = useState(false)
   const [prepareOpen, setPrepareOpen] = useState(false)
   const [prepareBusy, setPrepareBusy] = useState(false)
@@ -1296,12 +1300,22 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
         if (hit && hit.compatible === false) issues.push({ level: 'warn', message: '主模型与工作流不匹配：' + (hit.reason || '') })
       }
     }
+    const stalePrompt = String(sh?.prompt_stale || '')
+    const staleVideoRaw = String(sh?.video_stale || '')
+    const hasChosen = !!p.chosenTakeId
+    const videoStale = staleVideoRaw || (hasChosen && stalePrompt ? '提示词已更新，现有成片需重新生成' : '')
+    const archiveReview = /故事档案/.test(stalePrompt + ' ' + staleVideoRaw)
+    if (sh) {
+      if (stalePrompt) issues.push({ level: 'warn', message: '提示词待更新：' + stalePrompt })
+      if (staleVideoRaw) issues.push({ level: 'warn', message: '成片需更新：' + staleVideoRaw })
+      else if (hasChosen && stalePrompt) issues.push({ level: 'warn', message: '成片需更新：提示词已更新，现有成片需重新生成' })
+    }
     return {
       id: g.id, idx: g.idx || (i + 1), title: g.title || (sh && sh.title) || ('片段 ' + (i + 1)),
       duration: g.duration || (sh && sh.duration) || '', shotId: sh?.id || '', status: sh?.status || 'idle',
       prompt: pr, params: p, slots: sl, locked: !!sh?.prompt_locked,
       review: p.review === 'accepted' ? 'accepted' : (p.review === 'rework' ? 'rework' : 'pending'), notes: p.notes || '', issues,
-      imgN, audN, vidN, hasChosen: !!p.chosenTakeId,
+      imgN, audN, vidN, hasChosen, promptStale: stalePrompt, videoStale, archiveReview, promptLocked: !!sh?.prompt_locked,
     }
   }), [segList, myShots, cat])
   const epStats = useMemo(() => ({
@@ -1313,6 +1327,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     pending: epRows.filter(r => r.review !== 'accepted').length,
     locked: epRows.filter(r => r.locked).length,
     withChosen: epRows.filter(r => r.hasChosen).length,
+    promptStale: epRows.filter(r => !!r.promptStale).length,
+    videoStale: epRows.filter(r => !!r.videoStale).length,
+    archiveReview: epRows.filter(r => !!r.archiveReview).length,
     badRows: epRows.filter(r => r.issues.some(x => x.level === 'error' || x.level === 'warn')).length,
   }), [epRows])
   /* 选片弹窗「下一待批段」：按段顺序找下一个尚未通过的段（跳完一轮回到前面） */
@@ -1322,6 +1339,49 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     const order = ci >= 0 ? [...epRows.slice(ci + 1), ...epRows.slice(0, ci)] : epRows
     return order.find(r => r.review !== 'accepted') || null
   }, [epRows, seg?.id])
+
+  /* 总览矩阵筛选 + 批量重生成（只对当前筛选的段） */
+  const matrixRows = useMemo(() => epRows.filter(r => {
+    if (matrixFilter === 'missing') return !r.prompt.trim()
+    if (matrixFilter === 'stale') return !!r.promptStale
+    if (matrixFilter === 'video') return !!r.videoStale
+    if (matrixFilter === 'archive') return !!r.archiveReview
+    if (matrixFilter === 'issue') return r.issues.some(x => x.level === 'error' || x.level === 'warn')
+    return true
+  }), [epRows, matrixFilter])
+  const matrixPromptTargets = useMemo(() => matrixRows.filter(r => r.shotId && !r.locked && r.status !== 'generating' && (!r.prompt.trim() || !!r.promptStale)), [matrixRows])
+  const matrixVideoTargets = useMemo(() => matrixRows.filter(r => r.shotId && !!r.prompt.trim() && !!r.videoStale && r.status !== 'generating'), [matrixRows])
+  const matrixBatchPrompt = async () => {
+    if (batchBusy || !cur || !cur.id) return
+    const ids = matrixPromptTargets.map(r => r.shotId)
+    if (!ids.length) { toast('当前筛选下没有需要重生成提示词的段（缺提示词或待更新且未锁稿）'); return }
+    const lockedN = matrixRows.filter(r => r.locked && (!r.prompt.trim() || r.promptStale)).length
+    const ok = remOn('billing') ? await uiConfirm(`批量生成提示词：将为 ${ids.length} 段生成提示词${lockedN ? `（已锁稿 ${lockedN} 段自动跳过）` : ''}。\n使用当前写作模型，在线模型会产生接口费用，逐段处理需要等待。确认开始？`, '开始生成') : true
+    if (!ok) return
+    setBatchBusy('p')
+    try {
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/prompt-generate`, { shot_ids: ids })
+      toast(r.count ? `已提交批量生成提示词任务（${r.count} 段），可在任务中心查看进度` : (r.note || '没有需要处理的段'))
+      if (reload) reload()
+    } catch (e) { toast('批量生成提示词失败：' + (e.message || e)) }
+    finally { setBatchBusy('') }
+  }
+  const matrixBatchVideo = async () => {
+    if (batchBusy || !cur || !cur.id) return
+    const ids = matrixVideoTargets.map(r => r.shotId)
+    if (!ids.length) { toast('当前筛选下没有「成片需更新」的段'); return }
+    const n = Math.min(12, ids.length)
+    const ok = remOn('billing') ? await uiConfirm(`批量重新出片：将对 ${n} 段（成片需更新）提交视频生成${ids.length > 12 ? '（一次最多 12 段，其余请再次点击）' : '（每段生成 1 条新版本，原采用版本会保留）'}。\n沿用各段当前出片口与工作流参数；云端接口会按量计费，本机出片会占用显卡并需要等待。确认开始？`, '开始出片') : true
+    if (!ok) return
+    setBatchBusy('v')
+    try {
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/video-generate`, { shot_ids: ids.slice(0, 12), force: true })
+      const errs = r.errors || []
+      toast(`已提交 ${r.count} 段重新出片${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${errs.length ? `，${errs.length} 段提交失败：${errs[0].error}` : ''}，到「任务中心」看进度`)
+      if (reload) await reload()
+    } catch (e) { toast('批量重新出片失败：' + (e.message || e)) }
+    finally { setBatchBusy('') }
+  }
   const buildEpisodeData = () => ({
     project_id: pid, script_id: cur?.id || '', episode: epLabel, exported_at: new Date().toISOString(),
     stats: epStats,
@@ -1619,7 +1679,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               <div className="dd-menu dd-topmenu">
                 <button onClick={() => { setTopMenu(''); inheritPrev() }}>继承上一段参数</button>
                 <button onClick={() => { setTopMenu(''); setAdvOpen(true) }}>高级参数</button>
-                <button onClick={() => { setTopMenu(''); setMatrixOpen(true) }}>分镜总览矩阵</button>
+                <button onClick={() => { setTopMenu(''); setMatrixFilter('all'); setMatrixOpen(true) }}>分镜总览矩阵</button>
+              <button onClick={() => { setTopMenu(''); setMatrixFilter(epStats.archiveReview ? 'archive' : (epStats.promptStale ? 'stale' : (epStats.videoStale ? 'video' : 'all'))); setMatrixOpen(true) }} title="打开总览矩阵并筛出：档案待复核 / 提示词待更新 / 成片需更新">待复核 · 待更新筛选</button>
                 <button onClick={() => { setTopMenu(''); setCheckAllOpen(true) }}>本集提示词体检</button>
                 <button onClick={() => { setTopMenu(''); exportEpisode('txt') }}>导出本集出片清单 TXT</button>
                 <button onClick={() => { setTopMenu(''); exportEpisode('json') }}>导出本集出片清单 JSON</button>
@@ -2492,7 +2553,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               {!epRows.length && <div className="dd-pop-empty">当前集还没有段落</div>}
             </div>
             <div className="dd-modal-foot">
-              <button className="dd-btn" onClick={() => { setCheckAllOpen(false); setMatrixOpen(true) }}>分镜总览矩阵</button>
+              <button className="dd-btn" onClick={() => { setCheckAllOpen(false); setMatrixFilter('all'); setMatrixOpen(true) }}>分镜总览矩阵</button>
               <button className="dd-btn" onClick={() => exportEpisode('json')}>导出 JSON</button>
               <button className="dd-btn primary" onClick={() => exportEpisode('txt')}>导出 TXT</button>
               <button className="dd-btn" onClick={() => setCheckAllOpen(false)}>关闭</button>
@@ -2514,31 +2575,52 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
               <span className="dd-chip ok">已通过 {epStats.accepted}</span>
               <span className="dd-chip run">待审核 {epStats.pending}</span>
               <span className="dd-chip">缺提示词 {epStats.noPrompt}</span>
+              {epStats.promptStale ? <span className="dd-chip warn">提示词待更新 {epStats.promptStale}</span> : null}
+              {epStats.videoStale ? <span className="dd-chip warn">成片需更新 {epStats.videoStale}</span> : null}
+              {epStats.archiveReview ? <span className="dd-chip warn">档案待复核 {epStats.archiveReview}</span> : null}
               <span className="dd-chip">已锁稿 {epStats.locked}</span>
               <span className="dd-chip">有采用版本 {epStats.withChosen}</span>
-              <span className="dd-readonly">只读总览 · 点行跳转</span>
+              <span className="dd-readonly">点行跳转 · 支持筛选与批量重生成</span>
+            </div>
+            <div className="dd-matrix-filters">
+              {MATRIX_FILTERS.map(([k, lb]) => (
+                <button key={k} className={'dd-filter' + (matrixFilter === k ? ' on' : '')} onClick={() => setMatrixFilter(k)}>
+                  {lb}{k === 'missing' ? ' ' + epStats.noPrompt : k === 'stale' ? ' ' + epStats.promptStale : k === 'video' ? ' ' + epStats.videoStale : k === 'archive' ? ' ' + epStats.archiveReview : ''}
+                </button>
+              ))}
+              <span className="dd-readonly">显示 {matrixRows.length} / {epRows.length}</span>
+              <span className="dd-grow" />
+              <button className="dd-btn" disabled={!!batchBusy || !matrixPromptTargets.length} onClick={matrixBatchPrompt}
+                title="对当前筛选里缺提示词 / 提示词待更新且未锁稿的段提交批量生成（在线模型会计费）">
+                {batchBusy === 'p' ? '提交中…' : `批量生成提示词${matrixPromptTargets.length ? '（' + matrixPromptTargets.length + '）' : ''}`}
+              </button>
+              <button className="dd-btn" disabled={!!batchBusy || !matrixVideoTargets.length} onClick={matrixBatchVideo}
+                title="对当前筛选里「成片需更新」且有提示词的段提交重新出片（保留原采用版本；一次最多 12 段）">
+                {batchBusy === 'v' ? '提交中…' : `批量重新出片${matrixVideoTargets.length ? '（' + matrixVideoTargets.length + '）' : ''}`}
+              </button>
             </div>
             <div className="dd-matrix">
               <div className="dd-matrix-head">
                 <span>段</span><span>标题</span><span>时长</span><span>提示词</span><span>资产 图/音/视</span><span>审核</span><span>版本</span><span>状态</span><span>体检</span>
               </div>
-              {epRows.map(r => {
+              {matrixRows.map(r => {
                 const lv = r.issues.some(x => x.level === 'error') ? 'error' : r.issues.some(x => x.level === 'warn') ? 'warn' : r.issues.length ? 'info' : 'ok'
                 return (
-                  <button key={r.id} className={'dd-matrix-row' + (seg && r.id === seg.id ? ' on' : '')} onClick={() => { setSelId(r.id); setMatrixOpen(false) }}>
+                  <button key={r.id} className={'dd-matrix-row' + (seg && r.id === seg.id ? ' on' : '')} onClick={() => { setSelId(r.id); setMatrixOpen(false) }}
+                    title={[r.promptStale ? '提示词待更新：' + r.promptStale : '', r.videoStale ? '成片需更新：' + r.videoStale : '', r.archiveReview ? '档案待复核' : ''].filter(Boolean).join('\n') || undefined}>
                     <span className="dd-matrix-no">{String(r.idx).padStart(2, '0')}</span>
                     <span className="dd-matrix-title" title={r.title || ''}>{r.title}</span>
                     <span>{r.duration ? r.duration + 's' : '—'}</span>
-                    <span>{r.prompt ? r.prompt.length + '字' + (r.locked ? '·锁' : '') : '—'}</span>
+                    <span>{r.prompt ? r.prompt.length + '字' + (r.locked ? '·锁' : '') + (r.promptStale ? '·待更' : '') : '缺'}</span>
                     <span>{r.imgN}/{r.audN}/{r.vidN}</span>
                     <span className={'dd-matrix-rv ' + (r.review === 'accepted' ? 'ok' : 'wa')}>{r.review === 'accepted' ? '已通过' : '待审核'}</span>
                     <span>{r.hasChosen ? '已采用' : '—'}</span>
-                    <span>{r.hasChosen ? '已出片' : (STATUS_LABEL[r.status] || '待生成')}</span>
+                    <span className={r.videoStale ? 'dd-stale' : ''}>{r.archiveReview ? '档案·' : ''}{r.videoStale ? '成片待更' : (r.hasChosen ? '已出片' : (STATUS_LABEL[r.status] || '待生成'))}</span>
                     <span className={'dd-matrix-lv lv-' + lv}>{lv === 'ok' ? '通过' : (lv === 'error' ? '错误' : lv === 'warn' ? '提醒' : '提示') + ' ' + r.issues.length}</span>
                   </button>
                 )
               })}
-              {!epRows.length && <div className="dd-pop-empty">当前集还没有段落</div>}
+              {!matrixRows.length && <div className="dd-pop-empty">{epRows.length ? '当前筛选没有匹配的段落' : '当前集还没有段落'}</div>}
             </div>
             <div className="dd-modal-foot">
               <button className="dd-btn" onClick={() => { setMatrixOpen(false); setCheckAllOpen(true) }}>提示词体检</button>

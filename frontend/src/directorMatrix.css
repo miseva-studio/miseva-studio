@@ -1,0 +1,11 @@
+/* 导演台 · 分镜总览矩阵：筛选（缺提示词 / 提示词待更新 / 成片需更新 / 档案待复核 / 有错误提醒）+ 批量重生成 */
+.dd-matrix-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0 2px}
+.dd-filter{height:26px;padding:0 10px;border-radius:999px;border:1px solid #22344f;background:#0b0c12;color:#9fb4c9;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.dd-filter:hover{background:#141a28;color:#dbe9ff}
+.dd-filter.on{background:rgba(76,141,255,.18);border-color:rgba(76,141,255,.55);color:#cfe3ff;font-weight:600}
+.dd-matrix-filters .dd-grow{flex:1 1 auto}
+.dd-matrix-filters .dd-btn{height:26px;padding:0 9px;font-size:11.5px}
+.dd-matrix-row .dd-stale{color:#ffd08a;font-weight:600}
+body.light .dd-filter{background:#fff;border-color:#dbe2ee;color:#4c5b73}
+body.light .dd-filter.on{background:#e9f1ff;border-color:#b9d0fb;color:#1b4fd1}
+body.light .dd-matrix-row .dd-stale{color:#a16207}
