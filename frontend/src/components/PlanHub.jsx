@@ -29,7 +29,7 @@ const EXPERT_ROLE_ROWS = [
   ['prompt', '提示词', '镜头提示词生成 / 修正、资产提取与优化'],
   ['video', '视频与声音', '动作、审片等视频相关 Agent'],
 ]
-const RES_OPTIONS = [['', '未设（跟随导演台）'], ['480p', '480p'], ['720p', '720p'], ['1080p', '1080p']]
+const RES_OPTIONS = [['', '未设（跟随导演台）'], ['480p', '480p（约 0.4 百万像素）'], ['720p', '720p（约 0.9 百万像素）'], ['1080p', '1080p（约 2 百万像素）']]
 const SEED_MODES = [['', '未设'], ['固定', '固定'], ['随机', '随机']]
 const EMPTY_DRAFT = { workType: '', aspect: '9:16', aspects: ['9:16'], language: 'inherit', region: '', videoModel: '', promptModel: '', format: 'ref2va', aesthetic: 'free', styleNote: '', visualBrief: '', promptBrief: '', episodeGuide: '', action: 'none', seam: 'auto', promptStyle: 'auto', promptNote: '', output: {}, expertMap: {} }
 
@@ -425,7 +425,7 @@ export default function PlanHub(props) {
               <input className="pst-input" value={(draft.output && draft.output.seed) || ''} onChange={e => applyOut({ seed: e.target.value })} placeholder="留空自动抽取" maxLength={16} />
             </div>
           </div>
-          <div className="pst-hint">这里是方案级出片偏好；每段真正的出片参数（模型、分辨率、步数、LoRA、超分等）仍在「导演台」按段保存与覆盖。</div>
+          <div className="pst-hint">这里是方案级出片偏好：新建或未单独保存参数的段，在导演台会自动继承（工作流、画幅、分辨率、时长、步数、种子模式与种子）；导演台仍可按段单独修改并保存，修改后以段参数为准。</div>
         </>
       ))}
 

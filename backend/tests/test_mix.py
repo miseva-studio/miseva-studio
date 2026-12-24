@@ -128,3 +128,19 @@ def test_mix_endpoint_without_takes(client):
     db.execute("DELETE FROM shot_takes WHERE shot_id IN (?,?)", ("sh_mix1", "sh_mix2"))
     r = client.post("/api/scripts/%s/post/mix" % sid, json={})
     assert r.status_code == 400 and "没有可混音" in r.json().get("detail", "")
+
+def test_mix_keep_resolution(client):
+    from app import db
+    from app.common import create_task
+    from app.routers import post as post_mod
+    pid, sid = _seed(pid="p_mix3", sid="s_mix3")
+    tid = create_task(pid, "canvas", {"kind": "post_mix", "script_id": sid, "count": 2})
+    opts = post_mod._mix_opts({"keep_resolution": True, "embed_subtitles": False})
+    asyncio.new_event_loop().run_until_complete(post_mod._run_mix(tid, pid, sid, opts, "原分辨率.mp4"))
+    t = db.one("SELECT * FROM tasks WHERE id=?", (tid,))
+    assert t["status"] == "done", t.get("error")
+    res = json.loads(t.get("result") or "{}")
+    out = os.path.join(post_mod.cfg.ASSET_DIR, res["path"])
+    r = subprocess.run(["/usr/bin/ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", out], capture_output=True, text=True, timeout=20)
+    w, h = [int(x) for x in (r.stdout or "0,0").strip().split(",")[:2]]
+    assert (w, h) == (320, 180)

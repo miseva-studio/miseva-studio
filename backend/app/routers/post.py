@@ -54,11 +54,25 @@ def _clean_ref(raw):
             "url": str(raw.get("url") or "")[:600], "file": str(raw.get("file") or "")[:300]}
 
 
+def _clean_refs(raw):
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for sp, v in list(raw.items())[:30]:
+        if not isinstance(v, dict):
+            continue
+        r = _clean_ref(v)
+        if r.get("url") or r.get("assetId"):
+            out[str(sp)[:24]] = r
+    return out
+
+
 def _proj_post(pid):
     v = db.get_setting("post_" + str(pid or ""), {}) or {}
     if not isinstance(v, dict):
         v = {}
-    return {"music": _clean_media(v.get("music"), project=None), "ambience": _clean_media(v.get("ambience"), project=None), "voice_ref": _clean_ref(v.get("voice_ref"))}
+    return {"music": _clean_media(v.get("music"), project=None), "ambience": _clean_media(v.get("ambience"), project=None),
+            "voice_ref": _clean_ref(v.get("voice_ref")), "voice_refs": _clean_refs(v.get("voice_refs"))}
 
 
 def _audio_assets(pid, limit=80):
@@ -242,6 +256,7 @@ def _shot_view(shot):
         "ambience": _media_effective("ambience", post.get("ambience"), proj),
         "project_post": proj,
         "voice_ref": proj.get("voice_ref") or {},
+        "voice_refs": proj.get("voice_refs") or {},
         "audio_assets": _audio_assets(pid),
         "tone_options": TONE_OPTIONS,
     }
@@ -281,7 +296,7 @@ def _episode_view(sid):
             "has_video": bool(ch), "review": str(p.get("review") or "pending"),
         })
     return {"script_id": sid, "project_id": pid, "title": sc.get("title") or "", "shots": shots,
-            "project_post": proj, "voice_ref": proj.get("voice_ref") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
+            "project_post": proj, "voice_ref": proj.get("voice_ref") or {}, "voice_refs": proj.get("voice_refs") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
 
 
 # ---------------- 读 ----------------
@@ -758,8 +773,8 @@ async def post_tts_workflows():
     return {"workflows": await _tts_wf_items()}
 
 
-def _voice_ref_resolve(pid, body=None):
-    """优先级：请求里指定的参考音频 > 项目后期设置的音色参考（voice_ref）。返回 url 或空串。"""
+def _voice_ref_resolve(pid, body=None, speaker=""):
+    """优先级：请求里指定的参考音频 > 该说话人的专属音色参考 > 项目默认音色参考。返回 url 或空串。"""
     b = body if isinstance(body, dict) else {}
     aid = str(b.get("ref_asset_id") or "").strip()
     if aid:
@@ -769,7 +784,17 @@ def _voice_ref_resolve(pid, body=None):
     rurl = str(b.get("ref_url") or "").strip()
     if rurl:
         return rurl[:600]
-    vr = _proj_post(pid).get("voice_ref") or {}
+    pj = _proj_post(pid)
+    sp = str(speaker or "").strip()[:24]
+    if sp:
+        vr = (pj.get("voice_refs") or {}).get(sp) or {}
+        if vr.get("url"):
+            return vr["url"]
+        if vr.get("assetId"):
+            a = _audio_asset(vr["assetId"])
+            if a and a.get("url"):
+                return a["url"]
+    vr = pj.get("voice_ref") or {}
     if vr.get("url"):
         return vr["url"]
     if vr.get("assetId"):
@@ -793,25 +818,43 @@ async def post_voice_ref_pick(pid: str, req: Request):
     raw = db.get_setting("post_" + pid, {}) or {}
     if not isinstance(raw, dict):
         raw = {}
+    sp = str(b.get("speaker") or "").strip()[:24]
     action = str(b.get("action") or "pick")
     if action == "clear":
+        if sp:
+            refs = raw.get("voice_refs") if isinstance(raw.get("voice_refs"), dict) else {}
+            refs = dict(refs)
+            old = _clean_ref(refs.pop(sp, None))
+            _voice_rm_file(old)
+            raw["voice_refs"] = refs
+            db.set_setting("post_" + pid, raw)
+            return {"ok": True, "voice_ref": _clean_ref(raw.get("voice_ref")), "voice_refs": _clean_refs(refs), "speaker": sp}
         old = _clean_ref(raw.get("voice_ref"))
         _voice_rm_file(old)
         raw.pop("voice_ref", None)
         db.set_setting("post_" + pid, raw)
-        return {"ok": True, "voice_ref": {}}
+        return {"ok": True, "voice_ref": {}, "voice_refs": _clean_refs(raw.get("voice_refs"))}
     a = _audio_asset(str(b.get("asset_id") or b.get("assetId") or ""))
     if not a:
         raise HTTPException(400, "请选择素材库里的音频素材作为音色参考")
+    item = {"assetId": a["assetId"], "name": a["name"], "url": a["url"], "file": "", "at": int(time.time() * 1000)}
+    if sp:
+        refs = raw.get("voice_refs") if isinstance(raw.get("voice_refs"), dict) else {}
+        refs = dict(refs)
+        _voice_rm_file(_clean_ref(refs.get(sp)))
+        refs[sp] = item
+        raw["voice_refs"] = refs
+        db.set_setting("post_" + pid, raw)
+        return {"ok": True, "voice_ref": _clean_ref(raw.get("voice_ref")), "voice_refs": _clean_refs(refs), "speaker": sp, "item": _clean_ref(item)}
     old = _clean_ref(raw.get("voice_ref"))
     _voice_rm_file(old)
-    raw["voice_ref"] = {"assetId": a["assetId"], "name": a["name"], "url": a["url"], "file": "", "at": int(time.time() * 1000)}
+    raw["voice_ref"] = item
     db.set_setting("post_" + pid, raw)
-    return {"ok": True, "voice_ref": _clean_ref(raw["voice_ref"])}
+    return {"ok": True, "voice_ref": _clean_ref(raw["voice_ref"]), "voice_refs": _clean_refs(raw.get("voice_refs"))}
 
 
 @router.post("/api/projects/{pid}/post/voice-ref/upload")
-async def post_voice_ref_upload(pid: str, file: UploadFile = File(...)):
+async def post_voice_ref_upload(pid: str, file: UploadFile = File(...), speaker: str = Form("")):
     """上传一段参考人声（建议 3~15 秒清晰单人说话），存作本项目的音色参考。"""
     if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
         raise HTTPException(404, "项目不存在")
@@ -835,8 +878,18 @@ async def post_voice_ref_upload(pid: str, file: UploadFile = File(...)):
     raw = db.get_setting("post_" + pid, {}) or {}
     if not isinstance(raw, dict):
         raw = {}
+    sp = str(speaker or "").strip()[:24]
+    item = {"assetId": "", "name": orig[:120], "url": "/media/" + rel, "file": rel, "dur": dur, "at": int(time.time() * 1000)}
+    if sp:
+        refs = raw.get("voice_refs") if isinstance(raw.get("voice_refs"), dict) else {}
+        refs = dict(refs)
+        _voice_rm_file(_clean_ref(refs.get(sp)))
+        refs[sp] = item
+        raw["voice_refs"] = refs
+        db.set_setting("post_" + pid, raw)
+        return {"ok": True, "voice_ref": _clean_ref(raw.get("voice_ref")), "voice_refs": _clean_refs(refs), "speaker": sp, "item": _clean_ref(item), "dur": dur}
     _voice_rm_file(_clean_ref(raw.get("voice_ref")))
-    raw["voice_ref"] = {"assetId": "", "name": orig[:120], "url": "/media/" + rel, "file": rel, "dur": dur, "at": int(time.time() * 1000)}
+    raw["voice_ref"] = item
     db.set_setting("post_" + pid, raw)
     return {"ok": True, "voice_ref": _clean_ref(raw["voice_ref"]), "dur": dur}
 
@@ -924,12 +977,12 @@ async def post_voice_generate(sid: str, req: Request):
         raise HTTPException(400, "请选择一个可用的配音工作流（如 IndexTTS 2.5 零样本克隆）")
     if not wf.get("runnable"):
         raise HTTPException(400, "这个配音工作流当前不可运行（缺节点或模型）")
-    ref_url = _voice_ref_resolve(pid, b)
+    ref_url = _voice_ref_resolve(pid, b, line.get("speaker") or "")
     if not ref_url:
         raise HTTPException(400, "请先设置音色参考音频（从素材库选或上传一段 3~15 秒清晰人声）")
     tid = create_task(pid, "workflow", {"kind": "post_voice", "shot_id": sid, "idx": idx, "workflow": wid, "prompt": text[:80]})
     asyncio.create_task(_run_post_voice(tid, pid, wid, text, ref_url, sid, idx))
-    return {"ok": True, "task_id": tid, "idx": idx, "workflow_id": wid, "text": text, "ref": ref_url}
+    return {"ok": True, "task_id": tid, "idx": idx, "workflow_id": wid, "text": text, "ref": ref_url, "speaker": line.get("speaker") or ""}
 
 
 # ---------------- 混音导出：成片 + 逐句配音 + 配乐 + 环境音（+ 可选软字幕轨） ----------------
@@ -978,6 +1031,20 @@ def _probe_av(path):
         return 0.0, False
 
 
+def _probe_size(path):
+    """读首个视频流的宽高（向下取偶），失败回退 1280x720。"""
+    try:
+        pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path],
+                            capture_output=True, text=True, timeout=20)
+        parts = (pr.stdout or "").strip().split(",")
+        w, h = int(float(parts[0])), int(float(parts[1]))
+        if w >= 64 and h >= 64:
+            return (w - w % 2, h - h % 2)
+    except Exception:
+        pass
+    return (1280, 720)
+
+
 def _mix_opts(b):
     b = b if isinstance(b, dict) else {}
     def _f(k, d, lo=0.0, hi=3.0):
@@ -993,6 +1060,7 @@ def _mix_opts(b):
         "music_volume": _f("music_volume", 0.35),
         "ambience_volume": _f("ambience_volume", 0.5),
         "embed_subtitles": bool(b.get("embed_subtitles")) if b.get("embed_subtitles") is not None else True,
+        "keep_resolution": bool(b.get("keep_resolution")) if b.get("keep_resolution") is not None else False,
     }
 
 
@@ -1058,6 +1126,8 @@ async def _run_mix(tid, pid, sid, opts, name):
         if not segs:
             raise RuntimeError("没有可混音的成片：请先出片并在选片采用" + ("，且通过本段审核" if opts.get("only_accepted") else "") + ("；" + "、".join(plan["skipped"][:5]) if plan.get("skipped") else ""))
         W, H, FPS = 1280, 720, 24
+        if opts.get("keep_resolution"):
+            W, H = _probe_size(segs[0]["path"])
         inputs, fc = [], []
 
         def add_in(path, loop=False):

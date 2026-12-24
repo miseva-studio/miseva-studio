@@ -140,3 +140,41 @@ def test_voice_ref_and_generate(client, monkeypatch):
     vc = v["dialogue"]["lines"][0]["voice"]
     assert vc["source"] == "tts" and vc["assetId"] == aid2 and vc["url"] == "/media/test_audio/out_voice.mp3" and vc["name"] == "ai_voice_0.mp3"
     assert not v["dialogue"]["lines"][1].get("voice")
+
+def test_speaker_voice_refs(client, monkeypatch):
+    from app import db, config as cfgmod, workflows
+    from app.routers import post as post_mod
+    pid, sid, seg, shot = _seed(pid="p_tts4", sid="s_tts4", seg="seg_tts4", shot="sh_tts4")
+    d = os.path.join(cfgmod.ASSET_DIR, "test_audio")
+    os.makedirs(d, exist_ok=True)
+    for aid, rel in (("as_tts_def", "test_audio/ref_def.mp3"), ("as_tts_hei", "test_audio/ref_hei.mp3")):
+        with open(os.path.join(cfgmod.ASSET_DIR, rel), "wb") as f:
+            f.write(b"ID3" + b"\x00" * 16)
+        _add_asset(pid, aid, rel, name=aid + ".mp3")
+    client.post("/api/projects/%s/post/voice-ref" % pid, json={"action": "pick", "asset_id": "as_tts_def"})
+    r = client.post("/api/projects/%s/post/voice-ref" % pid, json={"action": "pick", "asset_id": "as_tts_hei", "speaker": "黑衣人"}).json()
+    assert r["ok"] and r["voice_refs"]["黑衣人"]["assetId"] == "as_tts_hei" and r["voice_ref"]["assetId"] == "as_tts_def"
+    pr = client.get("/api/projects/%s/post" % pid).json()
+    assert pr["voice_refs"]["黑衣人"]["url"] == "/media/test_audio/ref_hei.mp3" and pr["voice_ref"]["assetId"] == "as_tts_def"
+    client.post("/api/projects/%s/post" % pid, json={"music": {"enabled": True, "prompt": "p"}})
+    assert client.get("/api/projects/%s/post" % pid).json()["voice_refs"]["黑衣人"]["assetId"] == "as_tts_hei"
+    assert post_mod._voice_ref_resolve(pid, None, "林岚") == "/media/test_audio/ref_def.mp3"
+    assert post_mod._voice_ref_resolve(pid, None, "黑衣人") == "/media/test_audio/ref_hei.mp3"
+    client.post("/api/projects/%s/post/voice-ref" % pid, json={"action": "clear", "speaker": "黑衣人"})
+    assert post_mod._voice_ref_resolve(pid, None, "黑衣人") == "/media/test_audio/ref_def.mp3"
+    up = client.post("/api/projects/%s/post/voice-ref/upload" % pid, data={"speaker": "林岚"}, files={"file": ("lin.wav", b"RIFF" + b"\x00" * 32, "audio/wav")}).json()
+    assert up["ok"] and up["speaker"] == "林岚" and up["voice_refs"]["林岚"]["url"].startswith("/media/post/voice_ref/%s/" % pid) and up["item"]["name"] == "lin.wav"
+
+    async def fake_cat():
+        return [{"id": "idxtts-clone", "name": "TTS", "use": "audio", "category": "", "required": {"audios": 1}, "runnable": True}]
+
+    monkeypatch.setattr(workflows, "catalog", fake_cat)
+
+    async def fake_run(tid, wid, pid2, params):
+        db.execute("UPDATE tasks SET status='failed', error='stub' WHERE id=?", (tid,))
+
+    monkeypatch.setattr(workflows, "run_workflow", fake_run)
+    r0 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 0, "workflow_id": "idxtts-clone"}).json()
+    assert r0["ok"] and r0["ref"] == up["item"]["url"] and r0["speaker"] == "林岚"
+    r1 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 1, "workflow_id": "idxtts-clone"}).json()
+    assert r1["ok"] and r1["ref"] == "/media/test_audio/ref_def.mp3" and r1["speaker"] == "黑衣人"

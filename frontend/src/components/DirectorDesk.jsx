@@ -64,6 +64,23 @@ const STYLE_SEED_PRESETS = [
   { id: 'sty_doc', name: '写实纪实', note: '自然光、真实质感、手持镜头、胶片颗粒' },
 ]
 const INHERIT_KEYS = ['workflowId', 'unetFile', 'clipFile', 'turboFile', 'turboStrength', 'extraLora', 'extraLoraStrength', 'mode', 'ratio', 'resolution', 'duration', 'steps', 'endpoint', 'upscale', 'upscaleModel', 'finalScale', 'lowresScale', 'lowresSteps', 'pass2Steps', 'refImageSize', 'loraSets', 'actionChoice', 'durationMode', 'seamMode', 'styleAnchor']
+/* 创作方案「出片设置」→ 导演台新段默认参数（仅在本段尚未单独保存对应参数时继承） */
+const PLAN_RES_MP = { '480p': '0.4', '720p': '0.9', '1080p': '2' }
+const planOutputDefaults = (planCfg) => {
+  const pc = (planCfg && typeof planCfg === 'object') ? planCfg : {}
+  const out = (pc.output && typeof pc.output === 'object') ? pc.output : {}
+  const d = {}
+  const wf = String(out.workflowId || pc.videoModel || '').trim()
+  if (wf) d.workflowId = wf
+  const asp = String(pc.aspect || '')
+  if (['16:9', '9:16', '1:1', '4:3', '3:4'].includes(asp)) d.ratio = asp
+  if (out.resolution && PLAN_RES_MP[out.resolution]) d.resolution = PLAN_RES_MP[out.resolution]
+  if (out.duration && /^\d+(\.\d+)?$/.test(String(out.duration).trim())) d.duration = String(out.duration).trim()
+  if (out.steps && /^\d+$/.test(String(out.steps).trim())) d.steps = String(out.steps).trim()
+  if (out.seedMode === '固定' || out.seedMode === '随机') d.seedMode = out.seedMode
+  if (out.seed && /^\d+$/.test(String(out.seed).trim())) d.seed = String(out.seed).trim()
+  return d
+}
 const RATIO_AR = { '16:9': '16 / 9', '9:16': '9 / 16', '1:1': '1 / 1', '4:3': '4 / 3', '3:4': '3 / 4' }
 const rollSeed = () => Math.floor(Math.random() * 2147483646) + 1
 const MP_TIERS = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98, 1, 1.2, 1.5, 1.8, 2, 2.5]
@@ -217,9 +234,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   /* ---------- 模型目录 / 段落 / 版本 ---------- */
   useEffect(() => {
     let alive = true
-    get(`/api/projects/${encodeURIComponent(pid)}/plan`).then(p => { if (alive) { const pj = (p && typeof p === 'object') ? p : {}; setPlanModel(String(pj.promptModel || '')); setPlanCfg(pj) } }).catch(() => {})
+    get(`/api/projects/${encodeURIComponent(pid)}/plan/effective?script_id=${encodeURIComponent((cur && cur.id) || '')}`).then(r => { if (alive) { const pj = (r && r.plan && typeof r.plan === 'object') ? r.plan : ((r && typeof r === 'object') ? r : {}); setPlanModel(String(pj.promptModel || '')); setPlanCfg(pj) } }).catch(() => {})
     return () => { alive = false }
-  }, [pid])
+  }, [pid, cur && cur.id])
   useEffect(() => {
     let alive = true
     get('/api/director/models').then(r => { if (alive) { setModelCat(r || null); setCatErr('') } })
@@ -294,8 +311,10 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       setParamsSid(sid)
       const p0 = { ...DEF_PARAMS, ...(parseJ(curShot?.params, {}) || {}) }
       const _savedP = parseJ(curShot?.params, {}) || {}
-      if (!_savedP.workflowId && planCfg.videoModel) p0.workflowId = planCfg.videoModel
-      if (!_savedP.ratio && ['16:9', '9:16', '1:1', '4:3', '3:4'].includes(String(planCfg.aspect || ''))) p0.ratio = planCfg.aspect
+      const _po = planOutputDefaults(planCfg)
+      for (const _k of Object.keys(_po)) {
+        if (_savedP[_k] === undefined || _savedP[_k] === null || _savedP[_k] === '') p0[_k] = _po[_k]
+      }
       p0.resolution = normMpRes(p0.resolution)
       /* 种子：面板始终显示正整数；随机模式下 seedRolled=true 表示已预抽，显示数=下次实际用的种子 */
       if (p0.seedMode === 'random') p0.seedMode = '随机'
@@ -317,14 +336,17 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
       if (!sid) { setPrompt(''); setPromptSid(''); setCnText('') }
     }
   }, [curShotId])
-  /* 创作方案默认工作流 / 画幅：本段未单独保存时继承方案（方案晚到也能补上） */
+  /* 创作方案「出片设置」默认值：工作流/画幅/分辨率/时长/步数/种子（本段未单独保存时继承，方案晚到也能补上） */
   useEffect(() => {
     if (!curShot || paramsSid !== curShot.id) return
     const saved = parseJ(curShot.params, {}) || {}
     const curP = paramsRef.current || {}
+    const _po = planOutputDefaults(planCfg)
     const upd = {}
-    if (!saved.workflowId && planCfg.videoModel && curP.workflowId === DEF_PARAMS.workflowId) upd.workflowId = planCfg.videoModel
-    if (!saved.ratio && ['16:9', '9:16', '1:1', '4:3', '3:4'].includes(String(planCfg.aspect || '')) && curP.ratio === DEF_PARAMS.ratio) upd.ratio = planCfg.aspect
+    for (const k of Object.keys(_po)) {
+      const sv = saved[k]
+      if ((sv === undefined || sv === null || sv === '') && String(curP[k]) === String(DEF_PARAMS[k])) upd[k] = _po[k]
+    }
     if (Object.keys(upd).length) updateParams(upd)
   }, [planCfg, paramsSid, curShot?.id])
   useEffect(() => {
