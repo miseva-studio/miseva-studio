@@ -515,19 +515,27 @@ def _safe_name(v, n=50):
 
 
 @router.get("/api/shots/{sid}/thumb")
-def shot_thumb(sid: str, k: str = ""):
-    """本段已采用成片的缩略图（ffmpeg 抽首帧，按 take + mtime 缓存；加 ?k= 可做前端缓存刷新）。
-    没有已采用成片 / 文件不在本机 / 抽帧失败 → 404（前端回退参考图或占位）。"""
+def shot_thumb(sid: str, k: str = "", take_id: str = ""):
+    """本段视频缩略图（ffmpeg 抽首帧，按 take + mtime 缓存；加 ?k= 可做前端缓存刷新）。
+    take_id 指定候选版本（选片弹窗 / 对比用，不要求已采用）；不传则取已采用成片（chosenTakeId 或 chosen=1）。
+    找不到 take / 文件不在本机 / 抽帧失败 → 404。"""
     from fastapi.responses import FileResponse
     shot = _shot(sid)
     _takes_ensure()
-    p = _params(shot)
-    ch = str(p.get("chosenTakeId") or "").strip()
-    take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sid)) if ch else None
-    if not take:
-        take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sid,))
-    if not take or str(take.get("status") or "") != "done":
-        raise HTTPException(404, "本段还没有已采用成片")
+    if take_id:
+        take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (take_id, sid))
+        if not take:
+            raise HTTPException(404, "候选版本不存在")
+        if str(take.get("status") or "") != "done":
+            raise HTTPException(404, "该候选版本尚未完成")
+    else:
+        p = _params(shot)
+        ch = str(p.get("chosenTakeId") or "").strip()
+        take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sid)) if ch else None
+        if not take:
+            take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sid,))
+        if not take or str(take.get("status") or "") != "done":
+            raise HTTPException(404, "本段还没有已采用成片")
     try:
         from .post import _resolve_media_path
         src = _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url"))

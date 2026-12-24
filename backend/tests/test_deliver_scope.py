@@ -147,16 +147,25 @@ def test_shot_thumb_ffmpeg_cache(client):
     pid, sid, sh, tk, sh2 = "p_th1", "s_th1", "sh_th1", "tk_th1", "sh_th2"
     rel = os.path.join(pid, "th.mp4")
     full = os.path.join(cfgmod.ASSET_DIR, rel)
+    rel2 = os.path.join(pid, "th2.mp4")
+    full2 = os.path.join(cfgmod.ASSET_DIR, rel2)
+    tk2 = "tk_th2"
     tdir = os.path.join(cfgmod.DATA_DIR, "thumbs")
 
     def _clean():
         db.execute("DELETE FROM shots WHERE id IN (?,?)", (sh, sh2))
-        db.execute("DELETE FROM shot_takes WHERE id=?", (tk,))
+        db.execute("DELETE FROM shot_takes WHERE id IN (?,?)", (tk, tk2))
         for tb, i in (("scripts", sid), ("projects", pid)):
             db.execute("DELETE FROM %s WHERE id=?" % tb, (i,))
         for f in glob.glob(os.path.join(tdir, "%s_*.jpg" % sh)) + glob.glob(os.path.join(tdir, "%s_*.jpg" % sh2)):
             try:
                 os.remove(f)
+            except Exception:
+                pass
+        for fp in (full, full2):
+            try:
+                if os.path.isfile(fp):
+                    os.remove(fp)
             except Exception:
                 pass
 
@@ -166,6 +175,9 @@ def test_shot_thumb_ffmpeg_cache(client):
         subprocess.run(["/usr/bin/ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
                         "-f", "lavfi", "-i", "color=c=green:s=160x90:r=24:d=1.0",
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", full], check=True, timeout=40)
+        subprocess.run(["/usr/bin/ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                        "-f", "lavfi", "-i", "color=c=red:s=160x90:r=24:d=1.0",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", full2], check=True, timeout=40)
         t = db.now()
         db.execute("INSERT INTO projects(id,name,description,cover,created_at,updated_at) VALUES(?,?,?,?,?,?)", (pid, "缩略图测试", "", "", t, t))
         db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)", (sid, pid, "第1集", "台词", t, t))
@@ -176,6 +188,9 @@ def test_shot_thumb_ffmpeg_cache(client):
                    (sh2, pid, sid, "", 2, "无片", "内景", "中景", "1s", "d", "", "", "p", "idle", "{}", "{}"))
         db.execute("INSERT INTO shot_takes(id,shot_id,project_id,number,file,url,source,duration,status,chosen,params,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (tk, sh, pid, 1, rel, "/media/" + rel, "test", 1.0, "done", 0, "{}", t, t))
+        # 第二个候选版本（非已采用；红色）供 ?take_id= 指定版本抽帧
+        db.execute("INSERT INTO shot_takes(id,shot_id,project_id,number,file,url,source,duration,status,chosen,params,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (tk2, sh, pid, 2, rel2, "/media/" + rel2, "test", 1.0, "done", 0, "{}", t + 1, t + 1))
 
         r = client.get("/api/shots/%s/thumb" % sh)
         assert r.status_code == 200, r.text
@@ -189,6 +204,15 @@ def test_shot_thumb_ffmpeg_cache(client):
         r2 = client.get("/api/shots/%s/thumb?k=abc123" % sh)
         assert r2.status_code == 200 and r2.content == r.content
         assert os.path.getmtime(cached[0]) == first_mtime and len(glob.glob(os.path.join(tdir, "%s_*.jpg" % sh))) == 1
+        # 候选版本指定：?take_id= 第二版 → 200，内容与已采用版不同；同样缓存到磁盘
+        r4 = client.get("/api/shots/%s/thumb?take_id=%s" % (sh, tk2))
+        assert r4.status_code == 200, r4.text
+        assert r4.content[:2] == b"\xff\xd8" and r4.content != r.content
+        assert len(glob.glob(os.path.join(tdir, "%s_*.jpg" % sh))) == 2
+        assert client.get("/api/shots/%s/thumb" % sh).content == r.content  # 不传 take_id 仍取已采用版
+        # 指定不存在 / 其它镜头的 take → 404（不回退已采用版）
+        assert client.get("/api/shots/%s/thumb?take_id=nope_take" % sh).status_code == 404
+        assert client.get("/api/shots/%s/thumb?take_id=%s" % (sh2, tk2)).status_code == 404
         # 无成片 → 404（前端回退参考图 / 占位）
         r3 = client.get("/api/shots/%s/thumb" % sh2)
         assert r3.status_code == 404

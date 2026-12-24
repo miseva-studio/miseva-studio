@@ -317,6 +317,38 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     } catch (e) { toast('批量重新出片失败：' + (e.message || e)) }
     finally { setRegenBusy('') }
   }
+  /* 风险段快捷操作：单段重新生成提示词（同步写作模型，覆盖当前提示词）/ 单段重新出片 */
+  const regenPromptOne = async (s) => {
+    if (busy || regenBusy) return
+    if (s.prompt_locked) { toast('提示词已锁定：请先到导演台解除锁定再重新生成'); return }
+    if (s.status === 'generating') { toast('该段正在生成中，请稍候'); return }
+    const nm = s.title || ('片段 ' + pad2(s.idx))
+    const ok = remOn('billing') ? await uiConfirm(`重新生成提示词：让写作模型为「${nm}」重新生成镜头提示词并保存（会覆盖当前提示词；只影响本段）。确认开始？`, '重新生成') : true
+    if (!ok) return
+    setRegenBusy('p:' + s.id)
+    try {
+      await post(`/api/shots/${encodeURIComponent(s.id)}/prompt/generate`, {})
+      toast(`已重新生成「${nm}」的提示词`)
+      if (reload) await reload()
+    } catch (e) { toast('重新生成提示词失败：' + (e.message || e)) }
+    finally { setRegenBusy('') }
+  }
+  const regenOne = async (s) => {
+    if (busy || regenBusy || !cur || !cur.id) return
+    if (!String(s.prompt || '').trim()) { toast('该段还没有提示词：先点「重新生成提示词」或去导演台填写'); return }
+    if (s.status === 'generating') { toast('该段正在生成中，请稍候'); return }
+    const nm = s.title || ('片段 ' + pad2(s.idx))
+    const ok = remOn('billing') ? await uiConfirm(`重新出片：对「${nm}」提交视频生成（沿用当前出片口与工作流参数，原采用版本保留）。\n云端接口会按量计费，本机出片会占用显卡。确认开始？`, '开始出片') : true
+    if (!ok) return
+    setRegenBusy('v:' + s.id)
+    try {
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/video-generate`, { shot_ids: [s.id], force: true })
+      const errs = (r && r.errors) || []
+      toast(`已提交「${nm}」重新出片${errs.length ? `，失败：${errs[0].error}` : ''}，到「任务中心」看进度`)
+      if (reload) await reload()
+    } catch (e) { toast('重新出片失败：' + (e.message || e)) }
+    finally { setRegenBusy('') }
+  }
   const selSet = new Set(sel)
   const toggleSel = (id) => setSel(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])
   const allSel = myShots.length > 0 && sel.length === myShots.length
@@ -645,7 +677,18 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                   {m.vs ? <span className="scr-dtag warn" title={m.vs}>视频需更新</span> : null}
                   {m.ar ? <span className="scr-dtag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
                 </div>
-                {focusId === s.id && focusNote ? <div className="scr-deliver-focus-note" title={focusNote}>⚠ 定位段风险：{focusNote}</div> : null}
+                {focusId === s.id && focusNote ? (
+                  <div className="scr-deliver-focus-note">
+                    <div className="scr-dfn-text">⚠ 定位段风险：{focusNote}</div>
+                    <div className="scr-dfn-ops">
+                      <button className="sbx-btn" onClick={() => openSeg(s)} title="打开该段到导演台（可调整提示词 / 素材 / 参数）">去导演台</button>
+                      {s.prompt_locked ? <span className="scr-dfn-lock" title="提示词已锁定，需先到导演台解除锁定才能重新生成">提示词已锁稿</span> : (
+                        <button className="sbx-btn" disabled={!!busy || !!regenBusy || s.status === 'generating'} onClick={() => regenPromptOne(s)} title="让写作模型为本段重新生成英文镜头提示词并保存（覆盖当前提示词，需写作模型）">{regenBusy === 'p:' + s.id ? '生成中…' : '重新生成提示词'}</button>
+                      )}
+                      <button className="sbx-btn primary" disabled={!!busy || !!regenBusy || !String(s.prompt || '').trim() || s.status === 'generating'} onClick={() => regenOne(s)} title={String(s.prompt || '').trim() ? '重新出片：提交视频生成（保留原采用版本）' : '该段还没有提示词，先重新生成提示词'}>{regenBusy === 'v:' + s.id ? '提交中…' : '重新出片'}</button>
+                    </div>
+                  </div>
+                ) : null}
                 {rv === 'rework' && p.reworkReason ? <div className="scr-deliver-reason" title={p.reworkReason}>返工原因：{p.reworkReason}</div> : null}
               </div>
               <div className="scr-deliver-ops">

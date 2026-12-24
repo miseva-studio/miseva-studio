@@ -273,7 +273,8 @@ export default function TakeCompareModal({ shotId, title, prompt, params, pid, o
               {items.map(t => (
                 <button key={t.id} className={'take-film' + ((aId === t.id || bId === t.id) ? ' on' : '') + (t.chosen ? ' chosen' : '')}
                   title={label(t)} onClick={() => { if (!bId || t.id === aId) setAId(t.id); else setBId(t.id); }}>
-                  {t.url ? <video src={t.url} muted preload="metadata" /> : <i>▶</i>}
+                  {t.url ? <video src={t.url} muted preload="none"
+                    poster={t.status === 'done' ? `/api/shots/${encodeURIComponent(shotId)}/thumb?take_id=${encodeURIComponent(t.id)}` : undefined} /> : <i>▶</i>}
                   <span>{label(t)}</span>
                 </button>
               ))}
