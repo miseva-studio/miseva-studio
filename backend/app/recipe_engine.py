@@ -22,6 +22,7 @@ DIMS = [
 DIM_LABELS = {d: lb for d, lb, _ in DIMS}
 INTENSITY_LABEL = {"restrained": "克制", "medium": "中等", "expressive": "外放"}
 _LIB = None
+_BUILTIN_LIB = None
 
 # 剧本/描写里已经写明时，不再叠加对应配方（以剧本为准）
 EXPLICIT_CAMERA = re.compile(
@@ -67,10 +68,11 @@ def _norm(r, kind):
     }
 
 
-def library():
-    global _LIB
-    if _LIB is not None:
-        return _LIB
+def builtin_library():
+    """只含随包内置配方（不合并用户停用 / 覆盖 / 自建），供配方库管理与校验使用。"""
+    global _BUILTIN_LIB
+    if _BUILTIN_LIB is not None:
+        return _BUILTIN_LIB
     cam, seen = [], set()
     for fn in ("recipes-camera.json", "recipes-camera-ext.json"):
         for r in (_load(fn).get("recipes") or []):
@@ -119,7 +121,27 @@ def library():
         if x and x["id"] not in seen:
             seen.add(x["id"])
             cmp_.append(x)
-    _LIB = {"camera": cam, "emotions": emos, "relations": rels, "lighting": lit2, "composition": cmp_}
+    _BUILTIN_LIB = {"camera": cam, "emotions": emos, "relations": rels, "lighting": lit2, "composition": cmp_}
+    return _BUILTIN_LIB
+
+
+def invalidate():
+    """用户配方库变更后清掉合并缓存。"""
+    global _LIB
+    _LIB = None
+
+
+def library():
+    """内置配方 + 用户停用 / 覆盖 / 自建（recipe_store.apply_overlay）。"""
+    global _LIB
+    if _LIB is not None:
+        return _LIB
+    base = builtin_library()
+    try:
+        from . import recipe_store
+        _LIB = recipe_store.apply_overlay(base)
+    except Exception:
+        _LIB = base
     return _LIB
 
 
@@ -209,10 +231,14 @@ def norm_dims(dims):
     return out
 
 
-def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, off=False, dims=None):
-    """按五维配置挑选候选写法。返回 {camera, acting, relation, lighting, composition, trace, skipped, conflict?, routing, dims}。"""
+def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, off=False, dims=None, skip_ids=None, skip_labels=None):
+    """按五维配置挑选候选写法。返回 {camera, acting, relation, lighting, composition, trace, skipped, conflict?, routing, dims}。
+    skip_ids = 当前画风不推荐的配方 id（不会进入候选池；人工指定命中时给出说明）。"""
     out = {"camera": [], "acting": [], "relation": None, "lighting": None, "composition": None,
            "trace": [], "skipped": [], "routing": "off" if off else "auto", "dims": norm_dims(dims)}
+    skip = set(skip_ids or [])
+    if skip_labels:
+        out["skipped"].append("画风不推荐：" + "；".join(skip_labels))
     if off:
         out["skipped"].append("已在创作方案中整体关闭写法配方")
         return out
@@ -225,11 +251,12 @@ def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, o
         out["skipped"].append("本段剧情/画面文字太少，不自动挑配方")
         return out
     lib = library()
-    cam_pool = lib["camera"]
-    emos = lib["emotions"]
-    rels = lib["relations"]
-    lit_pool = lib["lighting"]
-    cmp_pool = lib["composition"]
+    all_cam, all_emos, all_rels, all_lit, all_cmp = lib["camera"], lib["emotions"], lib["relations"], lib["lighting"], lib["composition"]
+    cam_pool = [c for c in all_cam if c["id"] not in skip]
+    emos = [e for e in all_emos if e["id"] not in skip]
+    rels = [r for r in all_rels if r["id"] not in skip]
+    lit_pool = [r for r in all_lit if r["id"] not in skip]
+    cmp_pool = [r for r in all_cmp if r["id"] not in skip]
 
     # 1) 运镜
     cs = dim_spec("camera")
@@ -242,9 +269,11 @@ def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, o
         else:
             out["skipped"].append("动作/打戏段：运镜交给动作/镜头规则，不再叠加运镜配方")
     elif cs["mode"] == "fixed":
-        cam = next((c for c in cam_pool if c["id"] == cs.get("id")), None)
+        cam = next((c for c in all_cam if c["id"] == cs.get("id")), None)
         if not cam:
-            out["skipped"].append("指定的运镜配方「%s」不存在" % (cs.get("id") or ""))
+            out["skipped"].append("指定的运镜配方「%s」不存在或已停用" % (cs.get("id") or ""))
+        elif cam["id"] in skip:
+            out["skipped"].append("指定运镜「%s」与当前画风冲突（画风不推荐）" % cam["name"])
         else:
             fam = cam.get("group") or ""
             req = "still" if fam in _FIXED_FAMILIES else ("moving" if fam in _MOVING_FAMILIES else _camera_direction(cam.get("name") or ""))
@@ -274,9 +303,11 @@ def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, o
     if aspec["mode"] == "off":
         out["skipped"].append("已关闭表演配方")
     elif aspec["mode"] == "fixed":
-        fx = next((e for e in emos if e["id"] == aspec.get("id")), None)
+        fx = next((e for e in all_emos if e["id"] == aspec.get("id")), None)
         if not fx:
-            out["skipped"].append("指定的表演配方「%s」不存在" % (aspec.get("id") or ""))
+            out["skipped"].append("指定的表演配方「%s」不存在或已停用" % (aspec.get("id") or ""))
+        elif fx["id"] in skip:
+            out["skipped"].append("指定表演「%s」与当前画风冲突（画风不推荐）" % fx["name"])
         else:
             level = aspec.get("level") or intensity_of(body, mode)
             add_acting(fx, level, "", ["人工指定"])
@@ -306,9 +337,11 @@ def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, o
         if rspec["mode"] == "fixed":
             out["skipped"].append("动作/打戏段：已保留动作编排，未套用指定的双人关系配方")
     elif rspec["mode"] == "fixed":
-        fx = next((r for r in rels if r["id"] == rspec.get("id")), None)
+        fx = next((r for r in all_rels if r["id"] == rspec.get("id")), None)
         if not fx:
-            out["skipped"].append("指定的双人关系配方「%s」不存在" % (rspec.get("id") or ""))
+            out["skipped"].append("指定的双人关系配方「%s」不存在或已停用" % (rspec.get("id") or ""))
+        elif fx["id"] in skip:
+            out["skipped"].append("指定双人关系「%s」与当前画风冲突（画风不推荐）" % fx["name"])
         else:
             out["relation"] = fx
             out["trace"].append({"kind": "relation", "id": fx["id"], "name": fx["name"], "why": ["人工指定"]})
@@ -329,9 +362,11 @@ def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, o
     if lspec["mode"] == "off":
         out["skipped"].append("已关闭光线配方")
     elif lspec["mode"] == "fixed":
-        fx = next((r for r in lit_pool if r["id"] == lspec.get("id")), None)
+        fx = next((r for r in all_lit if r["id"] == lspec.get("id")), None)
         if not fx:
-            out["skipped"].append("指定的光线配方「%s」不存在" % (lspec.get("id") or ""))
+            out["skipped"].append("指定的光线配方「%s」不存在或已停用" % (lspec.get("id") or ""))
+        elif fx["id"] in skip:
+            out["skipped"].append("指定光线「%s」与当前画风冲突（画风不推荐）" % fx["name"])
         else:
             out["lighting"] = fx
             out["trace"].append({"kind": "lighting", "id": fx["id"], "name": fx["name"], "why": ["人工指定"]})
@@ -348,9 +383,11 @@ def route(*, text="", dialogue=None, relation_text=None, mode="", fight=False, o
     if compspec["mode"] == "off":
         out["skipped"].append("已关闭构图配方")
     elif compspec["mode"] == "fixed":
-        fx = next((r for r in cmp_pool if r["id"] == compspec.get("id")), None)
+        fx = next((r for r in all_cmp if r["id"] == compspec.get("id")), None)
         if not fx:
-            out["skipped"].append("指定的构图配方「%s」不存在" % (compspec.get("id") or ""))
+            out["skipped"].append("指定的构图配方「%s」不存在或已停用" % (compspec.get("id") or ""))
+        elif fx["id"] in skip:
+            out["skipped"].append("指定构图「%s」与当前画风冲突（画风不推荐）" % fx["name"])
         else:
             out["composition"] = fx
             out["trace"].append({"kind": "composition", "id": fx["id"], "name": fx["name"], "why": ["人工指定"]})
@@ -491,6 +528,15 @@ def route_for_plan(pid, script_id="", shot=None, extra=None, plan=None, dims_ove
     action = str(params.get("actionChoice") or plan.get("action") or "").strip()
     fight = action in ("R1", "R2", "R3") or bool(_COMBAT_RE.search(visual))
     mode = mode_override or str(plan.get("workType") or "")
-    rt = route(text=visual, dialogue=dialogues, relation_text=visual, mode=mode, fight=fight, off=off, dims=dims)
+    try:
+        from . import recipe_store
+        compat = recipe_store.aesthetic_skip(plan.get("aesthetic"), plan.get("styleNote"))
+    except Exception:
+        compat = {"ids": [], "labels": [], "rules": []}
+    rt = route(text=visual, dialogue=dialogues, relation_text=visual, mode=mode, fight=fight, off=off, dims=dims,
+               skip_ids=compat.get("ids"), skip_labels=compat.get("labels"))
+    if compat.get("rules"):
+        rt["compat"] = compat
     res = route_tail(rt)
-    return {"route": res["route"], "tail": res["tail"], "recipe": recipe, "dims_used": dims, "off": off, "fight": fight}
+    return {"route": res["route"], "tail": res["tail"], "recipe": recipe, "dims_used": dims, "off": off, "fight": fight,
+            "compat": compat}

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import PlanWizard from './PlanWizard.jsx'
+import RecipeManageModal from './RecipeManageModal.jsx'
 import SkillPanel, { triggerText } from './SkillPanel.jsx'
 import '../writeSkills.css'
 import '../recipeFive.css'
@@ -84,12 +85,18 @@ export default function PlanHub(props) {
   const [pv, setPv] = useState(null)
   const [pvBusy, setPvBusy] = useState(false)
   const [rnLib, setRnLib] = useState(null)
+  const [mgrOpen, setMgrOpen] = useState(false)
   const [openSecs, setOpenSecs] = useState({ spec: true, look: true, motion: true, writing: false, rules: false, output: true, recipe: false, check: false })
   const timer = useRef(null)
   const draftRef = useRef(draft)
   draftRef.current = draft
   const scopeRef = useRef(scope)
   scopeRef.current = scope
+
+  const refreshRecipeLib = async () => {
+    try { setRnLib(await get('/api/recipes')) } catch (e) {}
+    setPv(null)
+  }
 
   const curSid = scope === 'episode' ? (cur && cur.id) || '' : ''
   const noEpisode = scope === 'episode' && !curSid
@@ -466,8 +473,9 @@ export default function PlanHub(props) {
             <div className="pst-chips">
               <button className={'pst-chipbtn' + (rc.routing !== 'off' ? ' on' : '')} onClick={() => applyRecipe({ routing: 'auto' })}>开启（逐维自动 / 指定 / 关闭）</button>
               <button className={'pst-chipbtn' + (rc.routing === 'off' ? ' on' : '')} onClick={() => applyRecipe({ routing: 'off' })}>整体关闭</button>
+              <button className="pst-chipbtn" onClick={() => setMgrOpen(true)} title="自建 / 覆盖 / 停用 / 导入导出版配方，编辑画风兼容跳过表">配方库管理（{rnTotal || '…'} 条）</button>
             </div>
-            <span className="pst-hint">写提示词时按本段画面描述与对白从五维配方库挑候选写法，作为「参考」追加；剧本已写明的运镜 / 光线 / 构图不覆盖；动作强度 R1/R2/R3 或打斗段不叠加运镜与双人关系。</span>
+            <span className="pst-hint">写提示词时按本段画面描述与对白从五维配方库挑候选写法，作为「参考」追加；剧本已写明的运镜 / 光线 / 构图不覆盖；动作强度 R1/R2/R3 或打斗段不叠加运镜与双人关系；动画 / 手绘等画风自动跳过依赖摄影光学的配方。</span>
           </div>
           {RECIPE_DIMS.map(([d, lb, ds]) => {
             const s = (rc.dims && rc.dims[d]) || { mode: 'auto', id: '', level: '' }
@@ -571,6 +579,7 @@ export default function PlanHub(props) {
                   if (!picks.length && rcPv.routing !== 'off') lines.push('本次没有选中配方' + ((rcPv.skipped || []).length ? '：' + (rcPv.skipped || []).slice(0, 3).join('；') : ''))
                   if ((rcPv.skipped || []).length && picks.length) lines.push('未注入：' + (rcPv.skipped || []).slice(0, 5).join('；'))
                   if (rcPv.conflict && rcPv.conflict.reason) lines.push('⚠ ' + rcPv.conflict.reason)
+                  if (rcPv.compat && (rcPv.compat.labels || []).length) lines.push('画风兼容跳过：' + (rcPv.compat.labels || []).join('；') + '（' + (rcPv.compat.count || 0) + ' 条配方）')
                   lines.push('候选写法字数：' + (rcPv.chars || 0) + ' / 900')
                   return lines.join('\n')
                 })()}</div>
@@ -655,6 +664,7 @@ export default function PlanHub(props) {
         </div>
       )}
       {sub === 'versions' && renderVersions()}
+      <RecipeManageModal open={mgrOpen} onClose={() => setMgrOpen(false)} onChanged={refreshRecipeLib} />
     </div>
   )
 }

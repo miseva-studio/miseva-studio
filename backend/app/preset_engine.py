@@ -441,6 +441,9 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
             }
             if _rt.get("conflict"):
                 trace["recipe"]["conflict"] = _rt.get("conflict")
+            _compat = _rr.get("compat") or {}
+            if _compat.get("labels"):
+                trace["recipe"]["compat"] = {"labels": _compat.get("labels") or [], "rules": _compat.get("rules") or [], "count": len(_compat.get("ids") or [])}
             if _rr.get("tail"):
                 blocks.append(_rr["tail"].strip())
         except Exception as _re_err:

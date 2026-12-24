@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "note": "画风与配方兼容：写提示词路由时按画风名 / 统一画面要求关键词跳过不推荐的配方；未命中规则则不受限。规则可在「配方库管理 → 画风兼容」里停用或增删关键词。",
+  "tags": {
+    "photo-optics": {
+      "label": "依赖摄影光学的配方（焦点 / 浅景深 / 倒影 / 伦勃朗·蝴蝶光等）",
+      "recipeIds": [
+        "cam-rack-focus",
+        "cam-focus-shallow",
+        "cam-dolly-zoom",
+        "cam-reflection",
+        "cam-through-window",
+        "lit-rembrandt",
+        "lit-butterfly",
+        "lit-loop",
+        "lit-split",
+        "lit-short",
+        "lit-broad",
+        "lit-chiaroscuro",
+        "cmp-reflection-compo"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "illustrated",
+      "label": "动画 / 手绘 / 插画向画风",
+      "keywords": ["日漫", "国漫", "动漫", "动画", "二次元", "卡通", "绘本", "水彩", "手绘", "插画", "水墨", "剪纸", "木刻", "像素", "Q版", "黏土", "盲盒", "纸艺", "皮影", "浮世绘", "壁画", "油画", "线稿", "赛璐璐", "漫画", "国风", "古风漫画", "儿童插画"],
+      "skipTags": ["photo-optics"],
+      "enabled": true
+    },
+    {
+      "id": "anime-en",
+      "label": "动画 / 插画向英文画风词",
+      "keywords": ["anime", "cartoon", "illustration", "watercolor", "storybook", "pixel", "clay", "paper-cut", "comic", "manga", "cel-shad", "chibi"],
+      "skipTags": ["photo-optics"],
+      "enabled": true
+    }
+  ],
+  "byAesthetic": {}
+}
