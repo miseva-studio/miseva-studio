@@ -30,6 +30,9 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [subDraft, setSubDraft] = useState({ mode: 'auto', lines: [] })
   const [mediaDraft, setMediaDraft] = useState({ music: { mode: 'follow', enabled: false, prompt: '', assetId: '' }, ambience: { mode: 'follow', enabled: false, prompt: '', assetId: '' } })
   const [projDraft, setProjDraft] = useState({ music: { enabled: false, prompt: '', assetId: '' }, ambience: { enabled: false, prompt: '', assetId: '' } })
+  const [audioWfs, setAudioWfs] = useState({ music: [], ambience: [] })
+  const [wfSel, setWfSel] = useState({ music: '', ambience: '' })
+  const [genBusy, setGenBusy] = useState('')
   const fileRef = useRef(null)
   const uploadIdx = useRef(0)
 
@@ -67,6 +70,14 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const refresh = async () => { await loadOverview(false); if (selId) await loadShot(selId) }
 
   useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); loadOverview(true) }, [sid])
+  useEffect(() => {
+    get('/api/post/audio-workflows').then(r => {
+      const m = (r && r.music) || (r && r.workflows) || []
+      const a = (r && r.ambience) || (r && r.workflows) || []
+      setAudioWfs({ music: m, ambience: a })
+      setWfSel(s => ({ music: s.music || ((m[0] && m[0].id) || ''), ambience: s.ambience || ((a[0] && a[0].id) || '') }))
+    }).catch(() => {})
+  }, [])
   useEffect(() => { if (selId) { loadShot(selId); setSubTab(prev => prev) } }, [selId])
   useEffect(() => { setSel(v => v.filter(id => ((ov && ov.shots) || []).some(s => s.id === id))) }, [ov])
 
@@ -192,6 +203,54 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       toast(`已把${MEDIA_LABEL[kind]}设置套用到 ${r.updated} 段`)
       await refresh()
     } catch (e) { toast('批量套用失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+
+  /* ---------- 一键生成配乐/环境音并绑定 ---------- */
+  const pollTask = async (taskId) => {
+    for (let i = 0; i < 150; i++) {
+      await new Promise(r => setTimeout(r, 2000))
+      let list = []
+      try { list = await get('/api/tasks?project_id=' + enc(pid || '')) } catch (e) { continue }
+      const t = (list || []).find(x => x && x.id === taskId)
+      if (!t) continue
+      if (t.status === 'done') return t
+      if (t.status === 'failed' || t.status === 'cancelled') throw new Error(t.error || '生成失败')
+    }
+    throw new Error('生成超时（可到「任务中心」查看进度）')
+  }
+  const genAudio = async (kind, target) => {
+    if (!view || genBusy) return
+    const wfId = wfSel[kind] || ''
+    const wf = (audioWfs[kind] || []).find(w => w.id === wfId)
+    if (!wf) { toast('请先选择音频工作流'); return }
+    if (!wf.runnable) { toast('这个工作流当前不可运行（缺节点或模型）'); return }
+    const prompt = target === 'project'
+      ? String((projDraft[kind] && projDraft[kind].prompt) || '').trim()
+      : String((mediaDraft[kind] && mediaDraft[kind].mode === 'custom' ? mediaDraft[kind].prompt : view[kind].prompt) || '').trim()
+    if (!prompt) { toast('请先填写' + MEDIA_LABEL[kind] + '提示词'); return }
+    setGenBusy(target + kind)
+    try {
+      const url = target === 'project' ? `/api/projects/${enc(pid)}/post/audio/generate` : `/api/shots/${enc(view.shot_id)}/post/audio/generate`
+      const r = await post(url, { kind, workflow_id: wfId, prompt })
+      toast(`已提交${MEDIA_LABEL[kind]}生成（${wf.name || wfId} · ${r.seconds}s），正在生成…`)
+      const t = await pollTask(r.task_id)
+      const bound = (t.result && t.result.post_bound) || {}
+      await refresh()
+      toast(`已生成并绑定${MEDIA_LABEL[kind]}：${bound.name || ((t.result && t.result.assets && t.result.assets[0] && t.result.assets[0].url) || '完成')}`)
+    } catch (e) { toast('生成失败：' + (e.message || e)) } finally { setGenBusy('') }
+  }
+  const wfSelect = (kind) => {
+    const list = audioWfs[kind] || []
+    const wf = list.find(w => w.id === (wfSel[kind] || ''))
+    if (!list.length) return <span className="po-hint">本机没有可用的{kind === 'music' ? '配乐' : '环境音'}工作流（检查 ComfyUI 节点/模型）</span>
+    return (
+      <>
+        <select className="po-sel" value={wfSel[kind] || ''} onChange={e => setWfSel(s => ({ ...s, [kind]: e.target.value }))} title="选择音频工作流">
+          {list.map(w => <option key={w.id} value={w.id}>{(w.name || w.id) + (w.runnable ? '' : '（不可运行）')}</option>)}
+        </select>
+        {wf && wf.durationMax ? <span className="po-hint">{wf.durationMin || 1}~{wf.durationMax}s</span> : null}
+      </>
+    )
   }
 
   /* ---------- 整集设置 ---------- */
@@ -368,6 +427,12 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
               <button className="po-btn" disabled={!!busy || !sel.length} onClick={() => batchApply(kind)} title="把提示词/开关/音频套用到左侧勾选的段">{`套用到选中段（${sel.length}）`}</button>
               <span className="po-hint">{kind === 'music' ? '配乐可用素材库里的音乐音频；环境音同理。' : '环境音可写多个关键词，批量套用到同场景的多段。'}</span>
             </div>
+            <div className="po-row">
+              <span className="po-label" style={{ minWidth: 56 }}>一键生成</span>
+              {wfSelect(kind)}
+              <button className="po-btn primary" disabled={!!busy || !!genBusy || !(audioWfs[kind] || []).length} onClick={() => genAudio(kind, 'shot')}>{genBusy === 'shot' + kind ? '生成中…' : '生成并绑定到本段'}</button>
+              <span className="po-hint">用当前提示词调用本机音频工作流，完成后自动绑定为“本段自定义”。</span>
+            </div>
           </>
         )}
       </div>
@@ -400,6 +465,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
               <textarea className="po-area" rows={2} value={d.prompt || ''} maxLength={1000}
                 placeholder={kind === 'music' ? '整集连续配乐提示词：例如 全片统一钢琴主题，悬疑克制，随剧情逐渐加强' : '整集环境音提示词：例如 全片雨夜底噪、雷声与远处车流'}
                 onChange={e => setProjDraft(x => ({ ...x, [kind]: { ...x[kind], prompt: e.target.value } }))} />
+              <div className="po-row">
+                <span className="po-label" style={{ minWidth: 56 }}>一键生成</span>
+                {wfSelect(kind)}
+                <button className="po-btn primary" disabled={!!busy || !!genBusy || !(audioWfs[kind] || []).length} onClick={() => genAudio(kind, 'project')}>{genBusy === 'project' + kind ? '生成中…' : '生成并绑定到整集'}</button>
+              </div>
             </div>
           )
         })}

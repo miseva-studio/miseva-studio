@@ -128,3 +128,50 @@ def test_music_ambience_project_follow_custom_batch_apply(client):
     v = client.get("/api/shots/%s/post" % shot_id).json()
     assert v["music"]["mode"] == "follow" and v["music"]["enabled"] and v["music"]["prompt"] == "整集钢琴"
     assert v["ambience"]["mode"] == "custom"
+
+def test_audio_workflows_and_bind(client, monkeypatch):
+    import json
+    from app import db, workflows
+    from app.routers import post as post_mod
+
+    async def fake_cat():
+        return [
+            {"id": "wf-music", "name": "A2 配乐", "use": "audio", "category": "music", "durationMin": 10, "durationMax": 240, "defaultSeconds": 30, "runnable": True, "required": {}},
+            {"id": "wf-sfx", "name": "A3 环境音", "use": "audio", "category": "sfx", "durationMin": 1, "durationMax": 60, "defaultSeconds": 8, "runnable": True, "required": {}},
+            {"id": "idxtts-clone", "name": "TTS", "use": "audio", "category": "", "runnable": True, "required": {"audios": 1}},
+            {"id": "wf-bad", "name": "坏工作流", "use": "audio", "category": "music", "durationMin": 1, "durationMax": 30, "runnable": False, "required": {}},
+        ]
+
+    monkeypatch.setattr(workflows, "catalog", fake_cat)
+    r = client.get("/api/post/audio-workflows").json()
+    ids = [w["id"] for w in r["workflows"]]
+    assert "wf-music" in ids and "wf-sfx" in ids and "idxtts-clone" not in ids and "wf-bad" in ids
+    assert "wf-music" in [w["id"] for w in r["music"]] and "wf-sfx" in [w["id"] for w in r["ambience"]]
+
+    pid, sid, seg_id, shot_id = _seed(pid="p_po5", sid="s_po5", seg_id="seg_po5", shot_id="sh_po5")
+    assert client.post("/api/shots/%s/post/audio/generate" % shot_id, json={"kind": "music", "workflow_id": "wf-music", "prompt": ""}).status_code == 400
+    assert client.post("/api/shots/%s/post/audio/generate" % shot_id, json={"kind": "music", "workflow_id": "nope", "prompt": "x"}).status_code == 400
+    assert client.post("/api/shots/%s/post/audio/generate" % shot_id, json={"kind": "music", "workflow_id": "wf-bad", "prompt": "x"}).status_code == 400
+
+    async def fake_run(tid, wid, pid2, params):
+        db.execute("UPDATE tasks SET status='failed', error='stub' WHERE id=?", (tid,))
+
+    monkeypatch.setattr(workflows, "run_workflow", fake_run)
+    r = client.post("/api/shots/%s/post/audio/generate" % shot_id, json={"kind": "music", "workflow_id": "wf-music", "prompt": "钢琴悬疑 90bpm", "seconds": 3}).json()
+    assert r["ok"] and r["task_id"] and r["seconds"] == 10
+    r2 = client.post("/api/projects/%s/post/audio/generate" % pid, json={"kind": "ambience", "workflow_id": "wf-sfx", "prompt": "雨声"}).json()
+    assert r2["ok"] and r2["task_id"] and r2["seconds"] == 10
+
+    aid = _add_audio_asset(pid, "as_po_gen", "test_audio/gen_music.mp3")
+    t = db.now()
+    db.execute("DELETE FROM tasks WHERE id=?", ("tk_gen1",))
+    db.execute("INSERT INTO tasks(id,project_id,type,status,progress,payload,result,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+               ("tk_gen1", pid, "workflow", "done", 100, "{}", json.dumps({"assets": [{"id": aid, "kind": "audio", "url": "/media/test_audio/gen_music.mp3"}]}), t, t))
+    bound = post_mod._bind_generated_audio("tk_gen1", pid, "shot", "music", "wf-music", "钢琴悬疑 90bpm", shot_id)
+    assert bound["asset_id"] == aid and bound["url"] == "/media/test_audio/gen_music.mp3"
+    v = client.get("/api/shots/%s/post" % shot_id).json()
+    assert v["music"]["mode"] == "custom" and v["music"]["enabled"] and v["music"]["assetId"] == aid and v["music"]["prompt"] == "钢琴悬疑 90bpm"
+
+    post_mod._bind_generated_audio("tk_gen1", pid, "project", "ambience", "wf-sfx", "雨声", "")
+    pr = client.get("/api/projects/%s/post" % pid).json()
+    assert pr["ambience"]["enabled"] and pr["ambience"]["assetId"] == aid and pr["ambience"]["prompt"] == "雨声"

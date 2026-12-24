@@ -6,6 +6,7 @@ import LinkPreviewModal from './LinkPreviewModal.jsx'
 import SegmentArchives from './SegmentArchives.jsx'
 import ReviewPanel from './ReviewPanel.jsx'
 import PostWorkbench from './PostWorkbench.jsx'
+import TeamWorkbench from './TeamWorkbench.jsx'
 import { get, post, patch } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
@@ -13,6 +14,7 @@ import { stripEpTitle, epTitle } from '../hooks/useScriptsStudio.js'
 import '../autoBoard.css'
 import '../review.css'
 import '../post.css'
+import '../team.css'
 
 const shotChosen = (s) => {
   try {
@@ -580,6 +582,16 @@ export default function ScriptsTabContent(P) {
       return (
         <div className="scr-tabpane scr-assetpane">
           <StudioAssets pid={pid} cur={cur} shots={myShots} assets={assets} reload={loadProjectData} setTab={setTab} />
+        </div>
+      )
+    }
+    if (tab === 'team') {
+      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
+      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
+      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      return (
+        <div className="scr-tabpane">
+          <TeamWorkbench pid={pid} cur={cur} shots={myShots || []} pad2={pad2} setTab={setTab} reload={loadProjectData} />
         </div>
       )
     }

@@ -9,6 +9,7 @@ export const SCRIPTS_TABS = [
   ['script', '剧本'],
   ['links', '镜头衔接'],
   ['assets', '制作素材'],
+  ['team', '项目分工'],
   ['director', '导演台'],
   ['post', '后期工作台'],
   ['deliver', '审片与交付'],

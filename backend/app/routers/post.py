@@ -2,6 +2,7 @@
 
 数据只写 shots.params.post 与 settings post_<pid>；上传的配音文件保存在 data/assets/post/<shot_id>/ 下。
 """
+import asyncio
 import json
 import os
 import re
@@ -11,7 +12,8 @@ import time
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
-from .. import config as cfg, db
+from .. import config as cfg, db, workflows
+from ..common import create_task
 from . import review as rv
 
 router = APIRouter()
@@ -549,3 +551,178 @@ def script_post_srt(sid: str):
         segs.append({"idx": r.get("idx"), "title": r.get("title") or "", "start": round(cursor, 2), "end": round(cursor + dur, 2), "cues": len(lines), "mode": mode})
         cursor += dur
     return {"srt": "\n".join(out), "count": idx, "duration": round(cursor, 2), "segments": segs}
+
+
+# ---------------- 配乐 / 环境音一键生成并绑定（ACE-Step / Stable Audio） ----------------
+async def _audio_wf_items():
+    try:
+        cat = await workflows.catalog()
+    except Exception:
+        cat = []
+    items = cat if isinstance(cat, list) else ((cat or {}).get("workflows") or [])
+    out = []
+    for w in items:
+        if not isinstance(w, dict) or w.get("use") != "audio":
+            continue
+        req = w.get("required") or {}
+        wid = str(w.get("id") or "")
+        # 配音（零样本克隆）需要参考音频，不属于配乐/环境音生成
+        if req.get("audios") or "tts" in wid.lower():
+            continue
+        catg = str(w.get("category") or "")
+        if catg not in ("music", "sfx") and not w.get("durationMax"):
+            continue
+        out.append({k: w.get(k) for k in ("id", "name", "category", "description", "durationMin", "durationMax", "defaultSeconds", "runnable")})
+    return out
+
+
+@router.get("/api/post/audio-workflows")
+async def post_audio_workflows():
+    wfs = await _audio_wf_items()
+    return {"workflows": wfs,
+            "music": [w for w in wfs if w.get("category") == "music" ] or wfs,
+            "ambience": [w for w in wfs if w.get("category") == "sfx" ] or wfs}
+
+
+def _pick_wf(wfs, wid):
+    for w in wfs:
+        if str(w.get("id")) == str(wid):
+            return w
+    return None
+
+
+def _clamp_seconds(wf, want, fallback=8.0):
+    lo = wf.get("durationMin") or 1
+    hi = wf.get("durationMax") or 60
+    try:
+        v = float(want if want not in (None, "") else (wf.get("defaultSeconds") or fallback))
+    except Exception:
+        v = float(wf.get("defaultSeconds") or fallback)
+    v = max(float(lo), min(float(hi), v))
+    return int(round(v)) if abs(v - round(v)) < 0.01 else round(v, 1)
+
+
+def _task_get(tid):
+    return db.one("SELECT * FROM tasks WHERE id=?", (tid,)) or {}
+
+
+def _bind_generated_audio(tid, pid, target, kind, wid, prompt, shot_id=""):
+    """从已完成的任务结果里取音频产出，绑定到段（custom）或整集设置（project）。"""
+    t = _task_get(tid)
+    try:
+        res = json.loads(t.get("result") or "{}")
+    except Exception:
+        res = {}
+    assets = res.get("assets") or []
+    audio = next((a for a in assets if str(a.get("kind") or "").lower() in ("audio", "aud")), None)
+    if not audio:
+        raise RuntimeError("音频工作流完成但没有音频输出")
+    a = db.one("SELECT id,name,path FROM assets WHERE id=?", (audio.get("id"),))
+    if not a or not str(a.get("path") or "").strip():
+        raise RuntimeError("音频输出没有登记到素材库")
+    block = {"enabled": True, "prompt": prompt, "assetId": a.get("id"), "name": a.get("name") or "", "url": "/media/" + str(a.get("path")).lstrip("/")}
+    bound = {"target": target, "shot_id": shot_id, "media_kind": kind, "asset_id": a.get("id"), "name": a.get("name") or "", "url": block["url"], "workflow": wid}
+    if target == "shot" and shot_id:
+        shot = db.one("SELECT * FROM shots WHERE id=?", (shot_id,))
+        if not shot:
+            raise RuntimeError("目标段不存在（可能已被删除）")
+        p = _params(shot)
+        post = _post_of(p)
+        post[kind] = _merge_media(post.get(kind), {**block, "mode": "custom"})
+        p["post"] = post
+        _save_params(shot_id, p)
+    else:
+        cur = _proj_post(pid)
+        cur[kind] = _merge_media(cur.get(kind), block)
+        db.set_setting("post_" + str(pid or ""), cur)
+    res["post_bound"] = bound
+    db.execute("UPDATE tasks SET result=?, progress=100 WHERE id=?", (json.dumps(res, ensure_ascii=False), tid))
+    return bound
+
+
+async def _run_post_audio(tid, pid, target, kind, wid, prompt, seconds, shot_id=""):
+    """提交音频工作流，完成后把产出绑定到段（custom）或整集设置（project）。"""
+    try:
+        await workflows.run_workflow(tid, wid, pid, {"prompt": prompt, "seconds": seconds})
+        t = _task_get(tid)
+        if str(t.get("status") or "") != "done":
+            return
+        _bind_generated_audio(tid, pid, target, kind, wid, prompt, shot_id)
+    except Exception as e:
+        try:
+            db.execute("UPDATE tasks SET status='failed', error=?, progress=100 WHERE id=?", (str(e)[:400], tid))
+        except Exception:
+            pass
+
+
+@router.post("/api/shots/{sid}/post/audio/generate")
+async def post_audio_generate_shot(sid: str, req: Request):
+    shot = _shot(sid)
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    kind = str(b.get("kind") or "")
+    if kind not in MEDIA_KINDS:
+        raise HTTPException(400, "kind 必须是 music / ambience")
+    wfs = await _audio_wf_items()
+    wid = str(b.get("workflow_id") or "")
+    wf = _pick_wf(wfs, wid)
+    if not wf:
+        raise HTTPException(400, "请选择一个可用的音频工作流")
+    if not wf.get("runnable"):
+        raise HTTPException(400, "这个音频工作流当前不可运行（缺节点或模型）")
+    p = _params(shot)
+    post = _post_of(p)
+    proj = _proj_post(shot.get("project_id"))
+    own = post.get(kind) if isinstance(post.get(kind), dict) else {}
+    eff = _media_effective(kind, own, proj)
+    prompt = str(b.get("prompt") if b.get("prompt") is not None else (own.get("prompt") if own.get("mode") == "custom" else eff.get("prompt")) or "").strip()[:1000]
+    if not prompt:
+        raise HTTPException(400, "请先填写" + ("配乐" if kind == "music" else "环境音") + "提示词")
+    dur = rv._parse_dur(shot.get("duration")) or 8.0
+    seconds = _clamp_seconds(wf, b.get("seconds"), fallback=dur)
+    pid = shot.get("project_id") or ""
+    tid = create_task(pid, "workflow", {"kind": "post_audio", "shot_id": sid, "media_kind": kind, "workflow": wid, "prompt": prompt[:80]})
+    asyncio.create_task(_run_post_audio(tid, pid, "shot", kind, wid, prompt, seconds, shot_id=sid))
+    return {"ok": True, "task_id": tid, "kind": kind, "workflow_id": wid, "seconds": seconds, "prompt": prompt}
+
+
+@router.post("/api/projects/{pid}/post/audio/generate")
+async def post_audio_generate_project(pid: str, req: Request):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    kind = str(b.get("kind") or "")
+    if kind not in MEDIA_KINDS:
+        raise HTTPException(400, "kind 必须是 music / ambience")
+    wfs = await _audio_wf_items()
+    wid = str(b.get("workflow_id") or "")
+    wf = _pick_wf(wfs, wid)
+    if not wf:
+        raise HTTPException(400, "请选择一个可用的音频工作流")
+    if not wf.get("runnable"):
+        raise HTTPException(400, "这个音频工作流当前不可运行（缺节点或模型）")
+    cur = _proj_post(pid)
+    prompt = str(b.get("prompt") if b.get("prompt") is not None else cur[kind].get("prompt") or "").strip()[:1000]
+    if not prompt:
+        raise HTTPException(400, "请先填写" + ("配乐" if kind == "music" else "环境音") + "提示词")
+    want = b.get("seconds")
+    if want in (None, ""):
+        # 默认取本集总时长
+        tot = 0.0
+        for r in db.query("SELECT duration FROM shots WHERE project_id=?", (pid,)) or []:
+            tot += rv._parse_dur(r.get("duration"))
+        want = tot or 30
+    seconds = _clamp_seconds(wf, want, fallback=30)
+    tid = create_task(pid, "workflow", {"kind": "post_audio", "target": "project", "media_kind": kind, "workflow": wid, "prompt": prompt[:80]})
+    asyncio.create_task(_run_post_audio(tid, pid, "project", kind, wid, prompt, seconds))
+    return {"ok": True, "task_id": tid, "kind": kind, "workflow_id": wid, "seconds": seconds, "prompt": prompt}
+
