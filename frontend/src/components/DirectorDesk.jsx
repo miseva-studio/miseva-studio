@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
@@ -1640,7 +1640,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           <span className="dd-top-title" title={'第' + epInfo.epNo + '集 · 第' + segNo + '段 · ' + segmentTitle}>第{epInfo.epNo}集 · 第{segNo}段 · {segmentTitle}</span>
           <span className={'dd-chip ' + (videoState === 'done' ? 'ok' : videoState === 'generating' ? 'run' : videoState === 'failed' ? 'bad' : '')}>{vLabel}</span>
           <span className={'dd-chip ' + (reviewRework ? 'bad' : reviewState === 'accepted' ? 'ok' : 'run')}>{reviewRework ? '需返工' : (reviewState === 'accepted' ? '✓ 已通过' : '待审核')}</span>
-          {newTakePending ? <span className="dd-chip warn" title="审核通过后采用成片换了新版本；请到「审片与交付」复看新版并核对，或撤回通过">新版待复核</span> : null}
+          {newTakePending ? <span className="dd-chip warn" title="审核通过后采用成片换了新版本；请到「交付」复看新版并核对，或撤回通过">新版待复核</span> : null}
           {curShot && curShot.prompt_stale ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新，请重新生成'}>{'提示词待更新'}</span> : null}
           {curShot && curShot.video_stale && (takes.items || []).length ? <span className="dd-chip warn" title={curShot.video_stale || '视频需更新，请重新生成'}>{'视频需更新'}</span> : null}
           {lockStale && <><span className="dd-chip bad" title="锁稿之后提示词又被修改，请更新锁稿或解除锁定">锁稿已变更</span><button className="dd-mini-btn" onClick={ackLock}>更新锁稿</button></>}
@@ -1666,9 +1666,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             {topMenu === 'post' && (
               <div className="dd-menu dd-topmenu">
                 <button onClick={() => { setTopMenu(''); setOutSetOpen(true) }}>查看本段出片设置</button>
-                <button onClick={() => { setTopMenu(''); setTab && setTab('deliver') }}>审片与交付</button>
+                <button onClick={() => { setTopMenu(''); setTab && setTab('deliver') }}>交付</button>
                 <button onClick={() => { setTopMenu(''); setTab && setTab('links') }}>镜头衔接</button>
-                <button onClick={() => { setTopMenu(''); setTab && setTab('assets') }}>制作素材</button>
+                <button onClick={() => { setTopMenu(''); setTab && setTab('assets') }}>素材</button>
                 <button onClick={() => { setTopMenu(''); focusPrompt() }}>回到提示词</button>
               </div>
             )}
@@ -1722,7 +1722,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                   <button onClick={() => { setMgrMenu(false); loadSegments(); if (reload) reload(); toast('已刷新段落') }}>刷新段落</button>
                   <button onClick={() => { setMgrMenu(false); setAddOpen(true) }}>新增段落</button>
                   <button onClick={() => { setMgrMenu(false); archiveSegments() }}>段落存档</button>
-                  <button onClick={() => { setMgrMenu(false); setTab && setTab('assets') }}>前往制作素材</button>
+                  <button onClick={() => { setMgrMenu(false); setTab && setTab('assets') }}>前往素材</button>
                 </div>
               )}
             </div>
@@ -2310,7 +2310,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                   </button>
                 )
               })}
-              {!pickerAssets.length && <div className="dd-pop-empty">还没有这类素材，请先到素材库或「制作素材」添加</div>}
+              {!pickerAssets.length && <div className="dd-pop-empty">还没有这类素材，请先到素材库或「素材」添加</div>}
             </div>
             <div className="dd-modal-foot">
               <button className="dd-btn" onClick={() => startSlotUpload(picker.type, picker.idx)} title="上传新文件到当前槽位并绑定">上传新文件到此槽位</button>

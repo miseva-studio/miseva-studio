@@ -21,6 +21,12 @@ def _seed():
                {"rule": "review_pending", "ruleName": "已出片待审核", "level": "info", "message": "不参与联动"},
            ]}]}
     db.set_setting("autocheck_last", rep)
+    # 一条缺提示词的镜头：autofix.plan 会给出 fix_prompts，供与 SKILL 建议合并展示
+    db.execute("DELETE FROM shots WHERE id=?", ("sh_sk1",))
+    t2 = db.now()
+    db.execute("INSERT INTO shots(id,project_id,script_id,segment_id,idx,title,scene,shot_size,duration,description,dialogue,camera,prompt,status,params,slots,prompt_locked,prompt_stale)"
+               " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+               ("sh_sk1", pid, "", "", 1, "待生成镜头", "天台", "中景", "5s", "desc", "", "", "", "idle", "{}", "{}", 0, ""))
     return pid
 
 
@@ -28,11 +34,14 @@ def _cleanup(pid="p_sk1"):
     from app import db
     for k in ("autocheck_last", "autocheck_history", "autocheck_auto_at", "plan_" + pid):
         db.execute("DELETE FROM settings WHERE key=?", (k,))
+    db.execute("DELETE FROM shots WHERE id=?", ("sh_sk1",))
+    db.execute("DELETE FROM shots WHERE id=?", ("sh_sk2",))
     db.execute("DELETE FROM projects WHERE id=?", (pid,))
+    db.execute("DELETE FROM projects WHERE id=?", ("p_sk2",))
 
 
 def test_skill_suggestions_mapping_and_format_base(client):
-    from app import autocheck
+    from app import autocheck, db
     pid = _seed()
     try:
         # 规则目录带 suggest_skills
@@ -60,6 +69,27 @@ def test_skill_suggestions_mapping_and_format_base(client):
         assert base["kind"] == "base" and base["name"]
         # 排序：按命中次数降序（格式底座命中 2 次排最前）
         assert sids[0] == "builtin:base:ref2va"
+        # 合并操作区：同一项目同时带一键修复计划（缺提示词镜头 → fix_prompts）
+        fix = it["fix"]
+        assert fix["total"] >= 1
+        fp = next(a for a in fix["actions"] if a["id"] == "fix_prompts")
+        assert fp["count"] == 1 and fp["needs"] == "llm" and fp["async"] is True and fp["title"]
+        assert "待生成镜头" in fp["targets"][0]
+        # 只有修复项、没有规则可联动 SKILL 的项目：仍出现在合并操作区（skills 为空）
+        t3 = db.now()
+        db.execute("DELETE FROM projects WHERE id=?", ("p_sk2",))
+        db.execute("INSERT INTO projects(id,name,description,cover,created_at,updated_at) VALUES(?,?,?,?,?,?)", ("p_sk2", "仅修复项目", "", "", t3, t3))
+        db.execute("INSERT INTO shots(id,project_id,script_id,segment_id,idx,title,scene,shot_size,duration,description,dialogue,camera,prompt,status,params,slots,prompt_locked,prompt_stale)"
+                   " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   ("sh_sk2", "p_sk2", "", "", 1, "旧提示词镜头", "街道", "中景", "5s", "desc", "", "", "old prompt", "idle", "{}", "{}", 0, "剧本已修改，请核对并重新生成提示词"))
+        db.set_setting("autocheck_last", {**db.get_setting("autocheck_last", {}), "projects": (db.get_setting("autocheck_last", {}).get("projects") or []) + [
+            {"id": "p_sk2", "name": "仅修复项目", "issues": [{"rule": "prompt_stale", "ruleName": "提示词待更新", "level": "warn", "message": "待更新"}]}]})
+        j2 = client.get("/api/dispatch/skill-suggestions?project_id=p_sk2").json()
+        assert j2["generated"] and len(j2["items"]) == 1
+        it2 = j2["items"][0]
+        assert it2["skills"] == [] and it2["rules"] == []  # prompt_stale 不映射 SKILL
+        assert any(a["id"] == "fix_prompts" and a["count"] == 1 for a in it2["fix"]["actions"])
+        assert j2["total"] == 0
         # 不带 project_id → 返回报告里所有项目
         jall = client.get("/api/dispatch/skill-suggestions").json()
         assert jall["generated"] and jall["items"][0]["project_id"] == pid

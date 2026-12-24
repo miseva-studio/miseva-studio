@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import '../post.css'
@@ -822,7 +822,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
         {regenTargets.length ? <button className="po-btn" disabled={!!genBusy} onClick={regenStale} title="对「成片需更新」且有提示词的段提交重新出片（保留原采用版本；一次最多 12 段）">{genBusy === 'regen' ? '重新出片中…' : `批量重新出片（${regenTargets.length}）`}</button> : null}
         <button className="po-btn" onClick={() => { loadOverview(false); if (selId) loadShot(selId); toast('已刷新后期数据') }}>刷新</button>
         <button className={'po-btn' + (mixOpen ? '' : ' primary')} onClick={() => setMixOpen(v => !v)} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4">混音导出</button>
-        <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「审片与交付」串接成片与导出台账">去审片与交付 →</button>
+        <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「交付」串接成片与导出台账">去交付 →</button>
       </div>
 
       {mixOpen && (

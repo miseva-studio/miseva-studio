@@ -179,3 +179,9 @@ body.light .dp-sug-h b{color:#1b4fd1}
 body.light .dp-sug-proj{background:#fff;border-color:#e1e6ef}
 body.light .dp-sug-proj-h b,body.light .dp-sug-skill b{color:#16213a}
 body.light .dp-sug-skill{background:#fff;border-color:#dbe2ee;color:#4c5b73}
+
+/* 联动处置：修复项芯片 */
+.dp-sug-skill.dp-fix-chip{border-color:rgba(230,185,106,.35);background:rgba(230,185,106,.06)}
+.dp-sug-skill.dp-fix-chip b{color:#f2d9a4}
+.dp-fix-list{margin-top:1px}
+

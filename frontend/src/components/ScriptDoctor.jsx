@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { streamChat, patch } from '../api.js'
 import { useAutoGrow } from '../autoGrow.js'
 import '../doctorTools.css'
@@ -6,7 +6,7 @@ import '../doctorTools.css'
 /* 当前步骤中文名 */
 const STEP_LABEL = {
   overview: '概览', plan: '创作方案', script: '剧本', links: '镜头衔接',
-  assets: '制作素材', director: '导演台', deliver: '审片与交付',
+  assets: '素材', director: '导演台', deliver: '交付',
 }
 
 /* 工具箱名称 → 中文标签（剧本医生 · 多轮 + 工具箱） */
@@ -54,7 +54,7 @@ const DOCTOR_SKILLS_BY_TAB = {
     { t: '钩子检查', d: '每段结尾是否留下追看动力', p: '请检查当前集各段结尾的钩子：是否留下追看动力，逐段给出改进建议，不要输出改写稿。' },
   ],
   assets: [
-    { t: '资产清单诊断', d: '当前集缺哪些角色 / 场景 / 道具 / 特效', p: '请检查当前集的制作素材清单：是否有缺少的角色、场景、道具或特效，给出补充清单与优先级（只针对当前集）。' },
+    { t: '资产清单诊断', d: '当前集缺哪些角色 / 场景 / 道具 / 特效', p: '请检查当前集的素材清单：是否有缺少的角色、场景、道具或特效，给出补充清单与优先级（只针对当前集）。' },
     { t: '优化角色提示词', d: '给人设出图用的提示词', p: '请优化当前集主要角色的出图提示词：年龄、长相、发型、服装、气质，给出简洁可用的提示词。' },
     { t: '场景与道具一致性', d: '检查设定是否前后统一', p: '请检查当前集场景与道具描述的一致性，指出冲突并给出统一设定建议。' },
   ],

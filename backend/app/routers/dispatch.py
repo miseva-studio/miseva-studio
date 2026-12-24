@@ -163,7 +163,17 @@ def skill_suggestions(project_id: str = ""):
             rid = str(it.get("rule") or "")
             if rid and rid in autocheck.RULE_SKILLS:
                 rule_hits[rid] = rule_hits.get(rid, 0) + 1
-        if not rule_hits:
+        # 一键修复计划（只读规划，不执行）：与写法 SKILL 建议合并到同一操作区
+        fix_actions = []
+        try:
+            fp = autofix.plan(p_id) or {}
+            for a in (fp.get("actions") or []):
+                fix_actions.append({"id": a.get("id") or "", "title": a.get("title") or a.get("id") or "",
+                                    "count": int(a.get("count") or 0), "needs": a.get("needs") or "none",
+                                    "async": bool(a.get("async")), "targets": (a.get("targets") or [])[:4]})
+        except Exception:
+            fix_actions = []
+        if not rule_hits and not fix_actions:
             continue
         try:
             fmt = str((plan_store.effective(p_id, "") or {}).get("format") or "").strip().lower()
@@ -197,7 +207,7 @@ def skill_suggestions(project_id: str = ""):
                    "summary": meta.get("summary") or "", "current": cur,
                    "from_rules": info["rules"][:4], "count": info["count"]}
             (already if cur == "on" else skills).append(row)
-        if skills or already:
+        if skills or already or fix_actions:
             skills.sort(key=lambda x: (-int(x.get("count") or 0), str(x.get("id") or "")))
             already.sort(key=lambda x: (-int(x.get("count") or 0), str(x.get("id") or "")))
             items.append({
@@ -205,6 +215,7 @@ def skill_suggestions(project_id: str = ""):
                 "rules": [{"rule": r, "ruleName": (autocheck._RMAP.get(r) or {}).get("name") or r, "count": c}
                           for r, c in sorted(rule_hits.items(), key=lambda kv: -kv[1])],
                 "skills": skills, "already_on": already,
+                "fix": {"actions": fix_actions, "total": sum(a["count"] for a in fix_actions)},
             })
             total += len(skills)
     return {"ok": True, "generated": True, "at": rep.get("at") or 0, "scope": rep.get("scope") or "",

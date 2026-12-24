@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { get, post } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import '../dispatch.css'
@@ -443,7 +443,7 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                 <span className="dp-sum-chip info">提示 <b>{report.summary?.info || 0}</b></span>
                 {report.truncated && <span className="dp-sum-chip">问题过多，仅保留前 400 条</span>}
                 <span className="dp-flex" />
-                <span className="dp-hint">可自动修复：缺提示词 / 缺素材 / 未解析段落 / 档案扫描 / 锁稿快照 / 失败任务重试（审核与剧情问题需人工）</span>
+                <span className="dp-hint">下方「联动处置」区统一处理：一键修复（方案 / 素材 / 段落 / 档案 / 锁稿 / 重试）+ 写法 SKILL 建议开启（只改项目层开关）；审核与剧情问题需人工</span>
                 <span className="dp-hint">按规则命中：{Object.entries(ruleCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => {
                   const rr = catalog.find(x => x.id === k);
                   return `${rr ? rr.name : k} ${v}`
@@ -452,39 +452,58 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
               {sug && (sug.items || []).length ? (
                 <div className="dp-sug">
                   <div className="dp-sug-h">
-                    <b>写法 SKILL 联动建议</b>
-                    <span className="dp-hint">走查命中的规则对应可开启的写法 SKILL；开启只改项目层开关（不改剧本 / 提示词 / 素材），下次生成提示词生效</span>
+                    <b>联动处置（一键修复 + 写法 SKILL 建议）</b>
+                    <span className="dp-hint">同一操作区：先看修复计划（只改数据，可先预览再确认），再开启对应写法 SKILL（只改项目层开关，不改剧本/提示词/素材）</span>
                     <span className="dp-flex" />
-                    <span className="dp-hint">可开启 {sug.total || 0} 项</span>
+                    <span className="dp-hint">可开启 SKILL {sug.total || 0} 项</span>
                   </div>
-                  {(sug.items || []).map(it => (
-                    <div className="dp-sug-proj" key={it.project_id}>
-                      <div className="dp-sug-proj-h">
-                        <b>{it.project_name}</b>
-                        <span className="dp-hint">命中：{(it.rules || []).map(r => r.ruleName + '×' + r.count).join('、')}{it.format ? ' · 格式 ' + String(it.format).toUpperCase() : ''}</span>
-                        <span className="dp-flex" />
-                        {(it.skills || []).length ? (
-                          <button className="dp-btn sm primary" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, it.skills.map(s => s.id))}>
-                            {sugBusy === it.project_id ? '开启中…' : `全部开启（${it.skills.length}）`}
-                          </button>
-                        ) : <span className="dp-sum-chip">都已开启</span>}
+                  {(sug.items || []).map(it => {
+                    const fx = it.fix || { actions: [], total: 0 }
+                    return (
+                      <div className="dp-sug-proj" key={it.project_id}>
+                        <div className="dp-sug-proj-h">
+                          <b>{it.project_name}</b>
+                          <span className="dp-hint">{it.rules && it.rules.length ? '命中：' + it.rules.map(r => r.ruleName + '×' + r.count).join('、') : '无 SKILL 映射规则'}{it.format ? ' · 格式 ' + String(it.format).toUpperCase() : ''}</span>
+                          <span className="dp-flex" />
+                          {fx.actions.length ? (
+                            <button className="dp-btn sm" onClick={() => openFix({ id: it.project_id, name: it.project_name })}
+                              title="打开修复计划：逐项勾选并确认执行（先看计划再修）">一键修复（{fx.actions.length} 项 / 共 {fx.total} 处）→</button>
+                          ) : null}
+                          {(it.skills || []).length ? (
+                            <button className="dp-btn sm primary" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, it.skills.map(s => s.id))}>
+                              {sugBusy === it.project_id ? '开启中…' : `全部开启（${it.skills.length}）`}
+                            </button>
+                          ) : ((it.already_on || []).length ? <span className="dp-sum-chip">SKILL 都已开启</span> : null)}
+                        </div>
+                        {fx.actions.length ? (
+                          <div className="dp-sug-skills dp-fix-list">
+                            {fx.actions.map(a => (
+                              <span className="dp-sug-skill dp-fix-chip" key={a.id} title={(a.targets || []).join('、')}>
+                                <b>{a.title}</b>
+                                <i>×{a.count} · {a.needs === 'llm' ? '需写作模型' : a.needs === 'gpu' ? '需 GPU' : '本地'} · {a.async ? '后台任务' : '即时'}</i>
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                        {(it.skills || []).length || (it.already_on || []).length ? (
+                          <div className="dp-sug-skills">
+                            {(it.skills || []).map(sk => (
+                              <span className="dp-sug-skill" key={sk.id} title={sk.summary || ''}>
+                                <b>{sk.name}</b>
+                                <i>{SKILL_KIND_LABEL[sk.kind] || sk.kind} · 当前{sk.current === 'auto' ? '按需自动' : sk.current === 'off' ? '关闭' : sk.current} · 因：{(sk.from_rules || []).join('、')}</i>
+                                <button className="dp-btn sm" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, [sk.id])}>开启</button>
+                              </span>
+                            ))}
+                            {(it.already_on || []).map(sk => (
+                              <span className="dp-sug-skill on" key={'on-' + sk.id} title={sk.summary || ''}>
+                                <b>{sk.name}</b><i>已开启 · 因：{(sk.from_rules || []).join('、')}</i>
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="dp-sug-skills">
-                        {(it.skills || []).map(sk => (
-                          <span className="dp-sug-skill" key={sk.id} title={sk.summary || ''}>
-                            <b>{sk.name}</b>
-                            <i>{SKILL_KIND_LABEL[sk.kind] || sk.kind} · 当前{sk.current === 'auto' ? '按需自动' : sk.current === 'off' ? '关闭' : sk.current} · 因：{(sk.from_rules || []).join('、')}</i>
-                            <button className="dp-btn sm" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, [sk.id])}>开启</button>
-                          </span>
-                        ))}
-                        {(it.already_on || []).map(sk => (
-                          <span className="dp-sug-skill on" key={'on-' + sk.id} title={sk.summary || ''}>
-                            <b>{sk.name}</b><i>已开启 · 因：{(sk.from_rules || []).join('、')}</i>
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               ) : null}
               {!(report.projects || []).length && <div className="dp-empty ok">没有可走查的项目</div>}
@@ -496,7 +515,6 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                     <span className="dp-sum-chip warn">提醒 {pr.summary?.warn || 0}</span>
                     <span className="dp-sum-chip info">提示 {pr.summary?.info || 0}</span>
                     <span className="dp-flex" />
-                    <button className="dp-btn sm primary" onClick={() => openFix(pr)} title="对可安全自动化的项进行修复（先看修复计划再确认）">一键修复 →</button>
                     <button className="dp-btn sm" onClick={() => goIssue({ project_id: pr.id, tab: 'overview' })} title="打开该项目的短剧工作室">打开项目 →</button>
                   </div>
                   {!(pr.issues || []).length && <div className="dp-empty sm ok">该项目通过走查，没有问题</div>}
@@ -507,7 +525,7 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                         <span className="dp-issue-rule">{it.ruleName || it.rule}</span>
                         <span className="dp-issue-msg" title={it.message}>{it.message}{it.hint ? <i> · {it.hint}</i> : null}</span>
                         <button className="dp-btn sm" onClick={() => goIssue(it)} title="跳到对应项目的对应页签">
-                          {it.tab === 'bible' ? '去故事档案' : it.tab === 'deliver' ? '去审片' : it.tab === 'director' ? '去导演台' : it.tab === 'plan' ? '去创作方案' : it.tab === 'assets' ? '去制作素材' : it.tab === 'overview' ? '去概览' : '去剧本'} →
+                          {it.tab === 'bible' ? '去故事档案' : it.tab === 'deliver' ? '去交付' : it.tab === 'director' ? '去导演台' : it.tab === 'plan' ? '去创作方案' : it.tab === 'assets' ? '去素材' : it.tab === 'overview' ? '去概览' : '去剧本'} →
                         </button>
                       </div>
                     ))}

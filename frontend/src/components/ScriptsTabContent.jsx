@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+﻿import React, { useEffect, useState } from 'react'
 import StudioAssets from './StudioAssets.jsx'
 import PlanHub from './PlanHub.jsx'
 import StoryBible from './StoryBible.jsx'
@@ -101,9 +101,9 @@ function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) 
     const badOf = (k) => rows.filter(r => r.cells[k].st === 'warn' || r.cells[k].st === 'bad')
     if (c('script') < total) return { tab: 'script', text: '去剧本页补齐分段正文', hint: `${total - c('script')} 段还没有正文` }
     const badAssets = badOf('assets')
-    if (badAssets.length) return { tab: 'assets', text: '去制作素材补齐/绑定素材', hint: `${badAssets.length} 段素材缺或未绑定` }
+    if (badAssets.length) return { tab: 'assets', text: '去素材补齐/绑定素材', hint: `${badAssets.length} 段素材缺或未绑定` }
     const idleAssets = rows.filter(r => r.cells.assets.st === 'idle')
-    if (idleAssets.length) return { tab: 'assets', text: '去制作素材匹配本段素材', hint: `${idleAssets.length} 段还没有素材` }
+    if (idleAssets.length) return { tab: 'assets', text: '去素材匹配本段素材', hint: `${idleAssets.length} 段还没有素材` }
     const noP = rows.filter(r => r.cells.prompt.st === 'idle')
     if (noP.length) return { tab: 'director', text: '去导演台生成提示词', hint: `${noP.length} 段还没有提示词` }
     const staleP = badOf('prompt')
@@ -113,7 +113,7 @@ function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) 
     const noV = rows.filter(r => ['idle', 'bad', 'warn'].includes(r.cells.video.st))
     if (noV.length) return { tab: 'director', text: '去导演台生成视频', hint: `${noV.length} 段还没有可用成片` }
     const waitRev = rows.filter(r => r.cells.deliver.st === 'warn')
-    if (waitRev.length) return { tab: 'deliver', text: '去审片与交付审核成片', hint: `${waitRev.length} 段成片等你审片` }
+    if (waitRev.length) return { tab: 'deliver', text: '去交付审核成片', hint: `${waitRev.length} 段成片等你审片` }
     const rework = rows.filter(r => r.cells.deliver.st === 'bad')
     if (rework.length) return { tab: 'deliver', text: '去处理返工段', hint: `${rework.length} 段需返工` }
     return { tab: 'deliver', text: '全部通过，去串接导出成片', hint: '本集交付已完成，可导出字幕/台账或串接成片' }
@@ -215,7 +215,7 @@ function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) 
   )
 }
 
-/* 审片与交付：优先播已采用成片；旧数据（生成画面留下的静态图）仍兼容显示 */
+/* 交付：优先播已采用成片；旧数据（生成画面留下的静态图）仍兼容显示 */
 function DeliverShot({ s, pad2, assets }) {
   const [take, setTake] = useState(null)
   const chosenId = (() => {
@@ -325,9 +325,33 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     const i = myShots.findIndex(x => x.id === s.id)
     setRev({ idx: i >= 0 ? i : 0, rework: !!rework })
   }
+  const preflight = (rows, onlyAccepted) => {
+    const inc = [], skipNoChosen = [], skipNotAccepted = [], risk = []
+    rows.forEach(({ s, m }) => {
+      const tt = s.title || ('片段 ' + (s.idx || ''))
+      if (!m.chosen) { skipNoChosen.push(tt); return }
+      if (onlyAccepted && (m.p.review || 'pending') !== 'accepted') { skipNotAccepted.push(tt); return }
+      inc.push(tt)
+      if (m.vs) risk.push(tt + '（成片需更新）')
+      else if (m.ar) risk.push(tt + '（档案待复核）')
+      else if (m.ps) risk.push(tt + '（提示词待更新）')
+    })
+    return { included: inc, skipNoChosen, skipNotAccepted, risk }
+  }
+  const pfRows = dfilter === 'all' ? baseRows : shownRows
+  const pfConcat = preflight(pfRows, true)
+  const pfMix = preflight(pfRows, false)
+  const dfilterLabel = ({ all: '全部', stale: '提示词待更新', video: '成片需更新', archive: '档案待复核' })[dfilter] || dfilter
   const doConcat = async (onlyAccepted) => {
     if (!cur || !cur.id) return
     if (busy) return
+    const pf = preflight(baseRows, onlyAccepted)
+    const bits = []
+    if (pf.skipNoChosen.length) bits.push(`未采用成片跳过 ${pf.skipNoChosen.length} 段（${pf.skipNoChosen.slice(0, 4).join('、')}${pf.skipNoChosen.length > 4 ? '…' : ''}）`)
+    if (pf.skipNotAccepted.length) bits.push(`未通过审核跳过 ${pf.skipNotAccepted.length} 段（${pf.skipNotAccepted.slice(0, 4).join('、')}${pf.skipNotAccepted.length > 4 ? '…' : ''}）`)
+    if (pf.risk.length) bits.push(`⚠ 待更新 ${pf.risk.length} 段（仍会用现有成片，建议先重出片）：${pf.risk.slice(0, 4).join('、')}${pf.risk.length > 4 ? '…' : ''}`)
+    const ok = await uiConfirm(`串接本集${onlyAccepted ? '（仅已通过段）' : '（全部已采用）'}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始串接')
+    if (!ok) return
     setBusy('concat')
     try {
       const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/deliver/concat`, { only_accepted: onlyAccepted })
@@ -338,6 +362,12 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const doMix = async () => {
     if (!cur || !cur.id) return
     if (busy) return
+    const pf = preflight(baseRows, false)
+    const bits = []
+    if (pf.skipNoChosen.length) bits.push(`未采用成片跳过 ${pf.skipNoChosen.length} 段（${pf.skipNoChosen.slice(0, 4).join('、')}${pf.skipNoChosen.length > 4 ? '…' : ''}）`)
+    if (pf.risk.length) bits.push(`⚠ 待更新 ${pf.risk.length} 段（仍会用现有成片，建议先重出片）：${pf.risk.slice(0, 4).join('、')}${pf.risk.length > 4 ? '…' : ''}`)
+    const ok = await uiConfirm(`混音导出：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始混音导出')
+    if (!ok) return
     setBusy('mix')
     try {
       const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/post/mix`, { embed_subtitles: true })
@@ -426,7 +456,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   }
   return (
     <div className="scr-tabpane">
-      <div className="scr-tabhead"><b>审片与交付</b>
+      <div className="scr-tabhead"><b>交付</b>
         <div className="scr-quick">
           <button className="sbx-btn primary" disabled={busy === 'concat' || !myShots.length} onClick={() => doConcat(true)} title="按段顺序把已通过审核且已采用成片的视频串接成一个 MP4（完成后在项目素材/素材库查看）">{busy === 'concat' ? '提交中…' : '串接本集（仅已通过段）'}</button>
           <button className="sbx-btn primary" disabled={busy === 'mix' || !myShots.length} onClick={doMix} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4（内嵌可开关的软字幕轨）">{busy === 'mix' ? '提交中…' : '混音导出（配音/配乐/环境音）'}</button>
@@ -467,6 +497,20 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
           title="对当前筛选里「成片需更新」且有提示词的段提交重新出片（保留原采用版本；一次最多 12 段）">
           {regenBusy ? '提交中…' : `批量重新出片${regenTargets.length ? '（' + regenTargets.length + '）' : ''}`}
         </button>
+      </div>
+      <div className={'scr-preflight' + ((pfMix.risk.length || pfConcat.skipNotAccepted.length || pfMix.skipNoChosen.length) ? ' warn' : '')}>
+        <b>串接 / 混音预检</b>
+        <span className="scr-pf-scope">{dfilter === 'all' ? '全集合计' : `按当前筛选「${dfilterLabel}」${shownRows.length} 段`}</span>
+        <span>串接（仅已通过）：含 {pfConcat.included.length} 段 · 跳过 未采用 {pfConcat.skipNoChosen.length} / 未通过 {pfConcat.skipNotAccepted.length}</span>
+        <span>混音：含 {pfMix.included.length} 段 · 跳过 未采用 {pfMix.skipNoChosen.length}</span>
+        {pfMix.risk.length ? <span className="scr-pf-risk">⚠ 待更新仍可用旧片 {pfMix.risk.length} 段：{pfMix.risk.slice(0, 5).join('、')}{pfMix.risk.length > 5 ? '…' : ''}</span> : null}
+        {(pfConcat.skipNotAccepted.length || pfMix.skipNoChosen.length) ? (
+          <span className="scr-pf-skip">
+            {pfMix.skipNoChosen.length ? '未采用成片：' + pfMix.skipNoChosen.slice(0, 5).join('、') + (pfMix.skipNoChosen.length > 5 ? '…' : '') + '　' : ''}
+            {pfConcat.skipNotAccepted.length ? '未通过审核：' + pfConcat.skipNotAccepted.slice(0, 5).join('、') + (pfConcat.skipNotAccepted.length > 5 ? '…' : '') : ''}
+          </span>
+        ) : null}
+        {dfilter !== 'all' ? <span className="scr-pf-note">实际串接 / 混音仍按整集执行；以上为当前筛选范围的预检（点「全部」看全集合计）</span> : null}
       </div>
       <div className="scr-deliver-list">
         {shownRows.map(({ s, i, m }) => {

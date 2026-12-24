@@ -1,0 +1,20 @@
+/* 项目内视图页签顺序设置（Scripts.jsx）：默认对齐参考，可本机调整 / 快速调换 剧本↔创作方案 */
+.scr-tabs-grow{flex:1 1 auto}
+.scr-tab-sort-wrap{position:relative;margin-left:6px;display:inline-flex;align-items:center}
+.scr-tab-sort{height:26px;padding:0 9px;border-radius:8px;border:1px solid #22344f;background:#0b0c12;color:#9fb4c9;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.scr-tab-sort:hover,.scr-tab-sort.on{background:rgba(76,141,255,.14);border-color:rgba(76,141,255,.45);color:#cfe3ff}
+.scr-tab-sort-pop{position:absolute;right:0;top:32px;z-index:60;width:300px;padding:9px 10px;border-radius:11px;border:1px solid #22344f;background:#0e1220;box-shadow:0 18px 44px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:5px}
+.scr-tab-sort-h{display:flex;align-items:center;gap:6px}
+.scr-tab-sort-h b{font-size:12.5px;color:#eaf3ff;flex:1}
+.scr-tab-sort-h button{width:22px;height:22px;border-radius:6px;border:1px solid #22344f;background:transparent;color:#9fb4c9;cursor:pointer}
+.scr-tab-sort-tip{font-size:10.5px;color:#7d889c;line-height:1.55}
+.scr-tab-sort-row{display:flex;align-items:center;gap:6px;padding:3px 5px;border:1px solid #16233a;border-radius:7px;background:#0b0f1a;font-size:12px;color:#cbd6e8}
+.scr-tab-sort-no{width:16px;text-align:center;font-size:10.5px;color:#7d889c}
+.scr-tab-sort-row button{width:24px;height:22px;border-radius:6px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;cursor:pointer;font-size:11px}
+.scr-tab-sort-row button:disabled{opacity:.35;cursor:default}
+.scr-tab-sort-ops{display:flex;gap:6px;margin-top:2px}
+.scr-tab-sort-ops button{flex:1;height:26px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;font-size:11px;cursor:pointer}
+.scr-tab-sort-ops button:hover{background:#141a28;color:#dbe9ff}
+body.light .scr-tab-sort,body.light .scr-tab-sort-pop,body.light .scr-tab-sort-row,body.light .scr-tab-sort-ops button{background:#fff;border-color:#dbe2ee;color:#4c5b73}
+body.light .scr-tab-sort-h b{color:#16213a}
+body.light .scr-tab-sort-row{background:#f8fafd}

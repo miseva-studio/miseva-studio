@@ -3,18 +3,21 @@ import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNode, cvShotNode, cvMergeNodes } from '../canvasStore.js'
 
+/* 项目内视图：默认顺序与命名对齐参考（概览 → 剧本 → 素材 → 项目分工 → 导演台 → 交付 → 创作方案）；
+   故事档案 / 镜头衔接 / 后期工作台为 Miseva 扩展项；页签顺序可在页面「⇅ 排序」里调整（存本机） */
 export const SCRIPTS_TABS = [
   ['overview', '概览'],
-  ['plan', '创作方案'],
-  ['bible', '故事档案'],
   ['script', '剧本'],
+  ['bible', '故事档案'],
   ['links', '镜头衔接'],
-  ['assets', '制作素材'],
+  ['assets', '素材'],
   ['team', '项目分工'],
   ['director', '导演台'],
   ['post', '后期工作台'],
-  ['deliver', '审片与交付'],
+  ['deliver', '交付'],
+  ['plan', '创作方案'],
 ]
+export const SCRIPTS_TAB_DEFAULT = SCRIPTS_TABS.map(t => t[0])
 
 const pad2 = (n) => String(n).padStart(2, '0')
 const EP_PREFIX_RE = /^第\s*[0-9一二三四五六七八九十百千]+\s*[集话章]\s*[·\-—_.:：、\s]*/
