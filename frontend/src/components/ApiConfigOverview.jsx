@@ -35,8 +35,12 @@ export default function ApiConfigOverview(P) {
       </div>
 
       <div className="ac-section">
-        <h3>本机能力 <span className="hint">本地 GPU 模型（Qwen3-4B 写作/拆段、Qwen3-VL-4B 识图；权重复用公共模型库，不占本地硬盘）</span></h3>
+        <h3>本机能力 <span className="hint">本地 GPU 模型（Qwen3-4B 写作/拆段、Qwen3-VL-4B 识图、Qwen4 写作脑；权重复用公共模型库，不占本地硬盘）</span></h3>
         <div className="ac-local-grid">
+          <div className={'ac-local-item' + (localAi && localAi.ok ? ' ok' : ' bad')}>
+            <b>Qwen4 写作脑（本机受管）</b>
+            <span>{localAi && localAi.ok ? (localAi.qwen4?.running ? '运行中 · 按需加载 · ' + (localAi.qwen4.ctx || 8192) + ' 上下文' : (localAi.qwen4?.loading ? '加载中…（首次约 15 秒）' : (localAi.qwen4?.error ? '未就绪：' + localAi.qwen4.error : '已就绪（空闲或 ComfyUI 出图时自动让出显存）'))) : '服务未启动'}</span>
+          </div>
           <div className={'ac-local-item' + (localAi && localAi.ok ? ' ok' : ' bad')}>
             <b>本机写作 · Qwen3-4B</b>
             <span>{localAi && localAi.ok ? (localAi.text_loaded ? '运行中 · 显存 ' + localAi.vram_gb + 'GB' : '已就绪（空闲或 ComfyUI 出图时自动让出显存，首次调用约几秒加载）') : '服务未启动'}</span>
@@ -46,7 +50,7 @@ export default function ApiConfigOverview(P) {
             <span>{localAi && localAi.ok ? (localAi.vision_loaded ? '运行中 · 显存 ' + localAi.vram_gb + 'GB' : '已就绪（空闲或 ComfyUI 出图时自动让出显存，首次调用约几秒加载）') : '服务未启动'}</span>
           </div>
         </div>
-        <div className="hint" style={{ marginTop: 6 }}>已自动注册到「模型服务商与密钥」：可在写作与分镜 / AGENT 模式里选择「本机写作 · Qwen3-4B」或「本机识图 · Qwen3-VL-4B」。空闲 10 分钟自动释放显存。</div>
+        <div className="hint" style={{ marginTop: 6 }}>已自动注册到「模型服务商与密钥」：可在写作与分镜 / AGENT 模式里选择「本机写作 · Qwen3-4B」「本机识图 · Qwen3-VL-4B」或「Qwen4 写作脑（本机受管）」。空闲或 ComfyUI 出图时自动释放显存。</div>
         <div className="ac-actions"><button className="btn" onClick={async () => { try { await post('/api/local-ai/unload', {}) } catch (e) {} const r = await get('/api/local-ai/status'); setLocalAi(r) }}>释放本机模型显存</button></div>
       </div>
 

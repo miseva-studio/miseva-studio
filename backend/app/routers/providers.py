@@ -34,6 +34,7 @@ def _ensure_local_providers():
                            (db.uid(), name, "llm", cfg.LOCAL_AI_URL, ekey, json.dumps(models, ensure_ascii=False), 1, db.now(), thinking, "ok", db.now()))
         upsert("本机写作 · Qwen3-4B", ["qwen3-4b"], "off")
         upsert("本机识图 · Qwen3-VL-4B", ["qwen3-vl-4b"], "")
+        upsert("Qwen4 写作脑（本机受管）", ["qwen4-local"], "")
     except Exception:
         pass
 
@@ -42,6 +43,7 @@ def _ensure_local_providers():
 
 @router.get("/api/providers")
 def list_providers():
+    _ensure_local_providers()
     rows = db.query("SELECT * FROM providers ORDER BY created_at")
     for r in rows:
         r["models"] = db.jload(r.get("models"), [])
@@ -90,7 +92,8 @@ async def provider_chat_test(pid: str):
         return {"ok": False, "detail": "未填写模型名"}
     t0 = time.time()
     try:
-        text = await llm.chat_once(p, model, [{"role": "user", "content": "只回复两个字：正常"}], temperature=0, max_tokens=16)
+        _mt = 256 if "qwen4" in model.lower() else 16
+        text = await llm.chat_once(p, model, [{"role": "user", "content": "只回复两个字：正常"}], temperature=0, max_tokens=_mt)
         db.execute("UPDATE providers SET test_ok=?, test_at=? WHERE id=?", ("ok", db.now(), pid))
         return {"ok": True, "latency_ms": int((time.time() - t0) * 1000), "reply": (text or "").strip()[:60], "model": model}
     except Exception as e:
