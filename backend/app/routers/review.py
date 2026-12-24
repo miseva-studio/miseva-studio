@@ -275,6 +275,10 @@ def _dialogue_view(shot, p):
             rate = max(-40, min(60, int(mm.get("rate") or 0)))
         except Exception:
             rate = 0
+        try:
+            strength = max(0.0, min(1.0, float(mm.get("strength") if mm.get("strength") is not None else 1.0)))
+        except Exception:
+            strength = 1.0
         chars = len(re.sub(r"\s+", "", text))
         punct = len(_PUNCT_RE.findall(text))
         est = round(max(0.8, chars / 4.5 + punct * 0.25), 1)
@@ -289,7 +293,7 @@ def _dialogue_view(shot, p):
                     suggest_max = max(0, int(max(0.0, dur - used) * 4.5))
                 used += est
         out.append({
-            "idx": i, "raw": ln, "speaker": dspk, "speaker_raw": speaker, "tone": tone, "rate": rate, "text": text,
+            "idx": i, "raw": ln, "speaker": dspk, "speaker_raw": speaker, "tone": tone, "rate": rate, "strength": round(strength, 2), "text": text,
             "kind": kind, "speak": speak, "chars": chars, "est": est,
             "overflow": overflow, "suggest_max": suggest_max,
         })
@@ -339,6 +343,11 @@ async def dialogue_save(sid: str, req: Request):
         if "rate" in v:
             try:
                 item["rate"] = max(-40, min(60, int(v.get("rate") or 0)))
+            except Exception:
+                pass
+        if "strength" in v:
+            try:
+                item["strength"] = round(max(0.0, min(1.0, float(v.get("strength") if v.get("strength") is not None else 1.0))), 2)
             except Exception:
                 pass
         cur[k] = item

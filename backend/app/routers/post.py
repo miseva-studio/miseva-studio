@@ -252,6 +252,7 @@ def _shot_view(shot):
                      "kinds": dlg.get("kinds"), "duration": dur},
         "auto_subtitle": auto,
         "subtitle": {"mode": sub_mode, "lines": eff_lines, "saved": bool(saved_lines), "saved_lines": saved_lines, "count": len(eff_lines)},
+        "mix": _clean_mix(post.get("mix")),
         "music": _media_effective("music", post.get("music"), proj),
         "ambience": _media_effective("ambience", post.get("ambience"), proj),
         "project_post": proj,
@@ -345,6 +346,8 @@ async def shot_post_save(sid: str, req: Request):
         if mode == "off":
             lines = lines if sb.get("lines") is not None else []
         post["subtitle"] = {"mode": mode, "lines": lines}
+    if "mix" in b and isinstance(b.get("mix"), dict):
+        post["mix"] = _clean_mix(b["mix"])
     p["post"] = post
     _save_params(sid, p)
     return {"ok": True, **_shot_view(db.one("SELECT * FROM shots WHERE id=?", (sid,)))}
@@ -1049,23 +1052,32 @@ async def post_voice_generate(sid: str, req: Request):
     except Exception:
         rate_in = 0
     df, rate = _voice_rate_df(rate_in)
+    try:
+        strength_in = b.get("strength") if b.get("strength") is not None else (line.get("strength") if line.get("strength") is not None else 1.0)
+        strength = round(max(0.0, min(1.0, float(strength_in))), 2)
+    except Exception:
+        strength = 1.0
     lang = str(b.get("lang") or "").strip().upper()[:5]
     if lang not in TTS_LANGS:
         lang = _tts_lang(text)
     gs = [{"target": "2:duration_factor", "value": df}, {"target": "2:lang", "value": lang}]
-    applied = {"lang": lang, "duration_factor": df, "rate": rate, "tone": tone, "tone_applied": False}
-    if tone:
+    applied = {"lang": lang, "duration_factor": df, "rate": rate, "tone": tone, "tone_applied": False, "emotion_strength": strength}
+    if tone and strength > 0:
         ewid = _pick_emo_wid(wfs, wid)
         if ewid:
             wid = ewid
             wf = _pick_wf(wfs, wid) or wf
             vec = _tone_vec(tone) or {}
+            if strength != 1.0:
+                vec = {_k: round(_val * strength, 2) for _k, _val in vec.items()}
             for _k, _val in vec.items():
                 gs.append({"target": "2:" + _k, "value": _val})
             applied["tone_applied"] = True
             applied["emotion_vector"] = vec
         else:
             applied["tone_note"] = "当前没有可用的情感向量配音工作流，语气未生效（语速/语言仍生效）"
+    elif tone:
+        applied["tone_note"] = "语气强度为 0，按无语气处理（语速/语言仍生效）"
     try:
         if b.get("seed") not in (None, ""):
             gs.append({"target": "2:seed", "value": int(b.get("seed")) % (2 ** 32)})
@@ -1155,8 +1167,38 @@ def _mix_opts(b):
     }
 
 
+def _clean_mix(raw):
+    """按段混音微调（存 shots.params.post.mix）；None/空 = 跟随全局混音选项。"""
+    raw = raw if isinstance(raw, dict) else {}
+    out = {}
+    if "skip" in raw:
+        out["skip"] = bool(raw.get("skip"))
+    if "keep_original" in raw:
+        out["keep_original"] = None if raw.get("keep_original") is None else bool(raw.get("keep_original"))
+    for k in ("orig_volume", "voice_volume", "music_volume", "ambience_volume"):
+        if k in raw:
+            v = raw.get(k)
+            if v in (None, ""):
+                out[k] = None
+            else:
+                try:
+                    out[k] = round(max(0.0, min(2.0, float(v))), 3)
+                except Exception:
+                    pass
+    if "voice_offset" in raw:
+        v = raw.get("voice_offset")
+        if v in (None, ""):
+            out["voice_offset"] = None
+        else:
+            try:
+                out["voice_offset"] = round(max(-3.0, min(3.0, float(v))), 2)
+            except Exception:
+                pass
+    return out
+
+
 def _mix_plan(sid, opts):
-    """按段组装混音计划：每段采纳成片 + 配音（按字幕估算时间戳延时）+ 生效的配乐/环境音。"""
+    """按段组装混音计划：每段采纳成片 + 配音（按字幕估算时间戳延时）+ 生效的配乐/环境音；支持按段微调。"""
     sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,)) or {}
     pid = sc.get("project_id") or ""
     proj = _proj_post(pid)
@@ -1165,6 +1207,11 @@ def _mix_plan(sid, opts):
     for sh in rows:
         title = sh.get("title") or ("片段 " + str(sh.get("idx") or ""))
         p = _params(sh)
+        post = _post_of(p)
+        mx = _clean_mix(post.get("mix"))
+        if mx.get("skip"):
+            skipped.append(title + "（按段设置跳过）")
+            continue
         if opts.get("only_accepted") and str(p.get("review") or "pending") != "accepted":
             skipped.append(title + "（未通过审核）")
             continue
@@ -1184,10 +1231,10 @@ def _mix_plan(sid, opts):
         pdur, has_a = _probe_av(path)
         dlg = rv._dialogue_view(sh, p)
         dur = pdur if pdur > 0.5 else (float(dlg.get("duration") or 0) or rv._parse_dur(sh.get("duration")) or float(take.get("duration") or 0) or 5.0)
-        post = _post_of(p)
         voices = _voice_of(post)
         auto = _auto_subtitle_lines(sh, p, dlg)
         starts = {str(x.get("idx")): float(x.get("start") or 0) for x in auto}
+        voff = float(mx.get("voice_offset") or 0.0)
         vclips = []
         for k, v in voices.items():
             if str(k) not in starts:
@@ -1195,14 +1242,14 @@ def _mix_plan(sid, opts):
             vp = _resolve_media_path(v.get("url")) or _resolve_media_path(v.get("file"))
             if not vp:
                 continue
-            vclips.append({"idx": int(k), "path": vp, "start": max(0.0, min(dur - 0.2, float(starts.get(str(k), 0.0))))})
+            vclips.append({"idx": int(k), "path": vp, "start": max(0.0, min(dur - 0.2, float(starts.get(str(k), 0.0)) + voff))})
         vclips = vclips[:12]
         mu = _media_effective("music", post.get("music"), proj)
         am = _media_effective("ambience", post.get("ambience"), proj)
         mpath = _media_path_from(mu) if mu.get("enabled") else ""
         apath = _media_path_from(am) if am.get("enabled") else ""
         segs.append({"shot_id": sh.get("id"), "idx": sh.get("idx"), "title": title, "path": path, "dur": round(float(dur), 3),
-                     "has_audio": bool(has_a), "voices": vclips, "music": mpath, "ambience": apath})
+                     "has_audio": bool(has_a), "voices": vclips, "music": mpath, "ambience": apath, "mix": mx})
         if len(segs) >= 20:
             break
     return {"pid": pid, "script_title": sc.get("title") or "本集", "segments": segs, "skipped": skipped}
@@ -1228,29 +1275,41 @@ async def _run_mix(tid, pid, sid, opts, name):
         added_any_audio = False
         for i, sg in enumerate(segs):
             dur = sg["dur"]
+            mx = sg.get("mix") or {}
+
+            def _vol(k, dflt):
+                v = mx.get(k)
+                return v if isinstance(v, (int, float)) else dflt
+
+            keep_orig = mx.get("keep_original")
+            if keep_orig is None:
+                keep_orig = bool(opts.get("keep_original"))
             vi = add_in(sg["path"])
             fc.append("[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p,trim=duration=%.3f,setpts=PTS-STARTPTS[v%d]" % (vi, W, H, W, H, FPS, dur, i))
             alabels = []
             has_added = bool(sg["voices"] or sg["music"] or sg["ambience"])
             if has_added:
                 added_any_audio = True
-            # 原声：有配音/配乐/环境音时用较低音量，否则保留原声
-            if sg["has_audio"] and (opts.get("keep_original") or not has_added):
-                ov = (opts.get("orig_volume") if has_added else 1.0)
+            # 原声：有配音/配乐/环境音时用较低音量，否则保留原声（可按段覆盖）
+            if sg["has_audio"] and (keep_orig or not has_added):
+                ov = _vol("orig_volume", (opts.get("orig_volume") if has_added else 1.0))
                 fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[ao%d]" % (vi, dur, ov, i))
                 alabels.append("[ao%d]" % i)
             for n, vc in enumerate(sg["voices"]):
                 ai = add_in(vc["path"])
                 ms = int(round(max(0.0, vc["start"]) * 1000))
-                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=%d|%d,volume=%.3f[av%d_%d]" % (ai, ms, ms, opts.get("voice_volume", 1.0), i, n))
+                vv = _vol("voice_volume", opts.get("voice_volume", 1.0))
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=%d|%d,volume=%.3f[av%d_%d]" % (ai, ms, ms, vv, i, n))
                 alabels.append("[av%d_%d]" % (i, n))
             if sg["music"]:
                 mi = add_in(sg["music"], True)
-                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[am%d]" % (mi, dur, opts.get("music_volume", 0.35), i))
+                mv = _vol("music_volume", opts.get("music_volume", 0.35))
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[am%d]" % (mi, dur, mv, i))
                 alabels.append("[am%d]" % i)
             if sg["ambience"]:
                 bi = add_in(sg["ambience"], True)
-                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[ab%d]" % (bi, dur, opts.get("ambience_volume", 0.5), i))
+                av = _vol("ambience_volume", opts.get("ambience_volume", 0.5))
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[ab%d]" % (bi, dur, av, i))
                 alabels.append("[ab%d]" % i)
             if not alabels:
                 fc.append("anullsrc=r=48000:cl=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS[a%d]" % (dur, i))

@@ -241,3 +241,40 @@ def test_voice_tone_rate_lang_and_emo_switch(client, monkeypatch):
     assert r2["ok"] and r2["workflow_id"] == "idxtts-clone" and r2["applied"]["lang"] == "EN" and r2["applied"]["tone_applied"] is False and "tone_note" in r2["applied"]
     # 英文台词自动识别为 EN
     assert post_mod._tts_lang(r2["text"] if isinstance(r2["text"], str) else "") == "ZH"
+
+def test_voice_tone_strength(client, monkeypatch):
+    from app import db, config as cfgmod, workflows
+    pid, sid, seg, shot = _seed(pid="p_tts6", sid="s_tts6", seg="seg_tts6", shot="sh_tts6")
+    d = os.path.join(cfgmod.ASSET_DIR, "test_audio")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "ref6.mp3"), "wb") as f:
+        f.write(b"ID3" + b"\x00" * 16)
+    aid = _add_asset(pid, "as_tts6", "test_audio/ref6.mp3")
+    client.post("/api/projects/%s/post/voice-ref" % pid, json={"action": "pick", "asset_id": aid})
+    cats = [
+        {"id": "idxtts-clone", "name": "base", "use": "audio", "category": "", "required": {"audios": 1}, "runnable": True},
+        {"id": "idxtts-clone-emo", "name": "emo", "use": "audio", "category": "", "required": {"audios": 1}, "runnable": True},
+    ]
+
+    async def fake_cat():
+        return cats
+
+    monkeypatch.setattr(workflows, "catalog", fake_cat)
+
+    async def fake_run(tid, wid, pid2, params):
+        db.execute("UPDATE tasks SET status='failed', error='stub' WHERE id=?", (tid,))
+
+    monkeypatch.setattr(workflows, "run_workflow", fake_run)
+    # 默认强度 1；设置 恐惧 + 0.5 强度
+    dg = client.get("/api/shots/%s/dialogue" % shot).json()
+    assert dg["lines"][0]["strength"] == 1.0
+    dd = client.post("/api/shots/%s/dialogue" % shot, json={"meta": {"0": {"tone": "恐惧", "strength": 0.5}}}).json()
+    assert dd["lines"][0]["strength"] == 0.5 and dd["lines"][0]["tone"] == "恐惧"
+    r = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 0, "workflow_id": "idxtts-clone"}).json()
+    assert r["ok"] and r["workflow_id"] == "idxtts-clone-emo"
+    ap = r["applied"]
+    assert ap["tone_applied"] is True and ap["emotion_strength"] == 0.5 and ap["emotion_vector"]["Fear"] == 0.4
+    # 强度 0 → 不启用语气，回基础工作流
+    client.post("/api/shots/%s/dialogue" % shot, json={"meta": {"0": {"tone": "恐惧", "strength": 0}}})
+    r0 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 0, "workflow_id": "idxtts-clone"}).json()
+    assert r0["ok"] and r0["workflow_id"] == "idxtts-clone" and r0["applied"]["tone_applied"] is False and "强度为 0" in r0["applied"].get("tone_note", "")

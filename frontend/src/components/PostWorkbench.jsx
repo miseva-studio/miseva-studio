@@ -37,6 +37,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [genBusy, setGenBusy] = useState('')
   const [mixOpen, setMixOpen] = useState(false)
   const [mix, setMix] = useState({ only_accepted: false, keep_original: true, embed_subtitles: true, keep_resolution: false, orig_volume: '0.35', voice_volume: '1', music_volume: '0.35', ambience_volume: '0.5' })
+  const [mixDraft, setMixDraft] = useState({ skip: false, keep_original: '', orig_volume: '', voice_volume: '', music_volume: '', ambience_volume: '', voice_offset: '' })
   const fileRef = useRef(null)
   const refUpRef = useRef(null)
   const uploadSpk = useRef('')
@@ -50,6 +51,16 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       : (r.auto_subtitle || [])
     setSubDraft({ mode: r.subtitle.mode, lines: (lines || []).map(x => ({ idx: x.idx, speaker: x.speaker || '', kind: x.kind || 'on', text: x.text || '', start: Number(x.start) || 0, end: Number(x.end) || 0 })) })
     setMediaDraft({ music: mediaToDraft(r.music), ambience: mediaToDraft(r.ambience) })
+    const _mx = r.mix || {}
+    setMixDraft({
+      skip: !!_mx.skip,
+      keep_original: _mx.keep_original === true ? '1' : (_mx.keep_original === false ? '0' : ''),
+      orig_volume: (_mx.orig_volume === null || _mx.orig_volume === undefined) ? '' : String(_mx.orig_volume),
+      voice_volume: (_mx.voice_volume === null || _mx.voice_volume === undefined) ? '' : String(_mx.voice_volume),
+      music_volume: (_mx.music_volume === null || _mx.music_volume === undefined) ? '' : String(_mx.music_volume),
+      ambience_volume: (_mx.ambience_volume === null || _mx.ambience_volume === undefined) ? '' : String(_mx.ambience_volume),
+      voice_offset: (_mx.voice_offset === null || _mx.voice_offset === undefined) ? '' : String(_mx.voice_offset),
+    })
     const pp = r.project_post || {}
     setProjDraft({
       music: { enabled: !!(pp.music && pp.music.enabled), prompt: (pp.music && pp.music.prompt) || '', assetId: (pp.music && pp.music.assetId) || '' },
@@ -332,6 +343,19 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     } catch (e) { toast('混音失败：' + (e.message || e)) } finally { setGenBusy('') }
   }
 
+  const saveSegMix = async () => {
+    const d = mixDraft || {}
+    const num = (v, lo, hi) => { const s = String(v == null ? '' : v).trim(); if (s === '') return null; const n = Number(s); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null }
+    const payload = {
+      skip: !!d.skip,
+      keep_original: d.keep_original === '1' ? true : (d.keep_original === '0' ? false : null),
+      orig_volume: num(d.orig_volume, 0, 2), voice_volume: num(d.voice_volume, 0, 2),
+      music_volume: num(d.music_volume, 0, 2), ambience_volume: num(d.ambience_volume, 0, 2),
+      voice_offset: num(d.voice_offset, -3, 3),
+    }
+    await savePost({ mix: payload }, d.skip ? '已保存：本段混音时将跳过' : '本段混音微调已保存')
+  }
+
   /* ---------- 整集设置 ---------- */
   const saveProjectPost = async (msg) => {
     if (!pid) return
@@ -429,8 +453,13 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
               <select className="po-sel" value={l.kind} onChange={e => patchLine(l.idx, { kind: e.target.value })} title="声音类别">
                 {kinds.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
               </select>
-              <select className="po-sel" value={l.tone || ''} onChange={e => patchLine(l.idx, { tone: e.target.value })} title="语气（表演/配音提示）">
+              <select className="po-sel" value={l.tone || ''} onChange={e => patchLine(l.idx, { tone: e.target.value })} title="语气（→ 情感向量）">
                 {tones.map(t => <option key={t || 'auto'} value={t}>{t || '语气：自动'}</option>)}
+              </select>
+              <select className="po-sel" value={String(l.strength == null ? 1 : l.strength)} onChange={e => patchLine(l.idx, { strength: Number(e.target.value) })} title="语气强度（缩放情感向量；0=不启用语气）">
+                <option value="1">强度：强</option>
+                <option value="0.75">强度：中</option>
+                <option value="0.5">强度：弱</option>
               </select>
               <select className="po-sel" value={String(l.rate || 0)} onChange={e => patchLine(l.idx, { rate: Number(e.target.value) })} title="语速">
                 {RATE_OPTS.map(([v, lb]) => <option key={v} value={String(v)}>{'语速：' + lb}</option>)}
@@ -571,6 +600,37 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     <>
       {renderMediaCard('music')}
       {renderMediaCard('ambience')}
+      <div className="po-card">
+        <div className="po-card-h"><b>本段混音微调</b>
+          <span className="po-hint">只影响本段混音导出；留空 = 跟随顶部「混音导出」面板的全局设置。</span>
+        </div>
+        <div className="po-row">
+          <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mixDraft.skip} onChange={e => setMixDraft(m => ({ ...m, skip: e.target.checked }))} /> 本段不混入（跳过本段）</label>
+          <span className="po-label" style={{ minWidth: 0, marginLeft: 8 }}>保留原声</span>
+          <select className="po-sel" value={mixDraft.keep_original || ''} onChange={e => setMixDraft(m => ({ ...m, keep_original: e.target.value }))} title="覆盖全局的“保留原声”">
+            <option value="">跟随全局</option>
+            <option value="1">保留原声</option>
+            <option value="0">不保留原声</option>
+          </select>
+        </div>
+        <div className="po-row">
+          <span className="po-label" style={{ minWidth: 0 }}>原声</span>
+          <input className="po-inp" style={{ width: 66 }} type="number" step="0.05" min="0" max="2" placeholder="跟随" value={mixDraft.orig_volume} onChange={e => setMixDraft(m => ({ ...m, orig_volume: e.target.value }))} />
+          <span className="po-label" style={{ minWidth: 0 }}>配音</span>
+          <input className="po-inp" style={{ width: 66 }} type="number" step="0.05" min="0" max="2" placeholder="跟随" value={mixDraft.voice_volume} onChange={e => setMixDraft(m => ({ ...m, voice_volume: e.target.value }))} />
+          <span className="po-label" style={{ minWidth: 0 }}>配乐</span>
+          <input className="po-inp" style={{ width: 66 }} type="number" step="0.05" min="0" max="2" placeholder="跟随" value={mixDraft.music_volume} onChange={e => setMixDraft(m => ({ ...m, music_volume: e.target.value }))} />
+          <span className="po-label" style={{ minWidth: 0 }}>环境音</span>
+          <input className="po-inp" style={{ width: 66 }} type="number" step="0.05" min="0" max="2" placeholder="跟随" value={mixDraft.ambience_volume} onChange={e => setMixDraft(m => ({ ...m, ambience_volume: e.target.value }))} />
+        </div>
+        <div className="po-row">
+          <span className="po-label" style={{ minWidth: 0 }}>配音偏移（秒）</span>
+          <input className="po-inp" style={{ width: 76 }} type="number" step="0.1" min="-3" max="3" placeholder="0" value={mixDraft.voice_offset} onChange={e => setMixDraft(m => ({ ...m, voice_offset: e.target.value }))} title="正数=整段配音往后延，负数=提前；范围 -3~3 秒" />
+          <span className="po-hint">正数把本段所有配音往后推，负数提前（-3~3 秒）</span>
+          <span className="po-grow" />
+          <button className="po-btn primary" disabled={!!busy} onClick={saveSegMix}>{busy === 'save' ? '保存中…' : '保存本段混音微调'}</button>
+        </div>
+      </div>
     </>
   )
 

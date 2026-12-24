@@ -144,3 +144,38 @@ def test_mix_keep_resolution(client):
     r = subprocess.run(["/usr/bin/ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", out], capture_output=True, text=True, timeout=20)
     w, h = [int(x) for x in (r.stdout or "0,0").strip().split(",")[:2]]
     assert (w, h) == (320, 180)
+
+def test_mix_segment_overrides_and_skip(client):
+    from app import db
+    from app.common import create_task
+    from app.routers import post as post_mod
+    pid, sid = _seed(pid="p_mix4", sid="s_mix4")
+    mx = post_mod._clean_mix({"orig_volume": 5, "voice_offset": -9, "keep_original": None, "music_volume": ""})
+    assert mx == {"keep_original": None, "orig_volume": 2.0, "voice_offset": -3.0, "music_volume": None}
+    # 第1段：跳过；第2段：不保留原声 + 配乐音量 0 + 偏移 0.5
+    p1 = json.loads(db.one("SELECT params FROM shots WHERE id=?", ("sh_mix1",))["params"])
+    p1.setdefault("post", {})["mix"] = {"skip": True}
+    db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(p1, ensure_ascii=False), "sh_mix1"))
+    p2 = json.loads(db.one("SELECT params FROM shots WHERE id=?", ("sh_mix2",))["params"])
+    p2.setdefault("post", {})["mix"] = {"keep_original": False, "music_volume": 0, "voice_offset": 0.5}
+    db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(p2, ensure_ascii=False), "sh_mix2"))
+    plan = post_mod._mix_plan(sid, post_mod._mix_opts({}))
+    assert len(plan["segments"]) == 1 and plan["segments"][0]["shot_id"] == "sh_mix2"
+    assert any("跳过" in x for x in plan["skipped"])
+    m = plan["segments"][0]["mix"]
+    assert m["keep_original"] is False and m["music_volume"] == 0
+    tid = create_task(pid, "canvas", {"kind": "post_mix", "script_id": sid})
+    asyncio.new_event_loop().run_until_complete(post_mod._run_mix(tid, pid, sid, post_mod._mix_opts({"embed_subtitles": False}), "按段微调.mp4"))
+    t = db.one("SELECT * FROM tasks WHERE id=?", (tid,))
+    assert t["status"] == "done", t.get("error")
+    res = json.loads(t.get("result") or "{}")
+    assert res["parts"] == 1
+    types, dur = _probe_streams(os.path.join(post_mod.cfg.ASSET_DIR, res["path"]))
+    assert ("video", "h264") in types and ("audio", "aac") in types and 1.0 <= dur <= 2.2
+    # 配音偏移：取消跳过第1段、偏移 0.5 → 配音起点后移 0.5
+    p1["post"]["mix"] = {"voice_offset": 0.5}
+    db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(p1, ensure_ascii=False), "sh_mix1"))
+    plan2 = post_mod._mix_plan(sid, post_mod._mix_opts({}))
+    assert len(plan2["segments"]) == 2
+    v = plan2["segments"][0]["voices"][0]
+    assert abs(v["start"] - 0.5) < 0.01
