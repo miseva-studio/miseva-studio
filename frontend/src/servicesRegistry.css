@@ -1,0 +1,59 @@
+/* 服务与接口 · 服务注册表（ServicesRegistry.jsx） */
+.sr-wrap{display:flex;flex-direction:column;gap:10px}
+.sr-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sr-grow{flex:1 1 auto}
+.sr-chip{font-size:11.5px;color:#aeb7c8;background:#0e1220;border:1px solid #1b2a41;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.sr-chip b{color:#dbe9ff}
+.sr-chip.ok{color:#8fe3bd;border-color:rgba(63,200,130,.32);background:rgba(63,200,130,.08)}
+.sr-chip.ghost{color:#7d889c;background:transparent}
+.sr-btn{height:28px;padding:0 11px;border-radius:8px;border:1px solid #22344f;background:#0b0c12;color:#cdd8e8;font-size:12px;cursor:pointer}
+.sr-btn:hover:not(:disabled){background:#141a28}
+.sr-btn:disabled{opacity:.5;cursor:default}
+.sr-btn.pri{background:linear-gradient(180deg,#3f7dff,#2f63e0);border-color:#3f7dff;color:#fff;font-weight:600}
+.sr-empty{padding:20px 0;text-align:center;color:#7d889c}
+.sr-err{padding:8px 10px;border-radius:8px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);color:#ffb4b4;margin-bottom:8px}
+.sr-guides{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px}
+.sr-guide{display:flex;flex-direction:column;gap:2px;padding:7px 10px;border:1px solid #1b2a41;border-radius:9px;background:#0e1220}
+.sr-guide b{font-size:12px;color:#cfe3ff}
+.sr-guide span{font-size:11.5px;color:#93a0b5;line-height:1.6}
+.sr-uses{padding:8px 10px;border:1px solid #1b2a41;border-radius:10px;background:#0e1220}
+.sr-uses h4{margin:0 0 6px;font-size:12.5px;color:#eaf3ff}
+.sr-use-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:5px}
+.sr-use-grid>div{display:flex;flex-direction:column;gap:1px;padding:5px 8px;border:1px solid #16233a;border-radius:8px;background:#0b0f1a}
+.sr-use-grid span{font-size:10.5px;color:#7d889c}
+.sr-use-grid b{font-size:12px;color:#dbe9ff;word-break:break-word}
+.sr-list{display:flex;flex-direction:column;gap:8px}
+.sr-card{padding:9px 11px;border:1px solid #1b2a41;border-radius:11px;background:#0e1220;display:flex;flex-direction:column;gap:4px}
+.sr-card.up{border-color:rgba(63,200,130,.28)}
+.sr-card.cfg{border-color:rgba(245,158,11,.25)}
+.sr-card-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sr-card-h b{font-size:12.5px;color:#eaf3ff}
+.sr-card-h code{font-size:10.5px;color:#7f8da5;background:rgba(255,255,255,.04);padding:1px 5px;border-radius:5px}
+.sr-dot{width:8px;height:8px;border-radius:50%;background:#4b5568;flex:none}
+.sr-dot.ok{background:#3ee0a0;box-shadow:0 0 6px rgba(62,224,160,.55)}
+.sr-dot.warn{background:#e6b96a}
+.sr-dot.no{background:#5b6475}
+.sr-tag{font-size:10.5px;color:#aeb7c8;background:rgba(255,255,255,.05);border:1px solid #1b2a41;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.sr-tag.ghost{color:#8ea0b8;background:transparent}
+.sr-tag.bad{color:#ffb4b4;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.1)}
+.sr-tag.role{color:#a9c9ff;border-color:rgba(76,141,255,.35);background:rgba(76,141,255,.1)}
+.sr-state{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px}
+.sr-state.ok{color:#8fe3bd;background:rgba(63,200,130,.12)}
+.sr-state.warn{color:#ffd08a;background:rgba(245,158,11,.12)}
+.sr-state.no{color:#9aa6bb;background:rgba(255,255,255,.06)}
+.sr-row{display:flex;gap:8px;align-items:baseline;font-size:12px;line-height:1.55}
+.sr-k{flex:none;width:74px;color:#7d889c;font-size:11px}
+.sr-v{flex:1 1 auto;min-width:0;color:#aeb9cc;word-break:break-word}
+.sr-v.ok{color:#8fe3bd}
+.sr-v.bad{color:#ffb4b4}
+.sr-q4{margin-top:3px;padding:7px 9px;border:1px solid rgba(76,141,255,.22);border-radius:9px;background:rgba(76,141,255,.06);display:flex;flex-direction:column;gap:4px}
+.sr-q4-t{font-size:11.5px;font-weight:600;color:#a9c9ff}
+.sr-q4-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:3px 10px;font-size:11.5px;color:#8fa0b8}
+.sr-q4-grid b{color:#dbe9ff;font-weight:600;word-break:break-word}
+.sr-q4-reason{font-size:11px;color:#ffd08a}
+.sr-note{font-size:11px;color:#6f7c92;line-height:1.55}
+body.light .sr-chip,body.light .sr-guide,body.light .sr-uses,body.light .sr-card,body.light .sr-use-grid>div{background:#fff;border-color:#e1e6ef;color:#33415c}
+body.light .sr-chip b,body.light .sr-guide b,body.light .sr-card-h b,body.light .sr-use-grid b{color:#16213a}
+body.light .sr-guide span,body.light .sr-v{color:#4c5b73}
+body.light .sr-btn{background:#f6f8fc;border-color:#e1e6ef;color:#33415c}
+body.light .sr-btn.pri{color:#fff}

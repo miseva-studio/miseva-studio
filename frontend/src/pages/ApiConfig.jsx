@@ -13,11 +13,13 @@ import ApiConfigSelfCheck from '../components/ApiConfigSelfCheck.jsx'
 import ApiConfigAudio from '../components/ApiConfigAudio.jsx'
 import ApiConfigLocal from '../components/ApiConfigLocal.jsx'
 import ApiConfigApp from '../components/ApiConfigApp.jsx'
+import ServicesRegistry from '../components/ServicesRegistry.jsx'
 import useApiConfig from '../hooks/useApiConfig.js'
 
 const NAV = [
   ['top', '// 现状'],
   ['overview', '01', '总览'],
+  ['services', '00', '服务注册表'],
   ['top', '// 出片必备'],
   ['agent', '02', 'AGENT 模式通用接口'],
   ['writer', '03', '写作与分镜'],
@@ -37,6 +39,7 @@ const NAV = [
 
 const PAGE_META = {
   overview: ['01', '总览', '能力一览 · 缺什么点进去修'],
+  services: ['00', '服务注册表', '本机 / 在线服务一目了然：guides / fields / limits / 状态与用途映射（只读，密钥零回显）'],
   agent: ['02', 'AGENT 模式通用接口', '所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此接口'],
   writer: ['03', '写作与分镜', '默认写作接口、按用途单独指定、服务商与密钥'],
   image: ['04', '图片生成与编辑', '本地 ComfyUI 与 API 图片模型'],
@@ -102,6 +105,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'overview' && (
           <ApiConfigOverview {...{ access, setAccess, comfyOn, localAi, setLocalAi, must, mustOk, msg, setMsg, setSub, sys, wfs, abilities }} />
         )}
+        {sub === 'services' && <ServicesRegistry />}
         {sub === 'writer' && (
           <ApiConfigWriter {...{ activeLlm, chatSel, setChatSel, llmP, modelOpts, providers, purposesSel, reloadProviders, reloadSettings, saveSetting, setPurposesSel, setSub, settings, writerOk, writerTest, setWriterTest, setMsg }} />
         )}
