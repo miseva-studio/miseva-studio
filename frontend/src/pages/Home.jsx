@@ -5,7 +5,7 @@ import HomePromptCard from '../components/HomePromptCard.jsx'
 import HomeFeed from '../components/HomeFeed.jsx'
 import useHome from '../hooks/useHome.js'
 
-export default function Home({ pid, project, settings, ensureProject, now, reloadSettings, projects, setProject, newProject }) {
+export default function Home({ pid, project, settings, ensureProject, now, reloadSettings, projects, setProject, newProject, openWizard }) {
   const home = useHome({ pid, settings, ensureProject, now })
   const studioProjects = Array.isArray(projects) ? projects : []
   const studioP = {
@@ -28,7 +28,7 @@ export default function Home({ pid, project, settings, ensureProject, now, reloa
 
       <StudioSection {...studioP} />
 
-      <HomeFeed {...home} projects={studioProjects} pid={pid} setProject={setProject} now={now} />
+      <HomeFeed {...home} projects={studioProjects} pid={pid} setProject={setProject} now={now} openWizard={openWizard} />
     </div>
   )
 }

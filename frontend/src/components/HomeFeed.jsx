@@ -40,7 +40,7 @@ function readCover(file) {
 
 /* 首页 · 最近作品流 / 项目封面墙 */
 export default function HomeFeed(P) {
-  const { filtered, q, setQ, setTab, tab, projects = [], pid, setProject, now } = P
+  const { filtered, q, setQ, setTab, tab, projects = [], pid, setProject, now, openWizard } = P
   const [busy, setBusy] = useState('')
   const [menuId, setMenuId] = useState('')
   const [flip, setFlip] = useState(null)
@@ -205,10 +205,18 @@ export default function HomeFeed(P) {
               </div>
             </div>
           ))}
+          {openWizard && !kw && (
+            <div className="proj-card proj-new" onClick={openWizard} title="新建项目（上传原文 / AI 编剧 / 整曲 MV）">
+              <div className="proj-new-plus">＋</div>
+              <div className="proj-name">新建项目</div>
+              <div className="proj-meta">上传原文 · AI 编剧 · 整曲 MV</div>
+            </div>
+          )}
           {!projList.length && (
             <div className="feed-empty">
               <div>{kw ? '没有匹配的项目' : '还没有项目'}</div>
-              <div className="hint">可在左侧「项目」菜单新建项目</div>
+              <div className="hint">{kw ? '换个关键词试试' : '选一个入口：上传原文 / AI 编剧 / 整曲 MV'}</div>
+              {openWizard && !kw && <button className="btn small primary" onClick={openWizard}>＋ 新建项目</button>}
             </div>
           )}
         </div>

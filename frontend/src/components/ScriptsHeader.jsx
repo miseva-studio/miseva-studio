@@ -13,7 +13,7 @@ export default function ScriptsHeader(P) {
   const {
     cur, fileRef, list, newProject, onPickFile, open,
     pid, project, projects, setProject, tab, kbInfo,
-    fs, onToggleFs,
+    fs, onToggleFs, openWizard,
   } = P
   return (
     <div className="scr-head">
@@ -21,7 +21,10 @@ export default function ScriptsHeader(P) {
         <h2>短剧工作室</h2>
         <select className="scr-projsel" value={pid || ''} onChange={async e => {
           const v = e.target.value
-          if (v === '__new__') { if (newProject) { const p = await newProject('新项目'); if (p) setProject(p.id) } }
+          if (v === '__new__') {
+            if (openWizard) openWizard()
+            else if (newProject) { const p = await newProject('新项目'); if (p) setProject(p.id) }
+          }
           else if (setProject) setProject(v)
         }} title="工作室与项目系统共用当前项目">
           {!(projects || []).length && <option value="">{project ? project.name : '暂无项目'}</option>}

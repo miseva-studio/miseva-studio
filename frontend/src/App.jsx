@@ -6,6 +6,7 @@ import { ACCENT_THEMES, applyAccentTheme, initAccentTheme } from './theme.js'
 import Home from './pages/Home.jsx'
 import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
+import NewProjectWizard from './components/NewProjectWizard.jsx'
 import AcademicDialog from './components/AcademicDialog.jsx'
 import Chat from './pages/Chat.jsx'
 import Images from './pages/Images.jsx'
@@ -39,7 +40,7 @@ function useRoute() {
 }
 
 const TASK_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布' }
-const TASK_KIND_LABEL = { chat: 'AI 对话', post_mix: '混音', post_audio: '配乐/环境音', post_voice: '配音', storyboard: '剧本', resplit: '剧本', segments: '剧本', segments_all: '剧本', transitions: '剧本', shot_prompt: '提示词', prompt_fix: '提示词', prompt_translate: '提示词', asset_extract: '资产', asset_optimize: '资产', polish: '润色', take: '视频' }
+const TASK_KIND_LABEL = { chat: 'AI 对话', wizard_outline: 'AI 编剧', wizard_script: 'AI 编剧', post_mix: '混音', post_audio: '配乐/环境音', post_voice: '配音', storyboard: '剧本', resplit: '剧本', segments: '剧本', segments_all: '剧本', transitions: '剧本', shot_prompt: '提示词', prompt_fix: '提示词', prompt_translate: '提示词', asset_extract: '资产', asset_optimize: '资产', polish: '润色', take: '视频' }
 const taskLabel = (t) => (t && TASK_KIND_LABEL[(t.payload || {}).kind]) || TASK_LABEL[t && t.type] || (t && t.type) || '任务'
 const TASK_STATUS = { pending: '排队中', running: '进行中', done: '已完成', failed: '失败', cancelled: '已停止' }
 
@@ -84,6 +85,7 @@ export default function App() {
   const [restarting, setRestarting] = useState(false)
   const [newName, setNewName] = useState('')
   const [showNew, setShowNew] = useState(false)
+  const [wizardOpen, setWizardOpen] = useState(false)
   const [projOpen, setProjOpen] = useState(false)
   const [projFly, setProjFly] = useState(null)   // 侧栏折叠时：项目子菜单以浮层显示（不撑开侧栏、不引起菜单跳动）
   const flyTimer = useRef(null)
@@ -196,6 +198,17 @@ export default function App() {
     await loadProjects()
     return p
   }
+  const openWizard = () => { setProjFly(null); setProjOpen(false); setShowNew(false); setWizardOpen(true) }
+  const wizardCreated = async (res) => {
+    const p = (res && res.project) || null
+    setWizardOpen(false)
+    if (p && p.id) { pick(p.id) }
+    await loadProjects()
+    await loadTasks()
+    try { window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
+    if (p && p.id) { setPid(p.id); localStorage.setItem('aistudio_pid', p.id) }
+    location.hash = '#/scripts'
+  }
   const pick = (id) => { setPid(id); localStorage.setItem('aistudio_pid', id) }
   const togglePin = async (e, p) => {
     e.stopPropagation()
@@ -280,7 +293,7 @@ export default function App() {
   }
 
   const ctx = {
-    pid, project: current, projects, setProject: pick, newProject: createProject, settings, query, reloadSettings: loadSettings, reloadTasks: loadTasks,
+    pid, project: current, projects, setProject: pick, newProject: createProject, openWizard, settings, query, reloadSettings: loadSettings, reloadTasks: loadTasks,
     ensureProject: async () => {
       if (pid) return pid
       const p = await createProject('我的项目')
@@ -448,8 +461,8 @@ export default function App() {
                     </button>
                   </div>
                 )) : <div className="snav-sub-empty">无项目</div>}
-                <button className="snav-new" onClick={() => setShowNew(v => !v)}><span>＋</span>新建项目</button>
-                {showNew && (
+                <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
+                {false && (
                   <div className="new-proj">
                     <input autoFocus placeholder="项目名称" value={newName}
                       onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createProject()} />
@@ -509,8 +522,8 @@ export default function App() {
               </button>
             </div>
           )) : <div className="snav-sub-empty">无项目</div>}
-          <button className="snav-new" onClick={() => setShowNew(v => !v)}><span>＋</span>新建项目</button>
-          {showNew && (
+          <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
+          {false && (
             <div className="new-proj">
               <input autoFocus placeholder="项目名称" value={newName}
                 onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createProject()} />
@@ -675,6 +688,7 @@ export default function App() {
         <UpdateModal open={showUpdate} onClose={() => setShowUpdate(false)} upd={upd} setUpd={setUpd} settings={settings} reloadSettings={loadSettings} />
         <AcademicDialog open={acOpen} sys={sys} onClose={() => setAcOpen(false)} onDone={loadSys} />
         <TaskDrawer filter={taskDrawer} tasks={tasks} projects={projects} onClose={() => setTaskDrawer(null)} onRefresh={loadTasks} />
+        <NewProjectWizard open={wizardOpen} onClose={() => setWizardOpen(false)} onCreated={wizardCreated} />
         {delProj && (
           <div className="delproj-mask" onClick={() => setDelProj(null)}>
             <div className="delproj-modal" onClick={e => e.stopPropagation()}>
