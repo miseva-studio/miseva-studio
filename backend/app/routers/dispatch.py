@@ -5,7 +5,7 @@ import time
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import autocheck, config as cfg, db, dispatch
+from .. import autocheck, autofix, config as cfg, db, dispatch
 from ..common import _CANCELLED, update_task
 
 router = APIRouter()
@@ -134,3 +134,33 @@ async def run_autocheck(req: Request):
 @router.get("/api/dispatch/autocheck/last")
 def autocheck_last():
     return {"ok": True, **autocheck.last_report()}
+
+
+# ---------------- 自动走查联动：一键修复（先规划后执行） ----------------
+@router.get("/api/dispatch/fix/plan")
+def fix_plan(project_id: str = ""):
+    pid = (project_id or "").strip()
+    if not pid:
+        raise HTTPException(400, "缺少 project_id")
+    p = autofix.plan(pid)
+    if p is None:
+        raise HTTPException(404, "项目不存在")
+    return {"ok": True, **p}
+
+
+@router.post("/api/dispatch/fix")
+async def fix_run(req: Request):
+    b = await req.json()
+    b = b if isinstance(b, dict) else {}
+    pid = str(b.get("project_id") or "").strip()
+    if not pid:
+        raise HTTPException(400, "缺少 project_id")
+    actions = b.get("actions")
+    if isinstance(actions, str):
+        actions = [actions]
+    if not isinstance(actions, list) or not actions:
+        raise HTTPException(400, "请选择至少一个修复项")
+    res = await autofix.run_fixes(pid, actions)
+    if res is None:
+        raise HTTPException(404, "项目不存在")
+    return res

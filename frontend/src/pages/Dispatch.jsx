@@ -33,6 +33,7 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
   const [scope, setScope] = useState(() => pid || '')
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  const [fix, setFix] = useState(null)   // 一键修复弹窗 { pid, pname, loading, actions, selected, busy, result }
   // 可编辑规则
   const [maxJobs, setMaxJobs] = useState(1)
   const [priority, setPriority] = useState([])
@@ -182,6 +183,52 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
       if (it.segment_id) { try { localStorage.setItem('aistudio_dd_seg', it.segment_id) } catch (e) {} }
       location.hash = '#/scripts?tab=' + encodeURIComponent(it.tab || 'script')
     } catch (e) {}
+  }
+
+  /* ---------- 一键修复（先规划，勾选后执行；即时类直接写入，后台类走任务） ---------- */
+  const openFix = async (pr) => {
+    if (!pr || !pr.id) return
+    const pname = pr.name || pr.pname || '项目'
+    setFix({ pid: pr.id, pname, loading: true, actions: [], selected: {}, busy: false, result: null })
+    try {
+      const r = await get(`/api/dispatch/fix/plan?project_id=${encodeURIComponent(pr.id)}`)
+      const actions = (r && r.actions) || []
+      const selected = {}
+      actions.forEach(a => { selected[a.id] = true })
+      setFix(f => (f && f.pid === pr.id) ? { ...f, loading: false, actions, selected } : f)
+    } catch (e) {
+      setFix(f => f ? { ...f, loading: false } : f)
+      toast('读取可修复项失败：' + (e.message || e))
+    }
+  }
+  const toggleFix = (id) => setFix(f => f ? { ...f, selected: { ...f.selected, [id]: !f.selected[id] } } : f)
+  const runFix = async () => {
+    if (!fix || fix.busy) return
+    const ids = Object.keys(fix.selected || {}).filter(k => fix.selected[k])
+    if (!ids.length) { toast('请至少选择一个修复项'); return }
+    const fpid = fix.pid
+    setFix(f => f ? { ...f, busy: true, result: null } : f)
+    try {
+      const r = await post('/api/dispatch/fix', { project_id: fpid, actions: ids })
+      const results = r.results || []
+      toast('一键修复：' + results.map(x => (x.ok ? '✓ ' : '✕ ') + (x.message || x.id)).join('；'))
+      setFix(f => f ? { ...f, busy: false, result: results } : f)
+      try {
+        const rep = await post('/api/dispatch/autocheck', scope ? { project_id: scope } : {})
+        setReport(rep); loadLast()
+      } catch (e) {}
+      try {
+        const np = await get(`/api/dispatch/fix/plan?project_id=${encodeURIComponent(fpid)}`)
+        const actions = (np && np.actions) || []
+        const selected = {}
+        actions.forEach(a => { selected[a.id] = true })
+        setFix(f => f ? { ...f, actions, selected } : f)
+      } catch (e) {}
+      loadState()
+    } catch (e) {
+      toast('修复失败：' + (e.message || e))
+      setFix(f => f ? { ...f, busy: false } : f)
+    }
   }
 
   const waiting = state.waiting || []
@@ -358,6 +405,7 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                 <span className="dp-sum-chip info">提示 <b>{report.summary?.info || 0}</b></span>
                 {report.truncated && <span className="dp-sum-chip">问题过多，仅保留前 400 条</span>}
                 <span className="dp-flex" />
+                <span className="dp-hint">可自动修复：缺提示词 / 缺素材 / 未解析段落 / 档案扫描 / 锁稿快照 / 失败任务重试（审核与剧情问题需人工）</span>
                 <span className="dp-hint">按规则命中：{Object.entries(ruleCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => {
                   const rr = catalog.find(x => x.id === k);
                   return `${rr ? rr.name : k} ${v}`
@@ -372,6 +420,7 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                     <span className="dp-sum-chip warn">提醒 {pr.summary?.warn || 0}</span>
                     <span className="dp-sum-chip info">提示 {pr.summary?.info || 0}</span>
                     <span className="dp-flex" />
+                    <button className="dp-btn sm primary" onClick={() => openFix(pr)} title="对可安全自动化的项进行修复（先看修复计划再确认）">一键修复 →</button>
                     <button className="dp-btn sm" onClick={() => goIssue({ project_id: pr.id, tab: 'overview' })} title="打开该项目的短剧工作室">打开项目 →</button>
                   </div>
                   {!(pr.issues || []).length && <div className="dp-empty sm ok">该项目通过走查，没有问题</div>}
@@ -443,6 +492,49 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
           </div>
         </section>
       </div>
+
+      {fix && (
+        <div className="dp-mask" onClick={() => { if (!fix.busy) setFix(null) }}>
+          <div className="dp-modal" onClick={e => e.stopPropagation()}>
+            <div className="dp-modal-head">
+              <b>一键修复 · {fix.pname}</b>
+              <button className="dp-x" title="关闭" onClick={() => { if (!fix.busy) setFix(null) }}>×</button>
+            </div>
+            <div className="dp-modal-body">
+              <div className="dp-hint">只处理可以安全自动化的项：生成缺失 / 待更新提示词、生成缺失素材图、解析缺失段落与分镜、快速扫描补故事档案、更新锁稿快照、重试失败任务。审核通过 / 退回、剧情改写、连续性冲突等仍需人工判断。</div>
+              {fix.loading && <div className="dp-empty sm">正在检查可修复项…</div>}
+              {!fix.loading && !(fix.actions || []).length && <div className="dp-empty ok">这个项目当前没有可以一键修复的项</div>}
+              {!fix.loading && (fix.actions || []).map(a => (
+                <label key={a.id} className={'dp-fix-item' + (fix.selected && fix.selected[a.id] ? ' on' : '')}>
+                  <input type="checkbox" checked={!!(fix.selected && fix.selected[a.id])} onChange={() => toggleFix(a.id)} disabled={fix.busy} />
+                  <div className="dp-fix-main">
+                    <div className="dp-fix-t">
+                      <b>{a.title}</b>
+                      <span className="dp-fix-count">{a.count}</span>
+                      <span className={'dp-fix-need ' + (a.needs || 'none')}>{a.needs === 'llm' ? '调用写作模型' : a.needs === 'gpu' ? '调用出图 / 队列' : '即时完成'}</span>
+                      {a.async ? <span className="dp-fix-need async">后台任务</span> : null}
+                    </div>
+                    <div className="dp-fix-desc">{a.desc}</div>
+                    {(a.targets || []).length ? <div className="dp-fix-targets">目标：{a.targets.join('、')}{a.count > (a.targets || []).length ? ` …等 ${a.count} 项` : ''}</div> : null}
+                  </div>
+                </label>
+              ))}
+              {fix.result && (
+                <div className="dp-fix-result">
+                  <b>执行结果</b>
+                  {fix.result.map((r, i) => <div key={i} className={r.ok ? 'ok' : 'bad'}>{r.ok ? '✓' : '✕'} {r.message || r.id}{r.task_ids && r.task_ids.length ? `（后台任务 ${r.task_ids.length} 个）` : ''}</div>)}
+                  <div className="dp-hint">即时修复已写入；后台任务（提示词 / 素材 / 重试）完成后，再点一次「立即走查」可核对结果。</div>
+                </div>
+              )}
+            </div>
+            <div className="dp-modal-foot">
+              <button className="dp-btn" onClick={() => setFix(null)} disabled={fix.busy}>关闭</button>
+              <button className="dp-btn" onClick={() => openFix({ id: fix.pid, pname: fix.pname })} disabled={fix.busy || fix.loading}>重新规划</button>
+              <button className="dp-btn primary" onClick={runFix} disabled={fix.busy || fix.loading || !Object.values(fix.selected || {}).some(Boolean)}>{fix.busy ? '正在修复…' : '执行所选修复'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
