@@ -2,19 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, del } from '../api.js'
 import { uiConfirm, uiAlert } from '../ui.js'
 import { EXTRA_KINDS, KINDS, kindText } from '../assetsConstants.js'
+import { loadAssetPref, saveAssetPref } from '../tabOrderStore.js'
 
-/* 素材库视图与类型筛选：按项目记忆（{pid: {view, kindFilter}}，只存当前浏览器） */
-const PREF_KEY = 'aistudio_assets_prefs_by_pid'
-const VIEW_KEYS = ['big', 'small', 'list', 'detail']
+/* 素材库视图与类型筛选：按项目记忆（存 tabOrderStore：aistudio_assets_prefs_by_pid，随页签顺序导出/导入） */
 const KIND_KEYS = new Set([...(KINDS || []), ...(EXTRA_KINDS || [])].map(x => x && x.k).filter(Boolean))
-const readPrefMap = () => {
-  try { const m = JSON.parse(localStorage.getItem(PREF_KEY) || 'null'); return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {} } catch (e) { return {} }
-}
 const loadPref = (pid) => {
-  const raw = pid ? (readPrefMap()[pid] || {}) : {}
-  const view = VIEW_KEYS.includes(raw.view) ? raw.view : 'big'
-  const kindFilter = (typeof raw.kindFilter === 'string' && (!raw.kindFilter || KIND_KEYS.has(raw.kindFilter))) ? raw.kindFilter : ''
-  return { view, kindFilter }
+  const p = loadAssetPref(pid)
+  if (p.kindFilter && !KIND_KEYS.has(p.kindFilter)) p.kindFilter = ''
+  return p
 }
 
 /* 素材库页：列表加载 / 筛选 / 多选 / 登记入库 / 引用到项目 / 删除登记 / 预览 */
@@ -28,18 +23,13 @@ export default function useAssets({ pid, now }) {
   const [sel, setSel] = useState(() => new Set())
   const [crossRef, setCrossRef] = useState(true)
 
-  const savePref = (patch) => {
-    if (!pid) return
-    try {
-      const map = readPrefMap()
-      map[pid] = { ...loadPref(pid), ...patch }
-      localStorage.setItem(PREF_KEY, JSON.stringify(map))
-    } catch (e) {}
-  }
+  const savePref = (patch) => { if (pid) saveAssetPref(pid, patch) }
   const setKindFilter = (v) => { setKindFilterState(v); savePref({ kindFilter: v }) }
   const setView = (v) => { setViewState(v); savePref({ view: v }) }
-  /* 切换项目：重新读取该项目自己的视图与类型筛选 */
-  useEffect(() => { const p = loadPref(pid); setViewState(p.view); setKindFilterState(p.kindFilter) }, [pid])
+  /* 重新读取当前项目的视图与类型筛选（切换项目 / 导入配置后调用） */
+  const reloadPrefs = () => { const p = loadPref(pid); setViewState(p.view); setKindFilterState(p.kindFilter) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadPrefs() }, [pid])
 
   const [rProj, setRProj] = useState('')
   const [rKind, setRKind] = useState('CHR')
@@ -185,6 +175,6 @@ export default function useAssets({ pid, now }) {
     assets, projects, loading, kindFilter, setKindFilter, q, setQ, view, setView, sel, toggleSel, selectAll, clearSel,
     crossRef, setCrossRef, rProj, setRProj, rKind, setRKind, rName, setRName, rPath, setRPath, rFile, rFileSet: setRFile,
     busy, msg, msgBad, fileRef, preview, setPreview, quoteOpen, setQuoteOpen, quotePid, setQuotePid,
-    load, pMap, list, abnormal, pickFile, doRegister, openQuote, doQuote, removeAsset, removeSelected,
+    load, pMap, list, abnormal, pickFile, doRegister, openQuote, doQuote, removeAsset, removeSelected, reloadPrefs,
   }
 }

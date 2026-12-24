@@ -48,8 +48,8 @@ export default function AssetLibraryCard(P) {
             if (!m) return null
             return <button key={k} className={'lib-view-btn' + (view === k ? ' active' : '')} onClick={() => setView(k)} title={m.lb}>{m.ic} {m.lb}</button>
           })}
-          <TabSortButton scope="assets" pid={pid || ''} order={viewOrder.order} defaults={VIEW_DEFAULTS} labels={VIEW_LABELS} onChange={viewOrder.setOrder}
-            title="素材库视图顺序" tip="按项目分别保存在当前浏览器，不影响其他项目；可导出 / 导入配置。" wrapClass="lib-view-sort-wrap" btnClass="lib-view-btn" />
+          <TabSortButton scope="assets" pid={pid || ''} order={viewOrder.order} defaults={VIEW_DEFAULTS} labels={VIEW_LABELS} onChange={viewOrder.setOrder} onImported={P.reloadPrefs}
+            title="素材库视图顺序" tip="按项目分别保存在当前浏览器，不影响其他项目；导出 / 导入会同时带走各项目的当前视图与类型筛选。" wrapClass="lib-view-sort-wrap" btnClass="lib-view-btn" />
         </div>
       </div>
 

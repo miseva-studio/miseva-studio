@@ -1,64 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import ScriptDoctor from '../components/ScriptDoctor.jsx'
 import ScriptsTabContent from '../components/ScriptsTabContent.jsx'
 import ScriptsHeader from '../components/ScriptsHeader.jsx'
 import ScriptsModals from '../components/ScriptsModals.jsx'
+import TabSortButton from '../components/TabSortButton.jsx'
 import useScriptsStudio, { SCRIPTS_TABS, SCRIPTS_TAB_DEFAULT } from '../hooks/useScriptsStudio.js'
-import { loadTabOrder, saveTabOrder as saveScopeOrder, buildExportPayload, importTabOrderPayload } from '../tabOrderStore.js'
+import { loadTabOrder, saveTabOrder as saveScopeOrder } from '../tabOrderStore.js'
 import '../tabOrder.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
 const loadOrderFor = (pid) => loadTabOrder('scripts', pid, SCRIPTS_TAB_DEFAULT)
+const SCRIPTS_ORDER_TIP = '默认对齐参考：概览 → 剧本 → 素材 → 项目分工 → 导演台 → 交付 → 创作方案（故事档案 / 镜头衔接 / 后期工作台为扩展项）。顺序按项目分别保存在当前浏览器，不影响其他项目与其它人；可导出配置同步到别的浏览器。'
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
   const studio = useScriptsStudio({ pid, now, query, settings })
   const [fs, setFs] = useState(false)
   const [docPop, setDocPop] = useState(false)
   const [tabOrder, setTabOrder] = useState(() => loadOrderFor(pid))
-  const [tabSortOpen, setTabSortOpen] = useState(false)
-  const [tabMsg, setTabMsg] = useState('')
-  const tabSortRef = useRef(null)
-  const tabFileRef = useRef(null)
   const tabLabel = Object.fromEntries(SCRIPTS_TABS.map(([k, lb]) => [k, lb]))
   const orderKeys = [...tabOrder.filter(k => tabLabel[k]), ...SCRIPTS_TAB_DEFAULT.filter(k => !tabOrder.includes(k))]
   const saveTabOrder = (arr) => { setTabOrder(arr); saveScopeOrder('scripts', pid, arr) }
-  const moveTab = (k, dir) => { const a = [...orderKeys]; const i = a.indexOf(k), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveTabOrder(a); setTabMsg('') }
-  const resetTabOrder = () => { saveTabOrder([...SCRIPTS_TAB_DEFAULT]); setTabMsg(`已恢复本项目默认顺序`) }
-  const swapPlanScript = () => { const a = [...orderKeys]; const i = a.indexOf('plan'), j = a.indexOf('script'); if (i < 0 || j < 0) return; [a[i], a[j]] = [a[j], a[i]]; saveTabOrder(a); setTabMsg('') }
+  const swapPlanScript = () => { const a = [...orderKeys]; const i = a.indexOf('plan'), j = a.indexOf('script'); if (i < 0 || j < 0) return; [a[i], a[j]] = [a[j], a[i]]; saveTabOrder(a) }
   /* 按项目分别记忆：切换项目时重新读取该项目自己的顺序（旧全局顺序作回退） */
-  useEffect(() => { setTabOrder(loadOrderFor(pid)); setTabMsg('') }, [pid])
-  /* 导出：当前项目顺序 + 本机所有项目的顺序配置（便于交接/多机同步） */
-  const exportTabOrder = (onlyCurrent = false) => {
-    try {
-      const payload = buildExportPayload(pid, { scripts: SCRIPTS_TAB_DEFAULT }, { scripts: tabLabel }, { scripts: orderKeys }, { onlyCurrent })
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob); const a = document.createElement('a')
-      const d = new Date(); const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`
-      a.href = url; a.download = `miseva-tab-order-${onlyCurrent ? 'current-' : ''}${stamp}.json`; document.body.appendChild(a); a.click(); a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1200)
-      if (onlyCurrent) { setTabMsg('已导出当前项目页签顺序（不含其它项目）'); return }
-      const nOther = Object.entries(payload.scopes || {}).filter(([k, v]) => k !== 'scripts' && v && v.byPid && Object.keys(v.byPid).length).length
-      setTabMsg(`已导出页签顺序配置（${Object.keys(payload.byPid || {}).length} 个项目` + (nOther ? `，含 ${nOther} 类其它页签` : '') + '）')
-    } catch (e) { setTabMsg('导出失败：' + (e.message || e)) }
-  }
-  /* 导入：支持新格式 scopes.*.byPid、旧格式 byPid 或 { order:[...] } / 纯数组（单项目顺序应用到当前项目） */
-  const importTabOrderFile = async (file) => {
-    if (!file) return
-    try {
-      const data = JSON.parse(await file.text())
-      const r = importTabOrderPayload(data, pid, { defaultsByScope: { scripts: SCRIPTS_TAB_DEFAULT } })
-      if (!r.ok) { setTabMsg(r.msg || '导入失败：文件里没有可识别的页签顺序'); return }
-      setTabOrder(loadOrderFor(pid))
-      const extra = (r.touched || []).filter(x => x !== 'scripts')
-      setTabMsg(`已导入 ${r.count} 条页签顺序` + (r.currentApplied ? '（当前项目已应用）' : '（不含当前项目）') + (extra.length ? ` · 含 ${extra.length} 类其它页签` : ''))
-    } catch (e) { setTabMsg('导入失败：' + (e.message || '不是有效的 JSON 文件')) }
-  }
-  useEffect(() => {
-    if (!tabSortOpen) return
-    const h = (e) => { if (tabSortRef.current && !tabSortRef.current.contains(e.target)) setTabSortOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [tabSortOpen])
+  useEffect(() => { setTabOrder(loadOrderFor(pid)) }, [pid])
 
   useEffect(() => {
     document.body.classList.toggle('scr-fs-lock', fs)
@@ -105,34 +69,10 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           <button key={k} className={'scr-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{tabLabel[k]}</button>
         ))}
         <span className="scr-tabs-grow" />
-        <div className="scr-tab-sort-wrap" ref={tabSortRef}>
-          <button className={'scr-tab-sort' + (tabSortOpen ? ' on' : '')} onClick={() => setTabSortOpen(v => !v)} title="调整项目内视图页签的命名 / 顺序（存在当前浏览器）">⇅ 排序</button>
-          {tabSortOpen && (
-            <div className="scr-tab-sort-pop" onClick={e => e.stopPropagation()}>
-              <div className="scr-tab-sort-h"><b>项目内视图顺序</b><button onClick={() => setTabSortOpen(false)} title="关闭">×</button></div>
-              <div className="scr-tab-sort-tip">默认对齐参考：概览 → 剧本 → 素材 → 项目分工 → 导演台 → 交付 → 创作方案（故事档案 / 镜头衔接 / 后期工作台为扩展项）。顺序按项目分别保存在当前浏览器，不影响其他项目与其它人；可导出配置同步到别的浏览器。</div>
-              {orderKeys.map((k, i) => (
-                <div className="scr-tab-sort-row" key={k}>
-                  <span className="scr-tab-sort-no">{i + 1}</span><span>{tabLabel[k]}</span>
-                  <span className="scr-tabs-grow" />
-                  <button disabled={i === 0} onClick={() => moveTab(k, -1)} title="上移">↑</button>
-                  <button disabled={i === orderKeys.length - 1} onClick={() => moveTab(k, 1)} title="下移">↓</button>
-                </div>
-              ))}
-              <div className="scr-tab-sort-ops">
-                <button onClick={swapPlanScript} title="快速调换「剧本」与「创作方案」的位置">剧本 ↔ 创作方案</button>
-                <button onClick={resetTabOrder} title="恢复参考对齐的默认顺序">恢复默认顺序</button>
-              </div>
-              <div className="scr-tab-sort-ops">
-                <button onClick={() => exportTabOrder(false)} title="导出当前项目及本机各项目的页签顺序配置（JSON）">导出全部</button>
-                <button onClick={() => exportTabOrder(true)} title={`仅导出当前项目（${pid || '未选项目'}）的页签顺序，不带其它项目 id，适合交接`}>仅当前项目</button>
-                <button onClick={() => tabFileRef.current && tabFileRef.current.click()} title="导入页签顺序配置：含 byPid 则按项目套用；单个顺序数组则应用到当前项目">导入配置</button>
-                <input ref={tabFileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={e => { const f = e.target.files && e.target.files[0]; if (f) importTabOrderFile(f); e.target.value = '' }} />
-              </div>
-              {tabMsg ? <div className="scr-tab-sort-msg">{tabMsg}</div> : null}
-            </div>
-          )}
-        </div>
+        <TabSortButton scope="scripts" pid={pid} order={tabOrder} defaults={SCRIPTS_TAB_DEFAULT} labels={tabLabel} onChange={setTabOrder}
+          defaultsByScope={{ scripts: SCRIPTS_TAB_DEFAULT }} labelsByScope={{ scripts: tabLabel }} title="项目内视图顺序" tip={SCRIPTS_ORDER_TIP}
+          label="⇅ 排序" wrapClass="scr-tab-sort-wrap" btnClass="scr-tab-sort"
+          extraOps={[{ label: '剧本 ↔ 创作方案', title: '快速调换「剧本」与「创作方案」的位置', onClick: swapPlanScript }]} />
       </div>
 
       <div className="scr-body">

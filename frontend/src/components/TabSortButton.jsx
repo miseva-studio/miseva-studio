@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { effectiveOrder, saveTabOrder, loadTabOrder, readOrderMap, cleanOrder, buildExportPayload, importTabOrderPayload } from '../tabOrderStore.js'
+import { get } from '../api.js'
+import { effectiveOrder, saveTabOrder, readOrderMap, cleanOrder, buildExportPayload, importTabOrderPayload } from '../tabOrderStore.js'
 import { toast } from '../ui.js'
 import '../tabOrder.css'
 
@@ -8,12 +9,16 @@ import '../tabOrder.css'
 const pad2 = (n) => String(n).padStart(2, '0')
 
 export default function TabSortButton({
-  scope, pid, order, defaults, labels = {}, onChange,
+  scope, pid, order, defaults, labels = {}, onChange, onImported,
   title = '调整页签顺序', tip = '顺序按项目分别保存在当前浏览器；可导出配置同步到别的浏览器。',
   label = '⇅', wrapClass = '', btnClass = '', popClass = '', extraOps = [], defaultsByScope = {}, labelsByScope = {},
 }) {
   const [open, setOpen] = useState(false)
   const [msg, setMsg] = useState('')
+  const [copyOpen, setCopyOpen] = useState(false)
+  const [projects, setProjects] = useState(null)
+  const [copyTo, setCopyTo] = useState('')
+  const [copyBusy, setCopyBusy] = useState(false)
   const ref = useRef(null)
   const fileRef = useRef(null)
   const keys = effectiveOrder(order || [], defaults)
@@ -23,6 +28,8 @@ export default function TabSortButton({
     document.addEventListener('mousedown', h)
     return () => document.removeEventListener('mousedown', h)
   }, [open])
+  /* 切换项目：清掉复制面板里的旧项目列表 */
+  useEffect(() => { setCopyOpen(false); setProjects(null); setCopyTo('') }, [scope, pid])
 
   const apply = (arr) => { onChange && onChange(arr); saveTabOrder(scope, pid, arr) }
   const move = (k, dir) => {
@@ -58,7 +65,38 @@ export default function TabSortButton({
       if (Array.isArray(own)) onChange && onChange(cleanOrder(own, defaults))
       setMsg(`已导入 ${r.count} 条页签顺序` + (own ? '（当前项目已应用）' : '（不含当前项目）'))
       toast(`已导入页签顺序配置（${r.count} 条）`)
+      if (onImported) onImported(r)
     } catch (e) { setMsg('导入失败：' + (e.message || '不是有效的 JSON 文件')) }
+  }
+
+  /* 把当前项目顺序复制到另一个项目（写入目标项目的 {pid: [...]}；不改变当前项目） */
+  const loadProjects = async () => {
+    if (copyBusy) return
+    setCopyBusy(true)
+    try {
+      const r = await get('/api/projects')
+      const raw = Array.isArray(r) ? r : ((r && (r.projects || r.items)) || [])
+      const list = raw.filter(p => p && p.id && p.id !== pid)
+      setProjects(list)
+      setCopyTo(list[0] ? list[0].id : '')
+    } catch (e) { setProjects([]); setMsg('读取项目列表失败：' + (e.message || e)) }
+    finally { setCopyBusy(false) }
+  }
+  const toggleCopy = () => {
+    const next = !copyOpen
+    setCopyOpen(next); setMsg('')
+    if (next && !projects) loadProjects()
+  }
+  const doCopy = () => {
+    if (!pid) { setMsg('请先选择当前项目'); return }
+    if (!copyTo || copyTo === pid) { setMsg('请选择一个其它项目'); return }
+    try {
+      saveTabOrder(scope, copyTo, keys)
+      const pname = ((projects || []).find(p => p.id === copyTo) || {}).name || copyTo
+      setMsg(`已把当前顺序复制到「${pname}」（${keys.length} 个页签）`)
+      toast(`已复制页签顺序到「${pname}」`)
+      setCopyOpen(false)
+    } catch (e) { setMsg('复制失败：' + (e.message || e)) }
   }
 
   return (
@@ -80,6 +118,23 @@ export default function TabSortButton({
               {extraOps.map((o, i) => <button type="button" key={i} onClick={o.onClick} title={o.title || ''}>{o.label}</button>)}
             </div>
           ) : null}
+          <div className="tabord-ops">
+            <button type="button" onClick={toggleCopy} title="把当前项目的页签顺序复制到另一个项目（只改目标项目，不动当前项目）">{copyOpen ? '收起复制' : '复制到其它项目'}</button>
+          </div>
+          {copyOpen && (
+            <div className="tabord-copy">
+              {copyBusy && !projects ? <span className="tabord-tip">正在读取项目列表…</span> : null}
+              {!copyBusy && projects && !projects.length ? <span className="tabord-tip">没有其它项目可复制</span> : null}
+              {projects && projects.length ? (
+                <>
+                  <select value={copyTo} onChange={e => setCopyTo(e.target.value)} aria-label="目标项目">
+                    {projects.map(p => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}
+                  </select>
+                  <button type="button" disabled={!copyTo || !!copyBusy} onClick={doCopy}>应用</button>
+                </>
+              ) : null}
+            </div>
+          )}
           <div className="tabord-ops">
             <button type="button" onClick={reset} title="恢复默认顺序">恢复默认</button>
             <button type="button" onClick={() => doExport(false)} title="导出页签顺序配置（JSON，含本机各项目的顺序）">导出全部</button>

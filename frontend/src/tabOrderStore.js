@@ -10,6 +10,42 @@ export const TAB_ORDER_SCOPES = {
 
 export const scopeKey = (scope) => (TAB_ORDER_SCOPES[scope] && TAB_ORDER_SCOPES[scope].key) || ('aistudio_tab_order_' + scope)
 
+/* 素材库偏好（当前视图 + 类型筛选）：{ 项目id: { view, kindFilter } }；随页签顺序导出/导入一起带走 */
+export const ASSET_VIEW_KEYS = ['big', 'small', 'list', 'detail']
+export const ASSET_PREF_KEY = 'aistudio_assets_prefs_by_pid'
+
+export function readAssetPrefsMap() {
+  try {
+    const m = JSON.parse(localStorage.getItem(ASSET_PREF_KEY) || 'null')
+    return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {}
+  } catch (e) { return {} }
+}
+
+export function writeAssetPrefsMap(map) {
+  try { localStorage.setItem(ASSET_PREF_KEY, JSON.stringify(map || {})) } catch (e) {}
+}
+
+export function cleanAssetPref(raw) {
+  const r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {}
+  const view = ASSET_VIEW_KEYS.includes(r.view) ? r.view : 'big'
+  const kindFilter = typeof r.kindFilter === 'string' ? r.kindFilter.trim() : ''
+  return { view, kindFilter }
+}
+
+export function loadAssetPref(pid) {
+  const m = readAssetPrefsMap()
+  return cleanAssetPref(pid ? m[pid] : null)
+}
+
+export function saveAssetPref(pid, patch) {
+  if (!pid) return
+  try {
+    const m = readAssetPrefsMap()
+    m[pid] = { ...cleanAssetPref(m[pid]), ...(patch || {}) }
+    writeAssetPrefsMap(m)
+  } catch (e) {}
+}
+
 export function readOrderMap(scope) {
   try {
     const m = JSON.parse(localStorage.getItem(scopeKey(scope)) || 'null')
@@ -77,6 +113,12 @@ export function buildExportPayload(pid, defaultsByScope, labelsByScope, currentB
   const outDefaults = {}
   const outLabels = {}
   let scriptsMap = {}
+  let prefsMap = readAssetPrefsMap()
+  if (onlyCurrent) {
+    const one = {}
+    if (pid && prefsMap[pid]) one[pid] = cleanAssetPref(prefsMap[pid])
+    prefsMap = one
+  }
   Object.keys(TAB_ORDER_SCOPES).forEach(sc => {
     let map = { ...readOrderMap(sc) }
     const cur = currentByScope && currentByScope[sc]
@@ -91,9 +133,10 @@ export function buildExportPayload(pid, defaultsByScope, labelsByScope, currentB
     if (defaultsByScope && defaultsByScope[sc]) outDefaults[sc] = defaultsByScope[sc]
     if (labelsByScope && labelsByScope[sc]) outLabels[sc] = labelsByScope[sc]
   })
+  if (scopes.assets) scopes.assets.prefs = prefsMap
   return {
     app: 'miseva', kind: 'tab_orders', version: 2, current: pid || '', onlyCurrent: !!onlyCurrent, exportedAt: new Date().toISOString(),
-    note: (onlyCurrent ? '仅当前项目的页签顺序：' : '按项目记忆的页签顺序：') + 'scopes.<作用域>.byPid = {项目id: [页签key,...]}；导入时按作用域合并（旧版 byPid / order 数组也兼容）。',
+    note: (onlyCurrent ? '仅当前项目的页签顺序：' : '按项目记忆的页签顺序：') + 'scopes.<作用域>.byPid = {项目id: [页签key,...]}；scopes.assets.prefs = {项目id: {view,kindFilter}}；导入时按作用域合并（旧版 byPid / order 数组也兼容）。',
     defaults: outDefaults, labels: outLabels, byPid: scriptsMap, scopes,
   }
 }
@@ -102,6 +145,7 @@ export function buildExportPayload(pid, defaultsByScope, labelsByScope, currentB
 export function importTabOrderPayload(data, pid, opts) {
   const defaultsByScope = (opts && opts.defaultsByScope) || {}
   const updates = {}
+  const prefUpdates = {}
   if (Array.isArray(data)) {
     const ord = cleanOrder(data, defaultsByScope.scripts)
     if (ord.length && pid) updates.scripts = { [pid]: ord }
@@ -109,13 +153,20 @@ export function importTabOrderPayload(data, pid, opts) {
     if (data.scopes && typeof data.scopes === 'object' && !Array.isArray(data.scopes)) {
       Object.entries(data.scopes).forEach(([sc, v]) => {
         const src = (v && typeof v === 'object' && !Array.isArray(v)) ? v.byPid : null
-        if (!src || typeof src !== 'object') return
-        const m = {}
-        Object.entries(src).forEach(([k, arr]) => {
-          const ord = cleanOrder(arr, defaultsByScope[sc])
-          if (k && ord.length) m[k] = ord
-        })
-        if (Object.keys(m).length) updates[sc] = m
+        if (src && typeof src === 'object') {
+          const m = {}
+          Object.entries(src).forEach(([k, arr]) => {
+            const ord = cleanOrder(arr, defaultsByScope[sc])
+            if (k && ord.length) m[k] = ord
+          })
+          if (Object.keys(m).length) updates[sc] = m
+        }
+        // 素材库偏好（当前视图 + 类型筛选）：随文件一起导入
+        if (sc === 'assets' && v && typeof v === 'object' && v.prefs && typeof v.prefs === 'object' && !Array.isArray(v.prefs)) {
+          Object.entries(v.prefs).forEach(([k, p]) => {
+            if (k && p && typeof p === 'object' && !Array.isArray(p)) prefUpdates[k] = cleanAssetPref(p)
+          })
+        }
       })
     }
     if (!Object.keys(updates).length) {
@@ -141,6 +192,13 @@ export function importTabOrderPayload(data, pid, opts) {
     touched.push(sc)
     if (pid && m[pid]) currentApplied = true
   })
+  if (Object.keys(prefUpdates).length) {
+    const pm = readAssetPrefsMap()
+    Object.entries(prefUpdates).forEach(([k, p]) => { pm[k] = p; count++ })
+    writeAssetPrefsMap(pm)
+    if (!touched.includes('assets')) touched.push('assets')
+    if (pid && prefUpdates[pid]) currentApplied = true
+  }
   if (!count) return { ok: false, msg: '导入失败：文件里没有可识别的页签顺序', count: 0, touched: [], currentApplied: false }
   return { ok: true, count, touched, currentApplied }
 }
