@@ -29,18 +29,41 @@ export function uiConfirm(msg, okText = '确认', cancelText = '取消', details
     wrap.className = 'aui-mask'
     wrap.innerHTML = '<div class="aui-box"><div class="aui-msg"></div><div class="aui-details-slot"></div><div class="aui-btns"><button class="aui-btn" data-x="0">取消</button><button class="aui-btn danger" data-x="1"></button></div></div>'
     wrap.querySelector('.aui-msg').textContent = String(msg || '')
-    // 可选明细：可折叠清单（details = { summary, lines: [...] }）
+    // 可选明细：可折叠清单（details = { summary, lines:[...] 或 items:[{id,text,kind}]，items 可配合 onPick 点击定位行）
     if (details && typeof details === 'object') {
       const lines = Array.isArray(details.lines) ? details.lines : (details.text ? String(details.text).split('\n') : [])
-      if (lines.length || details.summary) {
+      const items = Array.isArray(details.items) ? details.items.filter(x => x && (typeof x === 'string' || typeof x.text === 'string')) : []
+      if (lines.length || items.length || details.summary) {
         const det = document.createElement('details')
         det.className = 'aui-details'
         const sum = document.createElement('summary')
-        sum.textContent = String(details.summary || `查看明细（${lines.length} 条）`)
-        const body = document.createElement('div')
-        body.className = 'aui-details-body'
-        body.textContent = lines.join('\n')
-        det.appendChild(sum); det.appendChild(body)
+        sum.textContent = String(details.summary || `查看明细（${items.length || lines.length} 条）`) + (details.onPick ? '（点击行可定位到该段并取消本次确认）' : '')
+        det.appendChild(sum)
+        if (items.length) {
+          const listEl = document.createElement('div')
+          listEl.className = 'aui-details-body aui-details-items'
+          items.forEach(it => {
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            const kind = (typeof it === 'object' && it.kind) ? String(it.kind).replace(/[^a-z]/g, '') : ''
+            btn.className = 'aui-details-item' + (kind ? ' ' + kind : '')
+            btn.textContent = typeof it === 'string' ? it : String(it.text || '')
+            btn.title = details.onPick ? '点击定位到该段（并取消本次确认）' : ''
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation()
+              try { if (details.onPick) details.onPick(it) } catch (e) {}
+              det.open = true
+              done(false)
+            })
+            listEl.appendChild(btn)
+          })
+          det.appendChild(listEl)
+        } else {
+          const body = document.createElement('div')
+          body.className = 'aui-details-body'
+          body.textContent = lines.join('\n')
+          det.appendChild(body)
+        }
         const slot = wrap.querySelector('.aui-details-slot')
         if (slot) slot.appendChild(det)
       }

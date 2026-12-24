@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react'
+﻿import React, { useEffect, useRef, useState } from 'react'
 import StudioAssets from './StudioAssets.jsx'
 import PlanHub from './PlanHub.jsx'
 import StoryBible from './StoryBible.jsx'
@@ -245,11 +245,49 @@ function DeliverShot({ s, pad2, assets }) {
   )
 }
 
+/* 交付预检列表用：按段关键帧缩略图（优先本段参考图/资产图，其次已采用成片视频首帧，最后占位） */
+const _isVideoLike = (a) => a && (String(a.kind || '').toLowerCase() === 'video' || /\.(mp4|mov|mkv|webm)$/i.test(String(a.url || a.path || a.name || '')))
+function PfThumb({ s, assets }) {
+  const [src, setSrc] = useState('')
+  const [kind, setKind] = useState('')
+  const chosenId = (() => {
+    try { const p = typeof s.params === 'string' ? JSON.parse(s.params || '{}') : (s.params || {}); return (p && p.chosenTakeId) || '' } catch (e) { return '' }
+  })()
+  useEffect(() => {
+    let alive = true
+    const amap = new Map((assets || []).map(a => [a.id, a]))
+    const slots = abParse(s.slots)
+    const slotImg = (slots.img || []).map(id => amap.get(id)).find(a => a && a.url && !_isVideoLike(a))
+    const assetImg = s.asset_id ? amap.get(s.asset_id) : null
+    const imgUrl = (slotImg && slotImg.url) || (assetImg && assetImg.url && !_isVideoLike(assetImg) ? assetImg.url : '')
+    if (imgUrl) { setSrc(imgUrl); setKind('image'); return () => { alive = false } }
+    if (chosenId) {
+      get(`/api/shots/${encodeURIComponent(s.id)}/takes`).then(r => {
+        if (!alive) return
+        const t = (((r && r.items) || []).find(x => x.chosen || x.id === chosenId)) || null
+        if (t && t.url) { setSrc(t.url); setKind('video') } else { setSrc(''); setKind('') }
+      }).catch(() => { if (alive) { setSrc(''); setKind('') } })
+    } else { setSrc(''); setKind('') }
+    return () => { alive = false }
+  }, [s.id, s.asset_id, s.slots, s.params, assets, chosenId])
+  return (
+    <span className={'scr-pf-th' + (src ? ' has' : '')} title={src ? (kind === 'video' ? '已采用成片缩略图' : '本段参考图 / 资产图') : '暂无缩略图'}>
+      {kind === 'image' && src ? <img src={src} alt="" loading="lazy" /> : null}
+      {kind === 'video' && src ? <video src={src + '#t=0.1'} muted preload="metadata" playsInline /> : null}
+      {!src ? <span className="scr-pf-th-ph">▣</span> : null}
+    </span>
+  )
+}
+
 function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload, pid }) {
   const [busy, setBusy] = useState('')
   const [sel, setSel] = useState([])
   const [rev, setRev] = useState(null)
   const [dfilter, setDfilter] = useState('all')
+  const [pfOpen, setPfOpen] = useState(false)
+  const [focusId, setFocusId] = useState('')
+  const focusTimer = useRef(null)
+  useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current) }, [])
   const [regenBusy, setRegenBusy] = useState('')
   const P = (s) => { try { return typeof s.params === 'string' ? JSON.parse(s.params || '{}') : (s.params || {}) } catch (e) { return {} } }
   const isNewPending = (p) => !!(p.review === 'accepted' && p.chosenTakeId && p.reviewedTakeId && p.reviewedTakeId !== p.chosenTakeId)
@@ -346,25 +384,46 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const scopeShotIds = dfilter === 'all' ? null : pfRows.map(({ s }) => s.id)
   const scopeEmpty = !!scopeShotIds && !scopeShotIds.length
   const scopeNote = scopeShotIds ? `按当前筛选「${dfilterLabel}」仅 ${scopeShotIds.length} 段` : ''
+  /* 定位到交付列表里的某段（从确认清单点击行触发）：滚动到可见并高亮 2.8 秒 */
+  const locateShot = (id) => {
+    if (!id) return
+    setFocusId(id)
+    if (focusTimer.current) clearTimeout(focusTimer.current)
+    focusTimer.current = setTimeout(() => setFocusId(''), 2800)
+    setTimeout(() => {
+      try {
+        const el = document.getElementById('deliver-row-' + id)
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      } catch (e) {}
+    }, 80)
+  }
   /* 确认前可折叠的选中段清单（按当前范围 + 模式：串接仅已通过 / 混音不要求通过） */
   const segTxt = (s, i) => `${pad2((s && s.idx) || (i + 1))} ${(s && s.title) || '未命名'}`
   const rvTxt = (rv) => rv === 'accepted' ? '已通过' : rv === 'rework' ? '需返工' : '待审核'
   const riskOf = (m) => m.vs ? '成片需更新' : m.ar ? '档案待复核' : m.ps ? '提示词待更新' : ''
   const listDetails = (onlyAccepted, modeLabel) => {
-    const lines = []
+    const lines = [], items = []
     let inc = 0, sk = 0
     pfRows.forEach(({ s, i, m }) => {
       const name = segTxt(s, i)
       const rv = m.p.review || 'pending'
-      if (!m.chosen) { lines.push(`[跳过] ${name} · 未采用成片`); sk += 1; return }
-      if (onlyAccepted && rv !== 'accepted') { lines.push(`[跳过] ${name} · 未通过审核（${rvTxt(rv)}）`); sk += 1; return }
+      if (!m.chosen) {
+        const txt = `[跳过] ${name} · 未采用成片`
+        lines.push(txt); items.push({ id: s.id, kind: 'skip', text: txt }); sk += 1; return
+      }
+      if (onlyAccepted && rv !== 'accepted') {
+        const txt = `[跳过] ${name} · 未通过审核（${rvTxt(rv)}）`
+        lines.push(txt); items.push({ id: s.id, kind: 'skip', text: txt }); sk += 1; return
+      }
       const risk = riskOf(m)
       inc += 1
-      lines.push(`[${risk ? '含⚠' : '包含'}] ${name} · ${rvTxt(rv)}${risk ? ' · ⚠ ' + risk : ''} · ${s.duration || '—'}s`)
+      const txt = `[${risk ? '含⚠' : '包含'}] ${name} · ${rvTxt(rv)}${risk ? ' · ⚠ ' + risk : ''} · ${s.duration || '—'}s`
+      lines.push(txt); items.push({ id: s.id, kind: risk ? 'warn' : 'ok', text: txt })
     })
     return {
       summary: `${modeLabel}选中段清单（${scopeShotIds ? '当前筛选「' + dfilterLabel + '」' : '整集'}：包含 ${inc} 段${sk ? ` / 跳过 ${sk} 段` : ''}）`,
-      lines,
+      lines, items,
+      onPick: (it) => { if (it && it.id) locateShot(it.id) },
     }
   }
   const doConcat = async (onlyAccepted) => {
@@ -543,8 +602,9 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
         ) : null}
         {dfilter !== 'all' ? <span className="scr-pf-note">实际串接 / 混音只处理当前筛选出的 {pfRows.length} 段（按整集顺序，其余段不参与）；点筛选「全部」恢复整集</span> : null}
         {pfRows.length ? (
-          <details className="scr-pf-details">
+          <details className="scr-pf-details" open={pfOpen} onToggle={e => setPfOpen(e.currentTarget.open)}>
             <summary>查看当前范围段清单（{pfRows.length} 段：混音含 {pfMix.included.length} / 串接仅已通过含 {pfConcat.included.length}）</summary>
+            {pfOpen ? (
             <div className="scr-pf-details-body">
               {pfRows.map(({ s, i, m }) => {
                 const rv = m.p.review || 'pending'
@@ -555,6 +615,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                 else { tag = '包含'; cls = 'ok' }
                 return (
                   <div className={'scr-pf-row ' + cls} key={s.id}>
+                    <PfThumb s={s} assets={assets} />
                     <span className="scr-pf-tag">{tag}</span>
                     <span className="scr-pf-name">{segTxt(s, i)}</span>
                     <span className="scr-pf-meta">{rvTxt(rv)} · {m.chosen ? '已采用成片' : '未采用成片'}{risk ? ` · ⚠ ${risk}` : ''} · {s.duration || '—'}s</span>
@@ -562,6 +623,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                 )
               })}
             </div>
+            ) : null}
           </details>
         ) : null}
       </div>
@@ -571,7 +633,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
           const np = isNewPending(p)
           const notes = Array.isArray(p.reviewNotes) ? p.reviewNotes : []
           return (
-            <div key={s.id} className="scr-deliver-row">
+            <div key={s.id} id={'deliver-row-' + s.id} className={'scr-deliver-row' + (focusId === s.id ? ' focus' : '')}>
               <div className="scr-deliver-th"><DeliverShot s={s} pad2={pad2} assets={assets} /></div>
               <div className="scr-deliver-info">
                 <div className="scr-deliver-t"><b>片段 {pad2(s.idx || i + 1)}</b> {s.title || ''}</div>

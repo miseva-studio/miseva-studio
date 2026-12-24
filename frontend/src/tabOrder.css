@@ -44,8 +44,8 @@ body.light .scr-tab-sort-row{background:#f8fafd}
 .tabord-copy-list{max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:3px;border:1px solid #16233a;border-radius:8px;padding:4px 6px;background:#0b0f1a}
 .tabord-copy-item{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cbd6e8;cursor:pointer;line-height:1.6}
 .tabord-copy-item input{accent-color:#4c8dff;margin:0}
-.tabord-copy-ops{display:flex;gap:6px}
-.tabord-copy-ops button{flex:1 1 0;height:26px;padding:0 8px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;font-size:11px;cursor:pointer}
+.tabord-copy-ops{display:flex;gap:5px}
+.tabord-copy-ops button{flex:1 1 0;height:26px;padding:0 4px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;font-size:10.5px;cursor:pointer;white-space:nowrap}
 .tabord-copy-ops button:hover{background:#141a28;color:#dbe9ff}
 .tabord-copy-ops button[disabled]{opacity:.45;cursor:default}
 .tabord-copy-ops button:last-child{border-color:rgba(76,141,255,.45);background:rgba(76,141,255,.14);color:#cfe3ff}

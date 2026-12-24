@@ -7,6 +7,18 @@ import '../tabOrder.css'
 /* 通用「页签排序」按钮 + 弹层：上移 / 下移 / 恢复默认 / 导出配置 / 导入配置；顺序按项目分别保存在当前浏览器。
    用法：父组件先 useTabOrder(scope, pid, defaults) 得到 order/keys/setOrder，再渲染此按钮并传入 order/onChange。 */
 const pad2 = (n) => String(n).padStart(2, '0')
+/* 记住上次勾选的复制目标（按作用域） */
+const copySelKey = (scope) => 'aistudio_taborder_copy_sel_' + scope
+const readCopySel = (scope) => {
+  try {
+    const raw = localStorage.getItem(copySelKey(scope))
+    if (raw === null) return null
+    const a = JSON.parse(raw)
+    return Array.isArray(a) ? a.filter(x => typeof x === 'string') : null
+  } catch (e) { return null }
+}
+const writeCopySel = (scope, arr) => { try { localStorage.setItem(copySelKey(scope), JSON.stringify(Array.isArray(arr) ? arr : [])) } catch (e) {} }
+const projHasContent = (p) => (Number(p && p.shots) || 0) + (Number(p && p.scripts) || 0) + (Number(p && p.assets) || 0) > 0
 
 export default function TabSortButton({
   scope, pid, order, defaults, labels = {}, onChange, onImported,
@@ -78,7 +90,11 @@ export default function TabSortButton({
       const raw = Array.isArray(r) ? r : ((r && (r.projects || r.items)) || [])
       const list = raw.filter(p => p && p.id && p.id !== pid)
       setProjects(list)
-      setCopySel(list[0] ? [list[0].id] : [])
+      const saved = readCopySel(scope)
+      const valid = saved ? saved.filter(id => list.some(p => p.id === id)) : null
+      const init = valid !== null ? valid : (list[0] ? [list[0].id] : [])
+      setCopySel(init)
+      if (saved !== null && valid.join('|') !== saved.join('|')) writeCopySel(scope, init)
     } catch (e) { setProjects([]); setMsg('读取项目列表失败：' + (e.message || e)) }
     finally { setCopyBusy(false) }
   }
@@ -87,10 +103,19 @@ export default function TabSortButton({
     setCopyOpen(next); setMsg('')
     if (next && !projects) loadProjects()
   }
-  const toggleCopyItem = (id) => setCopySel(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  const applyCopySel = (arr) => { setCopySel(arr); writeCopySel(scope, arr) }
+  const toggleCopyItem = (id) => {
+    const next = copySel.includes(id) ? copySel.filter(x => x !== id) : [...copySel, id]
+    applyCopySel(next)
+  }
   const toggleAllCopy = () => {
     const all = (projects || []).map(p => p.id)
-    setCopySel(prev => prev.length === all.length ? [] : all)
+    applyCopySel(copySel.length === all.length ? [] : all)
+  }
+  const selectContentCopy = () => {
+    const ids = (projects || []).filter(projHasContent).map(p => p.id)
+    applyCopySel(ids)
+    setMsg(ids.length ? `已勾选 ${ids.length} 个带内容的项目` : '其它项目里没有带内容（剧本 / 分镜 / 素材）的项目')
   }
   const doCopy = () => {
     if (!pid) { setMsg('请先选择当前项目'); return }
@@ -98,6 +123,7 @@ export default function TabSortButton({
     if (!targets.length) { setMsg('请至少勾选一个其它项目'); return }
     try {
       targets.forEach(p => saveTabOrder(scope, p.id, keys))
+      writeCopySel(scope, targets.map(p => p.id))
       const names = targets.map(p => p.name || p.id)
       const tip = names.length <= 3 ? names.join('、') : `${names.slice(0, 3).join('、')}…`
       setMsg(targets.length === 1
@@ -145,8 +171,9 @@ export default function TabSortButton({
                     ))}
                   </div>
                   <div className="tabord-copy-ops">
-                    <button type="button" onClick={toggleAllCopy} title="一键勾选 / 取消勾选全部其它项目">{copySel.length === projects.length ? '取消全选' : '全选其它项目'}</button>
-                    <button type="button" disabled={!copySel.length || !!copyBusy} onClick={doCopy}>应用到所选{copySel.length > 1 ? `（${copySel.length} 个）` : ''}</button>
+                    <button type="button" onClick={toggleAllCopy} title="一键勾选 / 取消勾选全部其它项目">{copySel.length === projects.length ? '取消全选' : '全选'}</button>
+                    <button type="button" onClick={selectContentCopy} title="只勾选有内容（有剧本 / 分镜 / 素材）的其它项目">只选有内容</button>
+                    <button type="button" disabled={!copySel.length || !!copyBusy} onClick={doCopy} title="把当前页签顺序复制到所选项目（会记住上次勾选）">应用{copySel.length > 1 ? `（${copySel.length} 个）` : ''}</button>
                   </div>
                 </>
               ) : null}

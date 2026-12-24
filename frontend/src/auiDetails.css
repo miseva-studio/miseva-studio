@@ -9,3 +9,15 @@ body.light .aui-details{background:#f8fafd;border-color:#dfe4ee}
 body.light .aui-details summary{color:#1b4fd1}
 body.light .aui-details[open] summary{border-bottom-color:#e5eaf2}
 body.light .aui-details-body{color:#3a475e}
+/* 可点击的明细行（点击行定位到对应段并取消确认） */
+.aui-details-items{display:flex;flex-direction:column;gap:2px;padding:5px 6px 7px;white-space:normal;font-family:inherit}
+.aui-details-item{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:6px;padding:3px 6px;color:#c7d2e4;font-size:11.5px;line-height:1.55;cursor:pointer;font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.aui-details-item:hover{background:rgba(76,141,255,.16);color:#eaf3ff}
+.aui-details-item.ok{color:#a9ecd0}
+.aui-details-item.warn{color:#ffd08a}
+.aui-details-item.skip{color:#8c9bb2}
+body.light .aui-details-item{color:#3a475e}
+body.light .aui-details-item.ok{color:#1d7a4f}
+body.light .aui-details-item.warn{color:#a16207}
+body.light .aui-details-item.skip{color:#64748b}
+body.light .aui-details-item:hover{background:rgba(76,141,255,.1);color:#16213a}
