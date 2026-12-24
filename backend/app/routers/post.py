@@ -304,12 +304,20 @@ def _episode_view(sid):
         mu = _media_effective("music", post.get("music"), proj)
         am = _media_effective("ambience", post.get("ambience"), proj)
         ch = rv._chosen(r.get("id"))
+        pstale = str(r.get("prompt_stale") or "")
+        vstale_raw = str(r.get("video_stale") or "")
+        vstale = vstale_raw or ("提示词已更新，现有成片需重新生成" if (ch and pstale) else "")
+        archive = ("故事档案" in pstale) or ("故事档案" in vstale_raw)
+        prompt_txt = str(r.get("prompt") or "")
         shots.append({
             "id": r.get("id"), "idx": r.get("idx") or (len(shots) + 1), "title": r.get("title") or "",
             "duration": round(dur, 2), "dialogue_count": n_lines, "voiced_count": voiced,
             "subtitle_mode": sub_mode, "subtitle_count": sub_count,
             "music_on": bool(mu.get("enabled")), "music_mode": mu.get("mode"), "ambience_on": bool(am.get("enabled")), "ambience_mode": am.get("mode"),
             "has_video": bool(ch), "review": str(p.get("review") or "pending"),
+            "status": str(r.get("status") or "idle"), "prompt_chars": len(prompt_txt.strip()),
+            "has_prompt": bool(prompt_txt.strip()), "prompt_locked": bool(r.get("prompt_locked")),
+            "prompt_stale": pstale, "video_stale": vstale, "archive_review": archive,
         })
     return {"script_id": sid, "project_id": pid, "title": sc.get("title") or "", "shots": shots,
             "project_post": proj, "subtitle_style": _proj_style(proj), "voice_ref": proj.get("voice_ref") or {}, "voice_refs": proj.get("voice_refs") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}

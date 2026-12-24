@@ -90,3 +90,9 @@
 .po-chk { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .po-sub-prev { position: relative; min-height: 74px; border-radius: 8px; border: 1px solid #1b2a41; background: linear-gradient(120deg, #1d2c44, #0e1420 65%); display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 8px 10px; }
 .po-sub-prev span { max-width: 100%; }
+
+/* 审片 / 后期：待更新标记 */
+.po-tag.warn{color:#ffd08a;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08)}
+.po-stat.warn{color:#ffd08a}
+.po-stat.warn b{color:#ffe0a8}
+body.light .po-tag.warn{color:#a16207;border-color:#f3d49a;background:#fff6e6}

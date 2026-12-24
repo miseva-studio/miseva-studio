@@ -1,0 +1,10 @@
+/* 审片与交付：待更新 / 待复核筛选 + 批量重新出片（ScriptsTabContent.jsx · DeliverBoard） */
+.scr-dfilterbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
+.scr-dfilter{height:26px;padding:0 10px;border-radius:999px;border:1px solid #22344f;background:#0b0c12;color:#9fb4c9;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.scr-dfilter:hover{background:#141a28;color:#dbe9ff}
+.scr-dfilter.on{background:rgba(76,141,255,.18);border-color:rgba(76,141,255,.55);color:#cfe3ff;font-weight:600}
+.scr-dfilter-info{font-size:11px;color:#7d889c}
+.scr-dfilter-grow{flex:1 1 auto}
+body.light .scr-dfilter{background:#fff;border-color:#dbe2ee;color:#4c5b73}
+body.light .scr-dfilter.on{background:#e9f1ff;border-color:#b9d0fb;color:#1b4fd1}
+body.light .scr-dfilter-info{color:#6b7689}

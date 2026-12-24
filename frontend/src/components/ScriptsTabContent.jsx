@@ -11,6 +11,7 @@ import TeamWorkbench from './TeamWorkbench.jsx'
 import { get, post, patch } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
+import '../deliverFilters.css'
 import { stripEpTitle, epTitle } from '../hooks/useScriptsStudio.js'
 import '../autoBoard.css'
 import '../review.css'
@@ -125,7 +126,7 @@ function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) 
     if (!String(r.shot.prompt || '').trim()) return false
     if (r.shot.status === 'generating') return false
     const p = abParse(r.shot.params)
-    return !p.chosenTakeId
+    return !p.chosenTakeId || !!r.shot.video_stale
   }).map(r => r.shot.id)
   const batchPrompt = async () => {
     if (batchBusy || !cur || !cur.id) return
@@ -148,7 +149,7 @@ function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) 
     if (!ok) return
     setBatchBusy('v')
     try {
-      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/video-generate`, { shot_ids: needV.slice(0, 12) })
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/video-generate`, { shot_ids: needV.slice(0, 12), force: true })
       const errs = r.errors || []
       toast(`已提交 ${r.count} 段出片${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${errs.length ? `，${errs.length} 段提交失败：${errs[0].error}` : ''}，到「任务中心」看进度`)
       if (reload) await reload()
@@ -181,7 +182,7 @@ function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) 
       <div className="ab-batch">
         <span className="ab-batch-lab">批量操作</span>
         <button className="ab-batch-btn" disabled={batchBusy === 'p' || !needP.length} onClick={batchPrompt} title={needP.length ? `本集 ${needP.length} 段没有提示词或提示词待更新` : '本集提示词已全部就绪'}>{batchBusy === 'p' ? '提交中…' : `批量生成提示词（${needP.length}）`}</button>
-        <button className="ab-batch-btn" disabled={batchBusy === 'v' || !needV.length} onClick={batchVideo} title={needV.length ? `本集 ${needV.length} 段有提示词且尚未采用成片` : '没有可批量出片的段'}>{batchBusy === 'v' ? '提交中…' : `批量出片（${needV.length}）`}</button>
+        <button className="ab-batch-btn" disabled={batchBusy === 'v' || !needV.length} onClick={batchVideo} title={needV.length ? `本集 ${needV.length} 段可批量出片（未采用成片，或成片需更新）` : '没有可批量出片的段'}>{batchBusy === 'v' ? '提交中…' : `批量出片（${needV.length}）`}</button>
         {needV.length > 12 && <span className="ab-batch-tip">出片一次最多 12 段</span>}
       </div>
       {shown.length ? (
@@ -248,17 +249,47 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const [busy, setBusy] = useState('')
   const [sel, setSel] = useState([])
   const [rev, setRev] = useState(null)
+  const [dfilter, setDfilter] = useState('all')
+  const [regenBusy, setRegenBusy] = useState('')
   const P = (s) => { try { return typeof s.params === 'string' ? JSON.parse(s.params || '{}') : (s.params || {}) } catch (e) { return {} } }
   const isNewPending = (p) => !!(p.review === 'accepted' && p.chosenTakeId && p.reviewedTakeId && p.reviewedTakeId !== p.chosenTakeId)
-  const stats = { total: myShots.length, accepted: 0, pending: 0, rework: 0, chosen: 0, newPending: 0 }
+  const shotMeta = (s) => {
+    const p = P(s); const chosen = !!p.chosenTakeId
+    const ps = String(s.prompt_stale || '')
+    const vsRaw = String(s.video_stale || '')
+    const vs = vsRaw || (chosen && ps ? '提示词已更新，现有成片需重新生成' : '')
+    const ar = /故事档案/.test(ps + ' ' + vsRaw)
+    return { p, chosen, ps, vs, ar }
+  }
+  const stats = { total: myShots.length, accepted: 0, pending: 0, rework: 0, chosen: 0, newPending: 0, promptStale: 0, videoStale: 0, archiveReview: 0 }
   myShots.forEach(s => {
-    const p = P(s); const rv = p.review || 'pending'
+    const m = shotMeta(s); const rv = m.p.review || 'pending'
     if (rv === 'accepted') stats.accepted += 1
     else if (rv === 'rework') stats.rework += 1
     else stats.pending += 1
-    if (p.chosenTakeId) stats.chosen += 1
-    if (isNewPending(p)) stats.newPending += 1
+    if (m.chosen) stats.chosen += 1
+    if (isNewPending(m.p)) stats.newPending += 1
+    if (m.ps) stats.promptStale += 1
+    if (m.vs) stats.videoStale += 1
+    if (m.ar) stats.archiveReview += 1
   })
+  const baseRows = myShots.map((s, i) => ({ s, i, m: shotMeta(s) }))
+  const shownRows = baseRows.filter(({ m }) => dfilter === 'stale' ? !!m.ps : dfilter === 'video' ? !!m.vs : dfilter === 'archive' ? m.ar : true)
+  const regenTargets = shownRows.filter(({ s, m }) => !!m.vs && String(s.prompt || '').trim() && s.status !== 'generating').map(({ s }) => s.id)
+  const regenStale = async () => {
+    if (busy || regenBusy || !cur || !cur.id || !regenTargets.length) return
+    const n = Math.min(12, regenTargets.length)
+    const ok = remOn('billing') ? await uiConfirm(`批量重新出片：将对 ${n} 段「成片需更新」提交视频生成${regenTargets.length > 12 ? '（一次最多 12 段，其余请再次点击）' : '（每段生成 1 条新版本，原采用版本保留）'}。\n沿用各段当前出片口与工作流参数；云端接口会按量计费，本机出片会占用显卡。确认开始？`, '开始出片') : true
+    if (!ok) return
+    setRegenBusy('1')
+    try {
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/video-generate`, { shot_ids: regenTargets.slice(0, 12), force: true })
+      const errs = r.errors || []
+      toast(`已提交 ${r.count} 段重新出片${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${errs.length ? `，${errs.length} 段提交失败：${errs[0].error}` : ''}，到「任务中心」看进度`)
+      if (reload) await reload()
+    } catch (e) { toast('批量重新出片失败：' + (e.message || e)) }
+    finally { setRegenBusy('') }
+  }
   const selSet = new Set(sel)
   const toggleSel = (id) => setSel(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])
   const allSel = myShots.length > 0 && sel.length === myShots.length
@@ -419,11 +450,27 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
         <span className="scr-dstat warn">待审核 <b>{stats.pending}</b></span>
         <span className="scr-dstat bad">需返工 <b>{stats.rework}</b></span>
         {stats.newPending ? <span className="scr-dstat bad" title="审核通过之后采用成片又换了新版本，需要复看核对">新版待复核 <b>{stats.newPending}</b></span> : null}
+        {stats.promptStale ? <span className="scr-dstat warn" title="提示词待更新：需在导演台重新生成提示词">提示词待更新 <b>{stats.promptStale}</b></span> : null}
+        {stats.videoStale ? <span className="scr-dstat warn" title="成片需更新：提示词或故事档案已变更，需重新出片">成片需更新 <b>{stats.videoStale}</b></span> : null}
+        {stats.archiveReview ? <span className="scr-dstat warn" title="故事档案已变更，提示词/成片需复核">档案待复核 <b>{stats.archiveReview}</b></span> : null}
         <span className="scr-dstat">已采用成片 <b>{stats.chosen}</b></span>
       </div>
+      <div className="scr-dfilterbar">
+        {[['all', '全部'], ['stale', '提示词待更新'], ['video', '成片需更新'], ['archive', '档案待复核']].map(([k, lb]) => (
+          <button key={k} className={'scr-dfilter' + (dfilter === k ? ' on' : '')} onClick={() => setDfilter(k)}>
+            {lb}{k === 'stale' ? ' ' + stats.promptStale : k === 'video' ? ' ' + stats.videoStale : k === 'archive' ? ' ' + stats.archiveReview : ''}
+          </button>
+        ))}
+        <span className="scr-dfilter-info">显示 {shownRows.length} / {myShots.length}</span>
+        <span className="scr-dfilter-grow" />
+        <button className="sbx-btn" disabled={!!regenBusy || !regenTargets.length} onClick={regenStale}
+          title="对当前筛选里「成片需更新」且有提示词的段提交重新出片（保留原采用版本；一次最多 12 段）">
+          {regenBusy ? '提交中…' : `批量重新出片${regenTargets.length ? '（' + regenTargets.length + '）' : ''}`}
+        </button>
+      </div>
       <div className="scr-deliver-list">
-        {myShots.map((s, i) => {
-          const p = P(s); const rv = p.review || 'pending'; const chosen = !!p.chosenTakeId
+        {shownRows.map(({ s, i, m }) => {
+          const p = m.p; const rv = p.review || 'pending'; const chosen = m.chosen
           const np = isNewPending(p)
           const notes = Array.isArray(p.reviewNotes) ? p.reviewNotes : []
           return (
@@ -437,7 +484,8 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                   {np ? <span className="scr-dtag bad" title="审核通过后采用成片已换新版，需复看核对">新版待复核</span> : null}
                   {notes.length ? <span className="scr-dtag warn" title="本段问题标注数">{`问题 ${notes.length}`}</span> : null}
                   {s.prompt_stale ? <span className="scr-dtag warn" title={s.prompt_stale}>提示词待更新</span> : null}
-                  {s.video_stale ? <span className="scr-dtag warn" title={s.video_stale}>视频需更新</span> : null}
+                  {m.vs ? <span className="scr-dtag warn" title={m.vs}>视频需更新</span> : null}
+                  {m.ar ? <span className="scr-dtag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
                 </div>
                 {rv === 'rework' && p.reworkReason ? <div className="scr-deliver-reason" title={p.reworkReason}>返工原因：{p.reworkReason}</div> : null}
               </div>

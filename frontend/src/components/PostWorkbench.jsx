@@ -5,7 +5,7 @@ import '../post.css'
 
 /* 后期工作台：段列表 / 多段批量 + 逐句配音（上传录音或素材库音频）+ 字幕（按对白生成/自定义/不加）+ 配乐与环境音（跟随整集/本段自定义）+ 整集设置 + 时间轴。 */
 const enc = encodeURIComponent
-const FILTERS = [['all', '全部'], ['unvoiced', '缺配音'], ['nosub', '无字幕'], ['nomusic', '未开配乐'], ['noamb', '未开环境音']]
+const FILTERS = [['all', '全部'], ['unvoiced', '缺配音'], ['nosub', '无字幕'], ['nomusic', '未开配乐'], ['noamb', '未开环境音'], ['stale', '提示词待更'], ['vstale', '成片待更'], ['archive', '档案待复核']]
 const SUB_MODES = [['auto', '按对白生成'], ['custom', '自定义'], ['off', '本段不加字幕']]
 const MEDIA_LABEL = { music: '配乐', ambience: '环境音' }
 const RATE_OPTS = [[0, '正常'], [-20, '慢 (-20%)'], [-10, '稍慢 (-10%)'], [10, '稍快 (+10%)'], [20, '快 (+20%)']]
@@ -128,6 +128,9 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       if (filter === 'nosub') return s.subtitle_count === 0
       if (filter === 'nomusic') return !s.music_on
       if (filter === 'noamb') return !s.ambience_on
+      if (filter === 'stale') return !!s.prompt_stale
+      if (filter === 'vstale') return !!s.video_stale
+      if (filter === 'archive') return !!s.archive_review
       return true
     })
   }, [list, filter])
@@ -138,8 +141,8 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const curMeta = list[idxInList >= 0 ? idxInList : 0] || null
   const audioAssets = (view && view.audio_assets) || (ov && ov.audio_assets) || []
   const stats = useMemo(() => {
-    const o = { segs: list.length, dc: 0, vc: 0, sub: 0, mus: 0, amb: 0 }
-    for (const s of list) { o.dc += s.dialogue_count || 0; o.vc += s.voiced_count || 0; if (s.subtitle_count > 0) o.sub += 1; if (s.music_on) o.mus += 1; if (s.ambience_on) o.amb += 1 }
+    const o = { segs: list.length, dc: 0, vc: 0, sub: 0, mus: 0, amb: 0, pstale: 0, vstale: 0, arch: 0 }
+    for (const s of list) { o.dc += s.dialogue_count || 0; o.vc += s.voiced_count || 0; if (s.subtitle_count > 0) o.sub += 1; if (s.music_on) o.mus += 1; if (s.ambience_on) o.amb += 1; if (s.prompt_stale) o.pstale += 1; if (s.video_stale) o.vstale += 1; if (s.archive_review) o.arch += 1 }
     return o
   }, [list])
 
@@ -352,6 +355,24 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       await refresh()
       toast(`已生成并绑定本句配音：${bound.name || '完成'}`)
     } catch (e) { toast('AI 配音失败：' + (e.message || e)) } finally { setGenBusy('') }
+  }
+
+  /* ---------- 成片待更：一键重新出片（保留原采用版本，一次最多 12 段） ---------- */
+  const regenTargets = list.filter(s => s && s.video_stale && s.has_prompt && s.status !== 'generating').map(s => s.id)
+  const regenStale = async () => {
+    if (!sid || genBusy || !regenTargets.length) return
+    const n = Math.min(12, regenTargets.length)
+    const ok = await uiConfirm(`批量重新出片：将对 ${n} 段「成片需更新」提交视频生成${regenTargets.length > 12 ? '（一次最多 12 段，其余请再次点击）' : '（每段生成 1 条新版本，原采用版本保留）'}。\n沿用各段当前出片口与工作流参数；云端接口会按量计费，本机出片会占用显卡。确认开始？`, '开始出片')
+    if (!ok) return
+    setGenBusy('regen')
+    try {
+      const r = await post(`/api/scripts/${enc(sid)}/batch/video-generate`, { shot_ids: regenTargets.slice(0, 12), force: true })
+      const errs = r.errors || []
+      toast(`已提交 ${r.count} 段重新出片${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${errs.length ? `，${errs.length} 段提交失败：${errs[0].error}` : ''}，到「任务中心」看进度`)
+      if (reload) await reload()
+      await refresh()
+    } catch (e) { toast('批量重新出片失败：' + (e.message || e)) }
+    finally { setGenBusy('') }
   }
 
   /* ---------- 混音导出 ---------- */
@@ -793,8 +814,12 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
           <span className="po-stat">有字幕 <b>{stats.sub}</b> 段</span>
           <span className="po-stat">配乐 <b>{stats.mus}</b> 段</span>
           <span className="po-stat">环境音 <b>{stats.amb}</b> 段</span>
+          {stats.pstale ? <span className="po-stat warn" title="提示词待更新：需在导演台重新生成提示词">提示词待更 <b>{stats.pstale}</b></span> : null}
+          {stats.vstale ? <span className="po-stat warn" title="成片需更新：提示词已更新或故事档案已变更，需重新出片">成片待更 <b>{stats.vstale}</b></span> : null}
+          {stats.arch ? <span className="po-stat warn" title="故事档案已变更，提示词/成片需复核">档案待复核 <b>{stats.arch}</b></span> : null}
         </div>
         <span className="po-grow" />
+        {regenTargets.length ? <button className="po-btn" disabled={!!genBusy} onClick={regenStale} title="对「成片需更新」且有提示词的段提交重新出片（保留原采用版本；一次最多 12 段）">{genBusy === 'regen' ? '重新出片中…' : `批量重新出片（${regenTargets.length}）`}</button> : null}
         <button className="po-btn" onClick={() => { loadOverview(false); if (selId) loadShot(selId); toast('已刷新后期数据') }}>刷新</button>
         <button className={'po-btn' + (mixOpen ? '' : ' primary')} onClick={() => setMixOpen(v => !v)} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4">混音导出</button>
         <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「审片与交付」串接成片与导出台账">去审片与交付 →</button>
@@ -879,6 +904,9 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
                   <span className={'po-tag ' + (s.subtitle_count > 0 && s.subtitle_mode !== 'off' ? 'ok' : 'no')}>{s.subtitle_mode === 'off' ? '无字幕' : '字幕 ' + s.subtitle_count}</span>
                   <span className={'po-tag ' + (s.music_on ? 'ok' : 'no')}>配乐{s.music_on ? '✓' : '—'}</span>
                   <span className={'po-tag ' + (s.ambience_on ? 'ok' : 'no')}>环境{s.ambience_on ? '✓' : '—'}</span>
+                  {s.prompt_stale ? <span className="po-tag warn" title={s.prompt_stale}>提示词待更</span> : null}
+                  {s.video_stale ? <span className="po-tag warn" title={s.video_stale}>成片待更</span> : null}
+                  {s.archive_review ? <span className="po-tag warn" title="故事档案已变更，需复核提示词 / 成片">档案待复核</span> : null}
                 </div>
               </div>
             ))}
