@@ -711,7 +711,7 @@ def _comfy_restart(ctl):
     _supervisord_reload()
     try:
         subprocess.run(ctl + ["stop", "comfyui"], timeout=60, capture_output=True)
-        time.sleep(1.0)
+        time.sleep(2.0)
         subprocess.run(ctl + ["start", "comfyui"], timeout=60, capture_output=True)
         return
     except Exception:

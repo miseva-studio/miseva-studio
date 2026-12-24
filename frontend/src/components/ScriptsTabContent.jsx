@@ -290,12 +290,12 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
   const [restoreBusy, setRestoreBusy] = useState('')
   const locked = !!shot.prompt_locked
   const stale = String(shot.prompt_stale || '')
-  const anyBusy = busy || chkBusy || fixBusy || verBusy || !!restoreBusy
+  const lockClose = busy || fixBusy || !!restoreBusy
   useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape' && !busy && !document.querySelector('.aui-mask')) onClose() }
+    const h = (e) => { if (e.key === 'Escape' && !lockClose && !document.querySelector('.aui-mask')) onClose() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [busy, onClose])
+  }, [lockClose, onClose])
   const runCheck = async (text, silent = false) => {
     if (chkBusy) return
     setChkBusy(true)
@@ -359,6 +359,7 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
       toast('已恢复历史版本')
       await loadVersions()
       if (onSaved) await onSaved()
+      runCheck(String(v.prompt || ''), true)
     } catch (e) { toast('恢复失败：' + (e.message || e)) }
     finally { setRestoreBusy('') }
   }
@@ -375,11 +376,11 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
     finally { setBusy(false) }
   }
   return (
-    <div className="scr-pedit-mask" onClick={() => { if (!busy) onClose() }}>
+    <div className="scr-pedit-mask" onClick={() => { if (!lockClose) onClose() }}>
       <aside className="scr-pedit" onClick={e => e.stopPropagation()} role="dialog" aria-label="查看 / 编辑提示词">
         <div className="scr-pedit-h">
           <b>查看 / 编辑提示词 · 片段 {pad2(shot.idx)} {shot.title || ''}</b>
-          <button type="button" className="scr-pedit-x" onClick={onClose} disabled={busy} title="关闭">×</button>
+          <button type="button" className="scr-pedit-x" onClick={onClose} disabled={lockClose} title="关闭">×</button>
         </div>
         <div className="scr-pedit-meta">
           <span>{val.trim() ? `${val.trim().length} 字符` : '还没有提示词'}{dirty ? ' · 未保存' : ''}</span>
@@ -429,7 +430,7 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
         <div className="scr-pedit-foot">
           <span className="scr-pedit-hint">保存后自动刷新交付列表；不跳转导演台即可修改本段提示词（保存会记录历史版本，并按规则标记成片待更新）</span>
           <span className="scr-pedit-grow" />
-          <button type="button" className="sbx-btn" onClick={onClose} disabled={busy || fixBusy}>取消</button>
+          <button type="button" className="sbx-btn" onClick={onClose} disabled={lockClose}>取消</button>
           <button type="button" className="sbx-btn primary" onClick={save} disabled={busy || locked || !dirty || fixBusy}
             title={locked ? '提示词已锁定，需先去导演台解除锁定' : (dirty ? '保存本段提示词' : '内容未修改')}>{busy ? '保存中…' : '保存提示词'}</button>
         </div>
