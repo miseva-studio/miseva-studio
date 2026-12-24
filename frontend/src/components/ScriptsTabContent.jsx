@@ -267,6 +267,60 @@ function PfThumb({ s, assets }) {
   )
 }
 
+/* 提示词抽屉：交付页风险段快捷查看 / 编辑提示词（无需跳转导演台；锁稿段只读） */
+function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
+  const [val, setVal] = useState(String(shot.prompt || ''))
+  const [dirty, setDirty] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const locked = !!shot.prompt_locked
+  const stale = String(shot.prompt_stale || '')
+  useEffect(() => {
+    const h = (e) => { if (e.key === 'Escape' && !busy) onClose() }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [busy, onClose])
+  const save = async () => {
+    if (busy || locked) return
+    setBusy(true)
+    try {
+      await patch('/api/shots/' + encodeURIComponent(shot.id), { prompt: val })
+      toast('已保存本段提示词')
+      setDirty(false)
+      if (onSaved) await onSaved()
+      onClose()
+    } catch (e) { toast('保存提示词失败：' + (e.message || e)) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="scr-pedit-mask" onClick={() => { if (!busy) onClose() }}>
+      <aside className="scr-pedit" onClick={e => e.stopPropagation()} role="dialog" aria-label="查看 / 编辑提示词">
+        <div className="scr-pedit-h">
+          <b>查看 / 编辑提示词 · 片段 {pad2(shot.idx)} {shot.title || ''}</b>
+          <button type="button" className="scr-pedit-x" onClick={onClose} disabled={busy} title="关闭">×</button>
+        </div>
+        <div className="scr-pedit-meta">
+          <span>{val.trim() ? `${val.trim().length} 字符` : '还没有提示词'}{dirty ? ' · 未保存' : ''}</span>
+          {locked ? <span className="scr-pedit-tag warn" title="提示词已锁定：需先到导演台解除锁定再编辑">已锁稿</span> : null}
+          {stale ? <span className="scr-pedit-tag warn" title={stale}>提示词待更新</span> : null}
+          {shot.video_stale ? <span className="scr-pedit-tag warn" title={shot.video_stale}>成片需更新</span> : null}
+        </div>
+        {locked ? <div className="scr-pedit-note">本段提示词已锁定（锁稿快照保护）。如需修改，请先点「去导演台」解除锁定。</div> : null}
+        {stale && !locked ? <div className="scr-pedit-note">待更新原因：{stale}</div> : null}
+        <textarea className="scr-pedit-ta" value={val} disabled={busy || locked} spellCheck={false}
+          placeholder="输入本段英文镜头提示词…"
+          onChange={e => { setVal(e.target.value); setDirty(true) }} />
+        <div className="scr-pedit-foot">
+          <span className="scr-pedit-hint">保存后自动刷新交付列表；不跳转导演台即可修改本段提示词（保存会记录历史版本，并按规则标记成片待更新）</span>
+          <span className="scr-pedit-grow" />
+          <button type="button" className="sbx-btn" onClick={onClose} disabled={busy}>取消</button>
+          <button type="button" className="sbx-btn primary" onClick={save} disabled={busy || locked || !dirty}
+            title={locked ? '提示词已锁定，需先去导演台解除锁定' : (dirty ? '保存本段提示词' : '内容未修改')}>{busy ? '保存中…' : '保存提示词'}</button>
+        </div>
+      </aside>
+    </div>
+  )
+}
+
 function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload, pid }) {
   const [busy, setBusy] = useState('')
   const [sel, setSel] = useState([])
@@ -275,6 +329,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const [pfOpen, setPfOpen] = useState(false)
   const [focusId, setFocusId] = useState('')
   const [focusNote, setFocusNote] = useState('')
+  const [pEdit, setPEdit] = useState('')
   const focusTimer = useRef(null)
   useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current) }, [])
   const [regenBusy, setRegenBusy] = useState('')
@@ -682,6 +737,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                     <div className="scr-dfn-text">⚠ 定位段风险：{focusNote}</div>
                     <div className="scr-dfn-ops">
                       <button className="sbx-btn" onClick={() => openSeg(s)} title="打开该段到导演台（可调整提示词 / 素材 / 参数）">去导演台</button>
+                      <button className="sbx-btn" onClick={() => setPEdit(s.id)} title="右侧抽屉查看 / 编辑本段提示词（无需跳转导演台；锁稿段只读）">查看/编辑提示词</button>
                       {s.prompt_locked ? <span className="scr-dfn-lock" title="提示词已锁定，需先到导演台解除锁定才能重新生成">提示词已锁稿</span> : (
                         <button className="sbx-btn" disabled={!!busy || !!regenBusy || s.status === 'generating'} onClick={() => regenPromptOne(s)} title="让写作模型为本段重新生成英文镜头提示词并保存（覆盖当前提示词，需写作模型）">{regenBusy === 'p:' + s.id ? '生成中…' : '重新生成提示词'}</button>
                       )}
@@ -707,6 +763,11 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
         <ReviewPanel shots={myShots} startIndex={rev.idx} startRework={rev.rework} pid={pid} pad2={pad2}
           onClose={() => setRev(null)} onChanged={() => { if (reload) reload() }} />
       )}
+      {pEdit ? (() => {
+        const pe = (baseRows.find(r => r.s && r.s.id === pEdit) || {}).s || null
+        if (!pe) return null
+        return <PromptEditDrawer key={pe.id} shot={pe} pad2={pad2} onClose={() => setPEdit('')} onSaved={async () => { if (reload) await reload() }} />
+      })() : null}
     </div>
   )
 }
