@@ -750,7 +750,7 @@ async def post_audio_generate_project(pid: str, req: Request):
     return {"ok": True, "task_id": tid, "kind": kind, "workflow_id": wid, "seconds": seconds, "prompt": prompt}
 
 
-# ---------------- 逐句 AI 配音（IndexTTS 零样本克隆：文本 + 音色参考音频） ----------------
+# ---------------- 逐句 AI 配音（IndexTTS 零样本克隆：文本 + 音色参考音频；语气→情感向量、语速→duration_factor） ----------------
 async def _tts_wf_items():
     try:
         cat = await workflows.catalog()
@@ -933,9 +933,68 @@ def _bind_generated_voice(tid, shot_id, idx, wid, text):
     return bound
 
 
-async def _run_post_voice(tid, pid, wid, text, ref_url, shot_id, idx):
+TONE_VEC = {
+    "平静": {"Neutral": 0.5}, "疑问": {"Surprise": 0.35, "Neutral": 0.25}, "质问": {"Angry": 0.55, "Neutral": 0.15},
+    "坚定": {"Neutral": 0.45, "Angry": 0.2}, "严肃": {"Neutral": 0.45, "Low": 0.15}, "愤怒": {"Angry": 0.85, "Hate": 0.15},
+    "激动": {"Happy": 0.4, "Angry": 0.35, "Surprise": 0.25}, "惊讶": {"Surprise": 0.75, "Happy": 0.1}, "恐惧": {"Fear": 0.8, "Sad": 0.15},
+    "紧张": {"Fear": 0.45, "Surprise": 0.2}, "犹豫": {"Low": 0.35, "Neutral": 0.2}, "无奈": {"Low": 0.5, "Sad": 0.2},
+    "悲伤": {"Sad": 0.8, "Low": 0.15}, "温柔": {"Happy": 0.35, "Neutral": 0.25}, "低语": {"Low": 0.35, "Neutral": 0.25},
+    "轻快": {"Happy": 0.7, "Neutral": 0.1}, "冷淡": {"Low": 0.35, "Neutral": 0.3}, "嘲讽": {"Hate": 0.3, "Happy": 0.25, "Angry": 0.2},
+}
+EMO_DIMS = ("Happy", "Angry", "Sad", "Fear", "Hate", "Low", "Surprise", "Neutral")
+TTS_LANGS = ("ZH", "EN", "JA", "ES", "AR", "ZH/EN")
+
+
+def _tone_vec(tone):
+    """语气 → IndexTTS 8 维情感向量 [高兴/愤怒/悲伤/恐惧/反感/低落/惊讶/平静]。"""
+    t = str(tone or "").strip()
+    if not t:
+        return None
+    v = TONE_VEC.get(t) or {"Neutral": 0.3}
+    return {k: round(float(v.get(k, 0.0)), 2) for k in EMO_DIMS}
+
+
+def _tts_lang(text):
+    t = str(text or "")
+    if re.search(r"[\u3040-\u30ff]", t):
+        return "JA"
+    if re.search(r"[\u4e00-\u9fff]", t):
+        return "ZH"
+    if re.search(r"[A-Za-z]", t):
+        return "EN"
+    return "ZH"
+
+
+def _voice_rate_df(rate):
+    """语速百分比 → IndexTTS duration_factor（>1 变慢、<1 变快，范围 0.5~2.0）。"""
     try:
-        await workflows.run_workflow(tid, wid, pid, {"prompt": text, "audios": [ref_url]})
+        r = max(-40, min(60, int(rate or 0)))
+    except Exception:
+        r = 0
+    df = 1.0 / (1.0 + r / 100.0) if r else 1.0
+    return round(max(0.5, min(2.0, df)), 2), r
+
+
+def _pick_emo_wid(wfs, wid):
+    ids = [str(w.get("id") or "") for w in wfs if w.get("runnable")]
+    if not ids:
+        return ""
+    cands = []
+    if wid:
+        cands.append(str(wid) + "-emo")
+    cands += [x for x in ids if "emo" in x.lower()]
+    for c in cands:
+        if c in ids:
+            return c
+    return ""
+
+
+async def _run_post_voice(tid, pid, wid, text, ref_url, shot_id, idx, graph_sets=None):
+    try:
+        payload = {"prompt": text, "audios": [ref_url]}
+        if graph_sets:
+            payload["graphSets"] = graph_sets
+        await workflows.run_workflow(tid, wid, pid, payload)
         t = _task_get(tid)
         if str(t.get("status") or "") != "done":
             return
@@ -973,6 +1032,9 @@ async def post_voice_generate(sid: str, req: Request):
     wfs = await _tts_wf_items()
     wid = str(b.get("workflow_id") or "")
     wf = _pick_wf(wfs, wid)
+    if not wf and not wid and wfs:
+        wf = wfs[0]
+        wid = str(wf.get("id") or "")
     if not wf:
         raise HTTPException(400, "请选择一个可用的配音工作流（如 IndexTTS 2.5 零样本克隆）")
     if not wf.get("runnable"):
@@ -980,9 +1042,38 @@ async def post_voice_generate(sid: str, req: Request):
     ref_url = _voice_ref_resolve(pid, b, line.get("speaker") or "")
     if not ref_url:
         raise HTTPException(400, "请先设置音色参考音频（从素材库选或上传一段 3~15 秒清晰人声）")
+    # 语气/语速/语言 → IndexTTS 参数（graphSets 覆盖节点 2 的输入）
+    tone = str(b.get("tone") if b.get("tone") is not None else (line.get("tone") or "")).strip()[:12]
+    try:
+        rate_in = b.get("rate") if b.get("rate") is not None else (line.get("rate") or 0)
+    except Exception:
+        rate_in = 0
+    df, rate = _voice_rate_df(rate_in)
+    lang = str(b.get("lang") or "").strip().upper()[:5]
+    if lang not in TTS_LANGS:
+        lang = _tts_lang(text)
+    gs = [{"target": "2:duration_factor", "value": df}, {"target": "2:lang", "value": lang}]
+    applied = {"lang": lang, "duration_factor": df, "rate": rate, "tone": tone, "tone_applied": False}
+    if tone:
+        ewid = _pick_emo_wid(wfs, wid)
+        if ewid:
+            wid = ewid
+            wf = _pick_wf(wfs, wid) or wf
+            vec = _tone_vec(tone) or {}
+            for _k, _val in vec.items():
+                gs.append({"target": "2:" + _k, "value": _val})
+            applied["tone_applied"] = True
+            applied["emotion_vector"] = vec
+        else:
+            applied["tone_note"] = "当前没有可用的情感向量配音工作流，语气未生效（语速/语言仍生效）"
+    try:
+        if b.get("seed") not in (None, ""):
+            gs.append({"target": "2:seed", "value": int(b.get("seed")) % (2 ** 32)})
+    except Exception:
+        pass
     tid = create_task(pid, "workflow", {"kind": "post_voice", "shot_id": sid, "idx": idx, "workflow": wid, "prompt": text[:80]})
-    asyncio.create_task(_run_post_voice(tid, pid, wid, text, ref_url, sid, idx))
-    return {"ok": True, "task_id": tid, "idx": idx, "workflow_id": wid, "text": text, "ref": ref_url, "speaker": line.get("speaker") or ""}
+    asyncio.create_task(_run_post_voice(tid, pid, wid, text, ref_url, sid, idx, gs))
+    return {"ok": True, "task_id": tid, "idx": idx, "workflow_id": wid, "text": text, "ref": ref_url, "speaker": line.get("speaker") or "", "applied": applied}
 
 
 # ---------------- 混音导出：成片 + 逐句配音 + 配乐 + 环境音（+ 可选软字幕轨） ----------------

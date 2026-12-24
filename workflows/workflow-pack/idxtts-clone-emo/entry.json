@@ -1,0 +1,15 @@
+{
+ "id": "idxtts-clone-emo",
+ "name": "IndexTTS 2.5 情感向量克隆（本机 ComfyUI）",
+ "use": "tts",
+ "ready": true,
+ "mapping": {
+  "prompt": "2:text",
+  "audios": [
+   "1:audio"
+  ]
+ },
+ "required": {
+  "audios": 1
+ }
+}

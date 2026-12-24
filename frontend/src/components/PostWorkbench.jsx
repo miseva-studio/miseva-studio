@@ -86,7 +86,8 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     get('/api/post/tts-workflows').then(r => {
       const list = (r && r.workflows) || []
       setTtsWfs(list)
-      setTtsWf(prev => prev || ((list[0] && list[0].id) || ''))
+      const pref = list.find(w => w.runnable && !/emo/i.test(w.id || '')) || list.find(w => w.runnable) || list[0]
+      setTtsWf(prev => prev || ((pref && pref.id) || ''))
     }).catch(() => {})
   }, [])
   useEffect(() => { if (selId) { loadShot(selId); setSubTab(prev => prev) } }, [selId])
@@ -299,7 +300,9 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     setGenBusy('tts' + idx)
     try {
       const r = await post(`/api/shots/${enc(view.shot_id)}/post/voice/generate`, { idx, workflow_id: ttsWf })
-      toast(`已提交第 ${idx + 1} 句 AI 配音（${wf.name || ttsWf}），正在生成…`)
+      const ap = r.applied || {}
+      const tag = [ap.lang, (ap.duration_factor && Math.abs(ap.duration_factor - 1) > 0.01) ? ('语速×' + ap.duration_factor) : '', ap.tone_applied ? ('语气 ' + ap.tone) : ''].filter(Boolean).join(' · ')
+      toast(`已提交第 ${idx + 1} 句 AI 配音（${wf.name || ttsWf}${tag ? ' · ' + tag : ''}），正在生成…`)
       const t = await pollTask(r.task_id)
       const bound = (t.result && t.result.post_bound) || {}
       await refresh()
@@ -409,7 +412,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
                 <select className="po-sel" value={ttsWf} onChange={e => setTtsWf(e.target.value)} title="配音工作流">
                   {ttsWfs.map(w => <option key={w.id} value={w.id}>{(w.name || w.id) + (w.runnable ? '' : '（不可运行）')}</option>)}
                 </select>
-                <span className="po-hint">按说话人优先用专属音色参考、未设则用默认；{ttsWfObj && !ttsWfObj.runnable ? '当前工作流不可运行（缺节点/模型）' : '点某句「AI 配音」生成，完成后自动绑定到该句'}</span>
+                <span className="po-hint">按说话人优先用专属音色参考、未设则用默认；语气→情感向量、语速→duration_factor 自动生效（需情感向量工作流，未装时语速/语言仍生效）；{ttsWfObj && !ttsWfObj.runnable ? '当前工作流不可运行（缺节点/模型）' : '点某句「AI 配音」生成，完成后自动绑定到该句'}</span>
               </>
             ) : <span className="po-hint">本机没有可用的配音工作流（如 IndexTTS 零样本克隆）</span>}
           </div>

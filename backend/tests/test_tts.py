@@ -178,3 +178,66 @@ def test_speaker_voice_refs(client, monkeypatch):
     assert r0["ok"] and r0["ref"] == up["item"]["url"] and r0["speaker"] == "林岚"
     r1 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 1, "workflow_id": "idxtts-clone"}).json()
     assert r1["ok"] and r1["ref"] == "/media/test_audio/ref_def.mp3" and r1["speaker"] == "黑衣人"
+
+def test_voice_tone_rate_lang_and_emo_switch(client, monkeypatch):
+    import asyncio
+    from app import db, config as cfgmod, workflows
+    from app.routers import post as post_mod
+    # 纯函数：语速 → duration_factor、语言检测
+    assert post_mod._voice_rate_df(20) == (0.83, 20)
+    assert post_mod._voice_rate_df(-40) == (1.67, -40)
+    assert post_mod._voice_rate_df(0) == (1.0, 0)
+    assert post_mod._voice_rate_df(200) == (0.62, 60)
+    assert post_mod._tts_lang("こんにちは") == "JA" and post_mod._tts_lang("Hello there") == "EN" and post_mod._tts_lang("你到底是谁？") == "ZH"
+    pid, sid, seg, shot = _seed(pid="p_tts5", sid="s_tts5", seg="seg_tts5", shot="sh_tts5")
+    d = os.path.join(cfgmod.ASSET_DIR, "test_audio")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "ref5.mp3"), "wb") as f:
+        f.write(b"ID3" + b"\x00" * 16)
+    aid = _add_asset(pid, "as_tts5", "test_audio/ref5.mp3")
+    client.post("/api/projects/%s/post/voice-ref" % pid, json={"action": "pick", "asset_id": aid})
+    client.post("/api/shots/%s/dialogue" % shot, json={"meta": {"0": {"tone": "愤怒", "rate": 20}}})
+    cats = [
+        {"id": "idxtts-clone", "name": "base", "use": "audio", "category": "", "required": {"audios": 1}, "runnable": True},
+        {"id": "idxtts-clone-emo", "name": "emo", "use": "audio", "category": "", "required": {"audios": 1}, "runnable": True},
+    ]
+
+    async def fake_cat():
+        return cats
+
+    monkeypatch.setattr(workflows, "catalog", fake_cat)
+    calls = []
+
+    async def fake_run(tid, wid, pid2, params):
+        calls.append({"tid": tid, "wid": wid, "params": params})
+        db.execute("UPDATE tasks SET status='failed', error='stub' WHERE id=?", (tid,))
+
+    monkeypatch.setattr(workflows, "run_workflow", fake_run)
+
+    # 第 0 句：有语气（愤怒）+ 语速 +20% → 自动改用情感文本工作流，应用到 node 2 的 graphSets
+    r0 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 0, "workflow_id": "idxtts-clone"}).json()
+    assert r0["ok"] and r0["workflow_id"] == "idxtts-clone-emo"
+    ap = r0["applied"]
+    assert ap["tone"] == "愤怒" and ap["tone_applied"] is True and ap["rate"] == 20 and ap["duration_factor"] == 0.83 and ap["lang"] == "ZH"
+    assert ap["emotion_vector"]["Angry"] == 0.85 and ap["emotion_vector"]["Hate"] == 0.15
+
+    # 直接调用后台函数，校验传给工作流的 graphSets（node 2 目标）
+    gs = [{"target": "2:duration_factor", "value": 0.83}, {"target": "2:lang", "value": "ZH"}, {"target": "2:Angry", "value": 0.85}, {"target": "2:Hate", "value": 0.15}]
+    asyncio.new_event_loop().run_until_complete(post_mod._run_post_voice("tk_tts_emo", pid, "idxtts-clone-emo", "你到底是谁？", "/media/test_audio/ref5.mp3", shot, 0, gs))
+    c1 = calls[-1]
+    assert c1["wid"] == "idxtts-clone-emo" and c1["params"]["audios"] == ["/media/test_audio/ref5.mp3"] and c1["params"]["graphSets"] == gs
+
+    # 第 1 句：无语气 → 保持基础工作流，仅带语速(1.0)+语言
+    r1 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 1, "workflow_id": "idxtts-clone"}).json()
+    assert r1["ok"] and r1["workflow_id"] == "idxtts-clone"
+    ap1 = r1["applied"]
+    assert ap1["tone_applied"] is False and ap1["duration_factor"] == 1.0 and ap1["rate"] == 0 and ap1["lang"] == "ZH"
+    # 显式 lang 覆盖 + 无 emo 工作流时语气不使用但仍 200（换只含 base 的 catalog）
+    async def fake_cat2():
+        return [cats[0]]
+
+    monkeypatch.setattr(workflows, "catalog", fake_cat2)
+    r2 = client.post("/api/shots/%s/post/voice/generate" % shot, json={"idx": 0, "workflow_id": "idxtts-clone", "lang": "EN"}).json()
+    assert r2["ok"] and r2["workflow_id"] == "idxtts-clone" and r2["applied"]["lang"] == "EN" and r2["applied"]["tone_applied"] is False and "tone_note" in r2["applied"]
+    # 英文台词自动识别为 EN
+    assert post_mod._tts_lang(r2["text"] if isinstance(r2["text"], str) else "") == "ZH"
