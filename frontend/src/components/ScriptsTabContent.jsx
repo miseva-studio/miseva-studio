@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import StudioAssets from './StudioAssets.jsx'
 import PlanHub from './PlanHub.jsx'
+import StoryBible from './StoryBible.jsx'
 import DirectorDesk from './DirectorDesk.jsx'
 import LinkPreviewModal from './LinkPreviewModal.jsx'
 import SegmentArchives from './SegmentArchives.jsx'
@@ -639,6 +640,13 @@ export default function ScriptsTabContent(P) {
       return (
         <div className="scr-tabpane scr-planpane">
           <PlanHub pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} />
+        </div>
+      )
+    }
+    if (tab === 'bible') {
+      return (
+        <div className="scr-tabpane bbl-pane">
+          <StoryBible pid={pid} project={project} cur={cur} list={list || []} plan={plan} assets={assets || []} pad2={pad2} setTab={setTab} reload={loadProjectData} open={open} />
         </div>
       )
     }

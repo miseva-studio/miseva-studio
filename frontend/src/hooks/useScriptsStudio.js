@@ -6,6 +6,7 @@ import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNod
 export const SCRIPTS_TABS = [
   ['overview', '概览'],
   ['plan', '创作方案'],
+  ['bible', '故事档案'],
   ['script', '剧本'],
   ['links', '镜头衔接'],
   ['assets', '制作素材'],
