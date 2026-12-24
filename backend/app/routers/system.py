@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -679,22 +680,65 @@ def _set_comfy_dir(path):
     open(ini, "w", encoding="utf-8").write(txt2)
 
 
-def _comfy_switch_job(prev, ver):
-    ctl = [cfg.SUPERVISORCTL, "-c", cfg.SUPERVISOR_INI]
-    curdir = _comfy_dir()
+def _supervisord_reload():
+    """让 supervisord 重新读取 supervisor.ini（本机 Go 版只更新进程定义，需再 stop/start 才用新目录）。"""
+    pid = 0
     try:
-        req = os.path.join(curdir, "requirements.txt")
-        if os.path.isfile(req):
-            subprocess.run([cfg.PYTHON_BIN, "-m", "pip", "install", "-q", "--disable-pip-version-check",
-                            "--timeout", "20", "-r", req], timeout=300, capture_output=True)
+        txt = open(cfg.SUPERVISOR_INI, encoding="utf-8").read()
+        m = re.search(r"^pidfile=(.+)$", txt, re.M)
+        pf = m.group(1).strip() if m else "/tmp/aistudio-supervisord.pid"
+        if os.path.isfile(pf):
+            pid = int(open(pf).read().strip())
+    except Exception:
+        pid = 0
+    if not pid:
+        try:
+            pid = int(open("/tmp/aistudio-supervisord.pid").read().strip())
+        except Exception:
+            pid = 0
+    if not pid:
+        return False
+    try:
+        os.kill(pid, signal.SIGHUP)
+        time.sleep(1.5)
+        return True
+    except Exception:
+        return False
+
+
+def _comfy_restart(ctl):
+    """重载 supervisord 配置后停止再启动 comfyui（只改 ini + restart 不生效的实现也适用）。"""
+    _supervisord_reload()
+    try:
+        subprocess.run(ctl + ["stop", "comfyui"], timeout=60, capture_output=True)
+        time.sleep(1.0)
+        subprocess.run(ctl + ["start", "comfyui"], timeout=60, capture_output=True)
+        return
     except Exception:
         pass
     try:
         subprocess.run(ctl + ["restart", "comfyui"], timeout=60, capture_output=True)
     except Exception:
         pass
+
+
+def _comfy_switch_job(prev, ver):
+    ctl = [cfg.SUPERVISORCTL, "-c", cfg.SUPERVISOR_INI]
+    curdir = _comfy_dir()
+    try:
+        req = os.path.join(curdir, "requirements.txt")
+        if os.path.isfile(req):
+            base = [cfg.PYTHON_BIN, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--timeout", "20", "-r", req]
+            pr = subprocess.run(base, timeout=300, capture_output=True)
+            if pr.returncode != 0:
+                # 默认 pip 源可能缺新版本传递依赖，回退补充阿里云源再试一次
+                subprocess.run(base + ["--extra-index-url", "https://mirrors.aliyun.com/pypi/simple/", "--trusted-host", "mirrors.aliyun.com"],
+                               timeout=480, capture_output=True)
+    except Exception:
+        pass
+    _comfy_restart(ctl)
     ok = False
-    for _ in range(35):
+    for _ in range(50):
         time.sleep(2)
         try:
             r = httpx.get(cfg.COMFY_URL + "/system_stats", timeout=2)
@@ -712,7 +756,7 @@ def _comfy_switch_job(prev, ver):
         pi = next((i for i in items if i["version"] == prev and i["path"] != tdir), None)
         if pi:
             _set_comfy_dir(pi["path"])
-            subprocess.run(ctl + ["restart", "comfyui"], timeout=60, capture_output=True)
+            _comfy_restart(ctl)
             _COMFY_SWITCH.update(ver=prev, state="rolled_back", at=time.time())
             return
     except Exception:
