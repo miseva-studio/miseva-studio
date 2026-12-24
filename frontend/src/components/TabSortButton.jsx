@@ -17,7 +17,7 @@ export default function TabSortButton({
   const [msg, setMsg] = useState('')
   const [copyOpen, setCopyOpen] = useState(false)
   const [projects, setProjects] = useState(null)
-  const [copyTo, setCopyTo] = useState('')
+  const [copySel, setCopySel] = useState([])
   const [copyBusy, setCopyBusy] = useState(false)
   const ref = useRef(null)
   const fileRef = useRef(null)
@@ -29,7 +29,7 @@ export default function TabSortButton({
     return () => document.removeEventListener('mousedown', h)
   }, [open])
   /* 切换项目：清掉复制面板里的旧项目列表 */
-  useEffect(() => { setCopyOpen(false); setProjects(null); setCopyTo('') }, [scope, pid])
+  useEffect(() => { setCopyOpen(false); setProjects(null); setCopySel([]) }, [scope, pid])
 
   const apply = (arr) => { onChange && onChange(arr); saveTabOrder(scope, pid, arr) }
   const move = (k, dir) => {
@@ -78,7 +78,7 @@ export default function TabSortButton({
       const raw = Array.isArray(r) ? r : ((r && (r.projects || r.items)) || [])
       const list = raw.filter(p => p && p.id && p.id !== pid)
       setProjects(list)
-      setCopyTo(list[0] ? list[0].id : '')
+      setCopySel(list[0] ? [list[0].id] : [])
     } catch (e) { setProjects([]); setMsg('读取项目列表失败：' + (e.message || e)) }
     finally { setCopyBusy(false) }
   }
@@ -87,15 +87,24 @@ export default function TabSortButton({
     setCopyOpen(next); setMsg('')
     if (next && !projects) loadProjects()
   }
+  const toggleCopyItem = (id) => setCopySel(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  const toggleAllCopy = () => {
+    const all = (projects || []).map(p => p.id)
+    setCopySel(prev => prev.length === all.length ? [] : all)
+  }
   const doCopy = () => {
     if (!pid) { setMsg('请先选择当前项目'); return }
-    if (!copyTo || copyTo === pid) { setMsg('请选择一个其它项目'); return }
+    const targets = (projects || []).filter(p => copySel.includes(p.id) && p.id !== pid)
+    if (!targets.length) { setMsg('请至少勾选一个其它项目'); return }
     try {
-      saveTabOrder(scope, copyTo, keys)
-      const pname = ((projects || []).find(p => p.id === copyTo) || {}).name || copyTo
-      setMsg(`已把当前顺序复制到「${pname}」（${keys.length} 个页签）`)
-      toast(`已复制页签顺序到「${pname}」`)
-      setCopyOpen(false)
+      targets.forEach(p => saveTabOrder(scope, p.id, keys))
+      const names = targets.map(p => p.name || p.id)
+      const tip = names.length <= 3 ? names.join('、') : `${names.slice(0, 3).join('、')}…`
+      setMsg(targets.length === 1
+        ? `已把当前顺序复制到「${names[0]}」（${keys.length} 个页签）`
+        : `已把当前顺序复制到 ${targets.length} 个项目：${tip}（共 ${keys.length} 个页签）`)
+      toast(targets.length === 1 ? `已复制页签顺序到「${names[0]}」` : `已复制页签顺序到 ${targets.length} 个项目`)
+      setCopyOpen(false); setCopySel([])
     } catch (e) { setMsg('复制失败：' + (e.message || e)) }
   }
 
@@ -127,10 +136,18 @@ export default function TabSortButton({
               {!copyBusy && projects && !projects.length ? <span className="tabord-tip">没有其它项目可复制</span> : null}
               {projects && projects.length ? (
                 <>
-                  <select value={copyTo} onChange={e => setCopyTo(e.target.value)} aria-label="目标项目">
-                    {projects.map(p => <option key={p.id} value={p.id}>{p.name || p.id}</option>)}
-                  </select>
-                  <button type="button" disabled={!copyTo || !!copyBusy} onClick={doCopy}>应用</button>
+                  <div className="tabord-copy-list">
+                    {projects.map(p => (
+                      <label className="tabord-copy-item" key={p.id}>
+                        <input type="checkbox" checked={copySel.includes(p.id)} onChange={() => toggleCopyItem(p.id)} />
+                        <span>{p.name || p.id}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="tabord-copy-ops">
+                    <button type="button" onClick={toggleAllCopy} title="一键勾选 / 取消勾选全部其它项目">{copySel.length === projects.length ? '取消全选' : '全选其它项目'}</button>
+                    <button type="button" disabled={!copySel.length || !!copyBusy} onClick={doCopy}>应用到所选{copySel.length > 1 ? `（${copySel.length} 个）` : ''}</button>
+                  </div>
                 </>
               ) : null}
             </div>

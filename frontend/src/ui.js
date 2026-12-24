@@ -1,5 +1,6 @@
 // 全局轻量 UI：替代浏览器原生 alert/confirm/prompt，统一风格，不阻塞页面
 import { remOn } from './reminders.js'
+import './auiDetails.css'
 export function toast(msg, ms = 2600) {
   // 操作成功提醒关闭后，非错误类消息不弹（失败/错误/提示类一直显示）
   if (remOn('success') === false && !/失败|错误|无法|不能|请先|未|异常|取消|不足|超时|无效|禁止|拒绝|还没|不存在|没有|缺/.test(String(msg || ''))) return
@@ -22,12 +23,28 @@ export function uiAlert(msg) {
   return Promise.resolve(true)
 }
 
-export function uiConfirm(msg, okText = '确认', cancelText = '取消') {
+export function uiConfirm(msg, okText = '确认', cancelText = '取消', details = null) {
   return new Promise((resolve) => {
     const wrap = document.createElement('div')
     wrap.className = 'aui-mask'
-    wrap.innerHTML = '<div class="aui-box"><div class="aui-msg"></div><div class="aui-btns"><button class="aui-btn" data-x="0">取消</button><button class="aui-btn danger" data-x="1"></button></div></div>'
+    wrap.innerHTML = '<div class="aui-box"><div class="aui-msg"></div><div class="aui-details-slot"></div><div class="aui-btns"><button class="aui-btn" data-x="0">取消</button><button class="aui-btn danger" data-x="1"></button></div></div>'
     wrap.querySelector('.aui-msg').textContent = String(msg || '')
+    // 可选明细：可折叠清单（details = { summary, lines: [...] }）
+    if (details && typeof details === 'object') {
+      const lines = Array.isArray(details.lines) ? details.lines : (details.text ? String(details.text).split('\n') : [])
+      if (lines.length || details.summary) {
+        const det = document.createElement('details')
+        det.className = 'aui-details'
+        const sum = document.createElement('summary')
+        sum.textContent = String(details.summary || `查看明细（${lines.length} 条）`)
+        const body = document.createElement('div')
+        body.className = 'aui-details-body'
+        body.textContent = lines.join('\n')
+        det.appendChild(sum); det.appendChild(body)
+        const slot = wrap.querySelector('.aui-details-slot')
+        if (slot) slot.appendChild(det)
+      }
+    }
     wrap.querySelector('[data-x="1"]').textContent = okText
     wrap.querySelector('[data-x="0"]').textContent = cancelText
     const done = (v) => { wrap.remove(); document.removeEventListener('keydown', onKey); resolve(v) }

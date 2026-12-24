@@ -40,10 +40,15 @@ body.light .scr-tab-sort-row{background:#f8fafd}
 .tabord-ops button{flex:1;height:26px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;font-size:11px;cursor:pointer}
 .tabord-ops button:hover{background:#141a28;color:#dbe9ff}
 .tabord-msg{font-size:10.5px;color:#8fd6b1;line-height:1.5;padding:2px 2px 0}
-.tabord-copy{display:flex;gap:6px;align-items:center;padding:2px 0}
-.tabord-copy select{flex:1 1 auto;min-width:0;height:26px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#cbd6e8;font-size:11.5px;padding:0 6px}
-.tabord-copy button{flex:0 0 auto;height:26px;padding:0 10px;border-radius:7px;border:1px solid rgba(76,141,255,.45);background:rgba(76,141,255,.14);color:#cfe3ff;font-size:11.5px;cursor:pointer}
-.tabord-copy button:disabled{opacity:.45;cursor:default}
+.tabord-copy{display:flex;flex-direction:column;gap:5px;padding:2px 0}
+.tabord-copy-list{max-height:150px;overflow:auto;display:flex;flex-direction:column;gap:3px;border:1px solid #16233a;border-radius:8px;padding:4px 6px;background:#0b0f1a}
+.tabord-copy-item{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cbd6e8;cursor:pointer;line-height:1.6}
+.tabord-copy-item input{accent-color:#4c8dff;margin:0}
+.tabord-copy-ops{display:flex;gap:6px}
+.tabord-copy-ops button{flex:1 1 0;height:26px;padding:0 8px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;font-size:11px;cursor:pointer}
+.tabord-copy-ops button:hover{background:#141a28;color:#dbe9ff}
+.tabord-copy-ops button[disabled]{opacity:.45;cursor:default}
+.tabord-copy-ops button:last-child{border-color:rgba(76,141,255,.45);background:rgba(76,141,255,.14);color:#cfe3ff}
 /* 短剧工作室排序按钮复用通用组件 */
 .tabord-btn.scr-tab-sort{height:26px;padding:0 9px;font-size:11.5px}
 .scr-tab-sort-wrap .tabord-pop{width:300px}
@@ -64,4 +69,6 @@ body.light .tabord-btn,body.light .tabord-pop,body.light .tabord-row,body.light 
 body.light .tabord-h b{color:#16213a}
 body.light .tabord-row{background:#f8fafd}
 body.light .tabord-msg{color:#1d7a4f}
-body.light .tabord-copy select{background:#fff;border-color:#dbe2ee;color:#4c5b73}
+body.light .tabord-copy-list{background:#f8fafd;border-color:#e1e6ef}
+body.light .tabord-copy-item{color:#3a475e}
+body.light .tabord-copy-ops button{background:#fff;border-color:#dbe2ee;color:#4c5b73}

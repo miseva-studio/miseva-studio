@@ -346,6 +346,27 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const scopeShotIds = dfilter === 'all' ? null : pfRows.map(({ s }) => s.id)
   const scopeEmpty = !!scopeShotIds && !scopeShotIds.length
   const scopeNote = scopeShotIds ? `按当前筛选「${dfilterLabel}」仅 ${scopeShotIds.length} 段` : ''
+  /* 确认前可折叠的选中段清单（按当前范围 + 模式：串接仅已通过 / 混音不要求通过） */
+  const segTxt = (s, i) => `${pad2((s && s.idx) || (i + 1))} ${(s && s.title) || '未命名'}`
+  const rvTxt = (rv) => rv === 'accepted' ? '已通过' : rv === 'rework' ? '需返工' : '待审核'
+  const riskOf = (m) => m.vs ? '成片需更新' : m.ar ? '档案待复核' : m.ps ? '提示词待更新' : ''
+  const listDetails = (onlyAccepted, modeLabel) => {
+    const lines = []
+    let inc = 0, sk = 0
+    pfRows.forEach(({ s, i, m }) => {
+      const name = segTxt(s, i)
+      const rv = m.p.review || 'pending'
+      if (!m.chosen) { lines.push(`[跳过] ${name} · 未采用成片`); sk += 1; return }
+      if (onlyAccepted && rv !== 'accepted') { lines.push(`[跳过] ${name} · 未通过审核（${rvTxt(rv)}）`); sk += 1; return }
+      const risk = riskOf(m)
+      inc += 1
+      lines.push(`[${risk ? '含⚠' : '包含'}] ${name} · ${rvTxt(rv)}${risk ? ' · ⚠ ' + risk : ''} · ${s.duration || '—'}s`)
+    })
+    return {
+      summary: `${modeLabel}选中段清单（${scopeShotIds ? '当前筛选「' + dfilterLabel + '」' : '整集'}：包含 ${inc} 段${sk ? ` / 跳过 ${sk} 段` : ''}）`,
+      lines,
+    }
+  }
   const doConcat = async (onlyAccepted) => {
     if (!cur || !cur.id) return
     if (busy) return
@@ -355,7 +376,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     if (pf.skipNoChosen.length) bits.push(`未采用成片跳过 ${pf.skipNoChosen.length} 段（${pf.skipNoChosen.slice(0, 4).join('、')}${pf.skipNoChosen.length > 4 ? '…' : ''}）`)
     if (pf.skipNotAccepted.length) bits.push(`未通过审核跳过 ${pf.skipNotAccepted.length} 段（${pf.skipNotAccepted.slice(0, 4).join('、')}${pf.skipNotAccepted.length > 4 ? '…' : ''}）`)
     if (pf.risk.length) bits.push(`⚠ 待更新 ${pf.risk.length} 段（仍会用现有成片，建议先重出片）：${pf.risk.slice(0, 4).join('、')}${pf.risk.length > 4 ? '…' : ''}`)
-    const ok = await uiConfirm(`串接${onlyAccepted ? '（仅已通过段）' : '（全部已采用）'}${scopeShotIds ? ' · ' + scopeNote + '（其余段不参与）' : '本集'}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始串接')
+    const ok = await uiConfirm(`串接${onlyAccepted ? '（仅已通过段）' : '（全部已采用）'}${scopeShotIds ? ' · ' + scopeNote + '（其余段不参与）' : '本集'}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始串接', '取消', listDetails(onlyAccepted, '串接'))
     if (!ok) return
     setBusy('concat')
     try {
@@ -374,7 +395,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     const bits = []
     if (pf.skipNoChosen.length) bits.push(`未采用成片跳过 ${pf.skipNoChosen.length} 段（${pf.skipNoChosen.slice(0, 4).join('、')}${pf.skipNoChosen.length > 4 ? '…' : ''}）`)
     if (pf.risk.length) bits.push(`⚠ 待更新 ${pf.risk.length} 段（仍会用现有成片，建议先重出片）：${pf.risk.slice(0, 4).join('、')}${pf.risk.length > 4 ? '…' : ''}`)
-    const ok = await uiConfirm(`混音导出${scopeShotIds ? ' · ' + scopeNote + '（其余段不参与）' : ''}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始混音导出')
+    const ok = await uiConfirm(`混音导出${scopeShotIds ? ' · ' + scopeNote + '（其余段不参与）' : ''}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始混音导出', '取消', listDetails(false, '混音'))
     if (!ok) return
     setBusy('mix')
     try {
@@ -521,6 +542,28 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
           </span>
         ) : null}
         {dfilter !== 'all' ? <span className="scr-pf-note">实际串接 / 混音只处理当前筛选出的 {pfRows.length} 段（按整集顺序，其余段不参与）；点筛选「全部」恢复整集</span> : null}
+        {pfRows.length ? (
+          <details className="scr-pf-details">
+            <summary>查看当前范围段清单（{pfRows.length} 段：混音含 {pfMix.included.length} / 串接仅已通过含 {pfConcat.included.length}）</summary>
+            <div className="scr-pf-details-body">
+              {pfRows.map(({ s, i, m }) => {
+                const rv = m.p.review || 'pending'
+                const risk = riskOf(m)
+                let tag, cls
+                if (!m.chosen) { tag = '跳过 · 未采用'; cls = 'skip' }
+                else if (rv !== 'accepted') { tag = '混音含 · 串接跳过'; cls = 'warn' }
+                else { tag = '包含'; cls = 'ok' }
+                return (
+                  <div className={'scr-pf-row ' + cls} key={s.id}>
+                    <span className="scr-pf-tag">{tag}</span>
+                    <span className="scr-pf-name">{segTxt(s, i)}</span>
+                    <span className="scr-pf-meta">{rvTxt(rv)} · {m.chosen ? '已采用成片' : '未采用成片'}{risk ? ` · ⚠ ${risk}` : ''} · {s.duration || '—'}s</span>
+                  </div>
+                )
+              })}
+            </div>
+          </details>
+        ) : null}
       </div>
       <div className="scr-deliver-list">
         {shownRows.map(({ s, i, m }) => {

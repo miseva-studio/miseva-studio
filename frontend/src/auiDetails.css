@@ -1,0 +1,11 @@
+/* uiConfirm 可选的可折叠明细（选中段清单等） */
+.aui-details-slot:empty{display:none}
+.aui-details{width:100%;border:1px solid #2a3348;border-radius:10px;background:#0d1119;font-size:12px;overflow:hidden}
+.aui-details summary{cursor:pointer;padding:8px 10px;color:#9fc0ff;font-weight:600;user-select:none;line-height:1.5}
+.aui-details summary:hover{color:#cfe3ff}
+.aui-details[open] summary{border-bottom:1px solid #1c2740}
+.aui-details-body{max-height:190px;overflow:auto;padding:7px 10px 9px;color:#c7d2e4;font-size:11.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Consolas,monospace}
+body.light .aui-details{background:#f8fafd;border-color:#dfe4ee}
+body.light .aui-details summary{color:#1b4fd1}
+body.light .aui-details[open] summary{border-bottom-color:#e5eaf2}
+body.light .aui-details-body{color:#3a475e}
