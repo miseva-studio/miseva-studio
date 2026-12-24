@@ -113,6 +113,43 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
     } catch (e) { toast('开启失败：' + (e.message || e)) }
     finally { setSugBusy('') }
   }
+  /* 组合动作：先开写法 SKILL（项目层），再执行全部一键修复项（与「一键修复」弹窗同一执行器），最后重新走查并刷新建议 */
+  const comboRun = async (it) => {
+    if (!it || !it.project_id || sugBusy) return
+    const cpid = it.project_id
+    const skillIds = (it.skills || []).map(s => s.id).filter(Boolean)
+    const actIds = (((it.fix || {}).actions) || []).map(a => a.id).filter(Boolean)
+    if (!skillIds.length && !actIds.length) return
+    setSugBusy(cpid)
+    let opened = 0; let results = []; let skillErr = ''
+    try {
+      if (skillIds.length) {
+        try {
+          const modes = {}
+          skillIds.forEach(id => { modes[id] = 'on' })
+          await post('/api/write-skills/override', { project_id: cpid, scope: 'project', modes })
+          opened = skillIds.length
+        } catch (e) { skillErr = (e.message || String(e)) }
+      }
+      if (actIds.length) {
+        const r = await post('/api/dispatch/fix', { project_id: cpid, actions: actIds })
+        results = r.results || []
+      }
+      const okN = results.filter(x => x.ok).length
+      const parts = []
+      if (opened) parts.push(`开启 SKILL ${opened} 条`)
+      if (skillErr) parts.push(`SKILL 开启失败：${skillErr}`)
+      if (results.length) parts.push(`修复 ${okN}/${results.length} 项` + (results.some(x => !x.ok) ? '（部分未成功：' + results.filter(x => !x.ok).map(x => x.message || x.id).slice(0, 3).join('；') + '）' : ''))
+      toast('组合处置：' + (parts.join('；') || '无变更'))
+      try {
+        const rep = await post('/api/dispatch/autocheck', scope ? { project_id: scope } : {})
+        setReport(rep); loadLast()
+      } catch (e) {}
+      await loadSuggestions()
+      loadState()
+    } catch (e) { toast('组合处置失败：' + (e.message || e)) }
+    finally { setSugBusy('') }
+  }
 
   useEffect(() => { loadState(); loadMeta(); loadLast() }, [loadState, loadMeta, loadLast])
   useEffect(() => { if (report) loadSuggestions(); else setSug(null) }, [report, loadSuggestions])
@@ -468,6 +505,12 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                           {fx.actions.length ? (
                             <button className="dp-btn sm" onClick={() => openFix({ id: it.project_id, name: it.project_name })}
                               title="打开修复计划：逐项勾选并确认执行（先看计划再修）">一键修复（{fx.actions.length} 项 / 共 {fx.total} 处）→</button>
+                          ) : null}
+                          {(it.skills || []).length && fx.actions.length ? (
+                            <button className="dp-btn sm primary" disabled={!!sugBusy} onClick={() => comboRun(it)}
+                              title={`依次执行：① 开启 ${it.skills.length} 条写法 SKILL（项目层）② 执行全部 ${fx.actions.length} 项修复（共 ${fx.total} 处，等同「一键修复」全选执行）`}>
+                              {sugBusy === it.project_id ? '处理中…' : `先开 SKILL 再修复（${it.skills.length}+${fx.actions.length}）`}
+                            </button>
                           ) : null}
                           {(it.skills || []).length ? (
                             <button className="dp-btn sm primary" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, it.skills.map(s => s.id))}>

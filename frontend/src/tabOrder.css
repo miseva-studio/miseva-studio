@@ -15,6 +15,8 @@
 .scr-tab-sort-ops{display:flex;gap:6px;margin-top:2px}
 .scr-tab-sort-ops button{flex:1;height:26px;border-radius:7px;border:1px solid #22344f;background:#0b0c12;color:#b8c6da;font-size:11px;cursor:pointer}
 .scr-tab-sort-ops button:hover{background:#141a28;color:#dbe9ff}
+.scr-tab-sort-msg{font-size:10.5px;color:#8fd6b1;line-height:1.5;padding:2px 2px 0}
+body.light .scr-tab-sort-msg{color:#1d7a4f}
 body.light .scr-tab-sort,body.light .scr-tab-sort-pop,body.light .scr-tab-sort-row,body.light .scr-tab-sort-ops button{background:#fff;border-color:#dbe2ee;color:#4c5b73}
 body.light .scr-tab-sort-h b{color:#16213a}
 body.light .scr-tab-sort-row{background:#f8fafd}
