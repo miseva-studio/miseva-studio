@@ -6,7 +6,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import comfy, config as cfg, db, kb_sync, llm, seg_archive, skill_engine, stale, writing_spec
+from .. import comfy, config as cfg, db, kb_sync, llm, plan_store, seg_archive, skill_engine, stale, writing_spec
 from ..common import _chk_cancel, _is_cancelled, _llm_done, _llm_fail, _llm_task, add_asset, create_task, extract_json, normalize_prompt_sections, translate_prompt_cn, update_task
 from ..rules import _rules
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -833,7 +833,7 @@ async def shot_prompt_generate(sid: str, req: Request):
     seg = db.one("SELECT * FROM script_segments WHERE id=?", (s.get("segment_id") or "",)) or {}
     sc = db.one("SELECT title, content FROM scripts WHERE id=?", (s.get("script_id") or "",)) or {}
     proj = db.one("SELECT name FROM projects WHERE id=?", (s.get("project_id") or "",)) or {}
-    plan_pg = db.get_setting("plan_" + (s.get("project_id") or ""), {}) or {}
+    plan_pg = plan_store.effective(s.get("project_id") or "", s.get("script_id") or "")
     _fmt_pg = str(b.get("format") or plan_pg.get("format") or "ref2va").strip().lower()
     if _fmt_pg in ("flf", "firstlast", "first_last", "fl2va"):
         _fmt_pg = "fl2va"
@@ -976,8 +976,9 @@ async def shot_prompt_generate(sid: str, req: Request):
             "- 每个字段都必须写出实际内容；没有配乐时 non_diegetic_music 统一写成两行「non_diegetic_music:」换行「N/A」；其他字段禁止写 N/A、None、无、暂无、TBD、待补充 等占位符；没有额外音效时 overall_soundscape 写清自然环境声。\n"
             "- 字段内容用英文（对白、歌词、画面内文字保留原语言）；直接输出三栏正文，不要解释、不要 Markdown 代码块、不要额外标题或编号。"
         ) % (_fmt_zh, (" " + _frame_rule) if _frame_rule else "")
-    _ctx_pg = compose_prompt_context("prompt", rules=_rules_pg, shot=s, script=sc, model=_pg_model)
+    _ctx_pg = compose_prompt_context("prompt", rules=_rules_pg, shot=s, script=sc, model=_pg_model, extra={"text": instruction, "script_id": s.get("script_id") or ""})
     sys = sys + _ctx_pg["text"]
+    _sk_user_pg = _ctx_pg.get("user_text") or ""
     _sk_pg = skill_engine.prepare("prompt", s.get("project_id"), ((seg.get("content") or s.get("description") or "")[:800] + " " + instruction))
     if _sk_pg:
         sys = sys + "\n\n" + _sk_pg["text"]
@@ -992,6 +993,7 @@ async def shot_prompt_generate(sid: str, req: Request):
         f"画风：{scope_label}" + (f"（{style_note}）" if style_note else "") + "\n"
         + (("生成格式：%s\n" % _fmt_pg) if not _non_h3 else "")
         + _plan_pref_txt
+        + ((_sk_user_pg + "\n\n") if _sk_user_pg else "")
         + f"已选资产卡素材（带 <Picture N>/<Audio N>/<Video N> 的是本段实际投喂的参考素材，编号必须原样引用）：\n{asset_txt}\n\n"
     )
     if (s.get("prompt") or "").strip():
@@ -1050,7 +1052,7 @@ async def shot_prompt_generate(sid: str, req: Request):
     _quality = score_prompt(out, _pg_issues)
     if dry_run:
         _llm_done(_tid_pg, {"shot_id": sid, "chars": len(out), "dry_run": True})
-        return {"prompt": out, "shot": s, "compose": _ctx_pg["trace"], "issues": _pg_issues, "quality": _quality, "auto_fix": _afix, "dry_run": True}
+        return {"prompt": out, "shot": s, "compose": _ctx_pg["trace"], "issues": _pg_issues, "quality": _quality, "auto_fix": _afix, "dry_run": True, "skills": _ctx_pg["trace"].get("skills")}
     old_p = (s.get("prompt") or "").strip()
     try:
         if old_p and old_p != out:
@@ -1065,6 +1067,17 @@ async def shot_prompt_generate(sid: str, req: Request):
     _cn_pg = await _pg_translate_cn(out, provider, model)
     db.execute("UPDATE shots SET prompt=?, prompt_cn=? WHERE id=?", (out, _cn_pg, sid))
     try:
+        from .. import write_skills as _wsk_mod
+        _sf = db.one("SELECT params FROM shots WHERE id=?", (sid,)) or {}
+        _sp = json.loads(_sf.get("params") or "{}")
+        if not isinstance(_sp, dict):
+            _sp = {}
+        _sk_trace = _ctx_pg["trace"].get("skills") or {}
+        _sp["skillReceipt"] = _wsk_mod.receipt({"sent": _sk_trace.get("sent") or [], "skipped": _sk_trace.get("skipped") or []})
+        db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(_sp, ensure_ascii=False), sid))
+    except Exception:
+        pass
+    try:
         stale.clear_prompt_stale(sid)
         if str(out) != str(old_p) and stale.has_takes(sid):
             stale.mark_video_stale(sid, "提示词已更新，现有视频需重新生成")
@@ -1077,7 +1090,7 @@ async def shot_prompt_generate(sid: str, req: Request):
         pass
     _llm_done(_tid_pg, {"shot_id": sid, "chars": len(out), "cn_chars": len(_cn_pg)})
     record_usage(_ctx_pg["trace"], _quality, _pg_issues)
-    return {"prompt": out, "prompt_cn": _cn_pg, "shot": shot, "compose": _ctx_pg["trace"], "issues": _pg_issues, "quality": _quality, "auto_fix": _afix}
+    return {"prompt": out, "prompt_cn": _cn_pg, "shot": shot, "compose": _ctx_pg["trace"], "issues": _pg_issues, "quality": _quality, "auto_fix": _afix, "skills": _ctx_pg["trace"].get("skills")}
 
 @router.post("/api/shots/{sid}/prompt/translate")
 async def shot_prompt_translate(sid: str, req: Request):

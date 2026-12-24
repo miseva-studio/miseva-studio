@@ -12,7 +12,7 @@ from .logging_setup import setup_logging, new_rid, set_rid, current_rid
 from .common import LOG as _COMMON_LOG, _CANCELLED, _is_cancelled, _chk_cancel, _llm_task, _llm_done, _llm_fail, create_task, update_task, sse, extract_json, add_asset
 from .routers.segments import _seg_shot_sync
 from .routers.system import _apply_network
-from .routers import chat as chat_router, events as events_router, images as images_router, outline as outline_router, projects as projects_router, providers as providers_router, scripts as scripts_router, segments as segments_router, system as system_router, tasks as tasks_router, uploads as uploads_router, canvas as canvas_router, kb as kb_router, skills as skills_router, asset_studio as asset_studio_router, director as director_router
+from .routers import chat as chat_router, events as events_router, images as images_router, outline as outline_router, projects as projects_router, providers as providers_router, scripts as scripts_router, segments as segments_router, system as system_router, tasks as tasks_router, uploads as uploads_router, canvas as canvas_router, kb as kb_router, skills as skills_router, asset_studio as asset_studio_router, director as director_router, write_skills as write_skills_router
 
 setup_logging()
 LOG = logging.getLogger("aistudio")
@@ -31,7 +31,7 @@ async def _bad_json(request: Request, exc: json.JSONDecodeError):
     # 请求体不是合法 JSON 时返回 400，而不是 500 + 整屏 traceback
     return JSONResponse({"detail": "请求体不是合法的 JSON"}, status_code=400)
 
-for _r in (providers_router.router, uploads_router.router, events_router.router, outline_router.router, chat_router.router, scripts_router.router, projects_router.router, tasks_router.router, images_router.router, segments_router.router, system_router.router, canvas_router.router, kb_router.router, skills_router.router, asset_studio_router.router, director_router.router):
+for _r in (providers_router.router, uploads_router.router, events_router.router, outline_router.router, chat_router.router, scripts_router.router, projects_router.router, tasks_router.router, images_router.router, segments_router.router, system_router.router, canvas_router.router, kb_router.router, skills_router.router, asset_studio_router.router, director_router.router, write_skills_router.router):
     app.include_router(_r)
 app.include_router(assets_lib.router)
 

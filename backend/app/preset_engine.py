@@ -94,7 +94,7 @@ GENRE_RULE_IDS = set(GENRE_RULE_MAP.values())
 # 创作方案里的动作强度选项 → 对应“动作强度”预设名
 ACTION_PRESET_NAME = {"R1": "克制写实", "R2": "强动作打斗", "R3": "玄幻大招"}
 
-BUDGET_CHARS = 2800
+BUDGET_CHARS = 3800
 _RISK_WORDS = ["自杀", "自残", "血腥", "砍头", "枪杀", "毒品", "色情", "裸体"]
 _CHECK_BY_ID = {str(c.get("id")): c for c in BUILTIN_CHECKS}
 
@@ -253,18 +253,28 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
         _model = "h3" if "h3" in _MODEL_BY_ID else next(iter(_MODEL_BY_ID))
     prof = _MODEL_BY_ID.get(_model) if _use_model else None
 
-    # 创作方案（plan_<pid>）：作品类型 / 画风 / 动作 / 衔接 / 提示词写法 → 规则与预设引用
+    # 创作方案（plan_<pid>，含本集覆盖）：作品类型 / 画风 / 动作 / 衔接 / 提示词写法 → 规则与预设引用
     _plan = {}
+    _pid = ""
+    _script_id = ""
     try:
-        _pid = ""
         if isinstance(extra, dict):
             _pid = str(extra.get("pid") or extra.get("project_id") or "")
+            _script_id = str(extra.get("script_id") or "")
         if not _pid and isinstance(script, dict):
             _pid = str(script.get("project_id") or "")
+        if not _script_id and isinstance(script, dict):
+            _script_id = str(script.get("id") or "")
         if not _pid and isinstance(shot, dict):
             _pid = str(shot.get("project_id") or "")
+        if not _script_id and isinstance(shot, dict):
+            _script_id = str(shot.get("script_id") or "")
         if _pid:
-            _plan = db.get_setting("plan_" + _pid, {}) or {}
+            try:
+                from . import plan_store as _ps
+                _plan = _ps.effective(_pid, _script_id)
+            except Exception:
+                _plan = db.get_setting("plan_" + _pid, {}) or {}
             if not isinstance(_plan, dict):
                 _plan = {}
     except Exception:
@@ -413,6 +423,38 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
     if snips:
         blocks.append("【写法配方参考（按本段剧情自动挑选，只借写法、不新增剧情；标签编号按实际素材替换）】\n" + "\n".join(snips))
 
+    # 2.5) 写法 SKILL（按段/按镜自动匹配；项目→集→段分层开关，失败不影响主流程）
+    _skill_user_text = ""
+    if task in ("prompt", "prompt_fix", "storyboard"):
+        try:
+            from . import write_skills as _wsk
+            _stext = ""
+            if isinstance(shot, dict):
+                _stext += " ".join(str(shot.get(k) or "") for k in ("title", "scene", "description", "dialogue", "camera"))
+            if isinstance(script, dict):
+                _stext += " " + str(script.get("content") or "")[:1500]
+            if isinstance(extra, dict):
+                _stext += " " + str(extra.get("text") or "") + " " + str(extra.get("instruction") or "")
+            _skill_res = _wsk.resolve(
+                pid=_pid, script_id=_script_id,
+                shot_id=str((shot or {}).get("id") or "") if isinstance(shot, dict) else "",
+                text=_stext, task=task,
+                shot=shot if isinstance(shot, dict) else None,
+                script=script if isinstance(script, dict) else None,
+                plan=_plan,
+            )
+            if _skill_res.get("text"):
+                blocks.append(_skill_res["text"])
+            _skill_user_text = _skill_res.get("user_text") or ""
+            trace["skills"] = {
+                "sent": _skill_res.get("sent") or [],
+                "skipped": _skill_res.get("skipped") or [],
+                "chars": _skill_res.get("chars") or 0,
+                "version": _wsk.SPEC_VERSION,
+            }
+        except Exception:
+            trace["skills"] = {"sent": [], "skipped": [], "chars": 0}
+
     # 3) 检查要求前置
     if include_checks and task in ("segments", "storyboard", "resplit", "prompt", "prompt_fix"):
         scope = "script" if task in ("segments", "storyboard", "resplit") else "prompt"
@@ -442,7 +484,7 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
             body = body[:BUDGET_CHARS] + "\n……（规则/预设内容较长，已按预算截断）"
         text = "\n\n" + body + "\n"
     trace["chars"] = len(text)
-    return {"text": text, "trace": trace}
+    return {"text": text, "trace": trace, "user_text": _skill_user_text}
 
 
 def _json_obj(v):

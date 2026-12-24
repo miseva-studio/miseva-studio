@@ -1,0 +1,115 @@
+/* 写法 SKILL + 结构化创作方案 */
+.ws-wrap { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #dbe6f5; }
+.ws-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ws-bar .ws-grow { flex: 1; }
+.ws-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: #0b0c12; border: 1px solid #1b2a41; gap: 2px; }
+.ws-seg button { height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: #9fb4c9; font-size: 12px; font-weight: 600; cursor: pointer; }
+.ws-seg button:hover { color: #eafcff; }
+.ws-seg button.on { background: #14dff5; color: #041018; border-color: #14dff5; font-weight: 700; }
+.ws-seg button:disabled { opacity: .45; cursor: default; }
+.ws-btn { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #22344f; background: #0b0c12; color: #cfe4f5; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ws-btn:hover { border-color: #22d3ee; color: #eafcff; }
+.ws-btn.primary { border-color: #14dff5; background: linear-gradient(180deg, #2ae6f8, #10c3dc); color: #041018; font-weight: 700; }
+.ws-btn:disabled { opacity: .55; cursor: default; }
+.ws-btn.danger { color: #ff9b9b; border-color: #4a2230; }
+.ws-tip { font-size: 11.5px; color: #7d889c; line-height: 1.5; }
+.ws-group { border: 1px solid #1b2a41; border-radius: 11px; background: #0b0c12; overflow: hidden; }
+.ws-group-h { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: #0e1220; border-bottom: 1px solid #1b2a41; }
+.ws-group-h b { font-size: 12.5px; color: #eaf3ff; }
+.ws-group-h span { font-size: 11.5px; color: #7d889c; }
+.ws-item { padding: 7px 10px; border-bottom: 1px solid #141a2a; display: flex; flex-direction: column; gap: 3px; }
+.ws-item:last-child { border-bottom: none; }
+.ws-item-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ws-name { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: none; background: transparent; color: #eaf3ff; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.ws-name:hover { color: #7ee0ff; }
+.ws-caret { color: #7d889c; font-size: 10px; width: 10px; display: inline-block; }
+.ws-kind { font-size: 10px; padding: 1px 6px; border-radius: 5px; font-weight: 600; }
+.ws-kind.resident { background: #103a2b; color: #3ee0a0; }
+.ws-kind.auto { background: #1c3a55; color: #6fd3ff; }
+.ws-kind.scene { background: #2d2350; color: #b9a2ff; }
+.ws-hit { font-size: 10.5px; padding: 1px 6px; border-radius: 5px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-hit.ok { background: #103a2b; color: #3ee0a0; }
+.ws-hit.no { background: #191d29; color: #7d889c; }
+.ws-grow { flex: 1; }
+.ws-modes { display: inline-flex; border: 1px solid #22344f; border-radius: 7px; overflow: hidden; }
+.ws-modes button { height: 24px; padding: 0 8px; border: none; border-right: 1px solid #22344f; background: #0b0c12; color: #8da1b8; font-size: 11.5px; cursor: pointer; }
+.ws-modes button:last-child { border-right: none; }
+.ws-modes button:hover { color: #eafcff; }
+.ws-modes button.on { background: #14dff5; color: #041018; font-weight: 700; }
+.ws-modes button:disabled { opacity: .5; cursor: default; }
+.ws-inherit { width: 24px; height: 24px; border-radius: 6px; border: 1px solid #22344f; background: #0b0c12; color: #8fc4ff; font-size: 12px; cursor: pointer; }
+.ws-inherit:hover { border-color: #22d3ee; color: #eafcff; }
+.ws-del { height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid #4a2230; background: #0b0c12; color: #ff9b9b; font-size: 11.5px; cursor: pointer; }
+.ws-sum { font-size: 11.5px; color: #8da1b8; line-height: 1.5; }
+.ws-sum .ws-ov { color: #f5b356; margin-left: 6px; }
+.ws-body { margin-top: 5px; padding: 8px 10px; border-radius: 9px; background: #0e1220; border: 1px solid #1b2a41; font-size: 12px; line-height: 1.65; color: #cfe4f5; }
+.ws-body .ws-trig { color: #f5b356; font-size: 11.5px; margin-bottom: 4px; }
+.ws-body pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; color: #cfe4f5; }
+.ws-pv { border: 1px solid #1b2a41; border-radius: 11px; background: #0b0c12; padding: 9px 11px; display: flex; flex-direction: column; gap: 6px; }
+.ws-pv-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #9fb4c9; }
+.ws-pv-h b { color: #eaf3ff; }
+.ws-pv pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12px; line-height: 1.65; color: #cfe4f5; background: #0e1220; border: 1px solid #1b2a41; border-radius: 8px; padding: 8px 10px; }
+.ws-pv-list { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: #8da1b8; }
+.ws-pv-list b { color: #cfe4f5; font-weight: 600; }
+.ws-form { border: 1px dashed #22344f; border-radius: 10px; padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ws-form-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ws-form input[type=text], .ws-form select, .ws-form textarea { border: 1px solid #22344f; background: #0b0c12; color: #e6eefb; border-radius: 7px; font-size: 12px; padding: 5px 8px; outline: none; font-family: inherit; }
+.ws-form textarea { width: 100%; min-height: 70px; resize: vertical; line-height: 1.6; }
+.ws-form input[type=text]:focus, .ws-form select:focus, .ws-form textarea:focus { border-color: #22d3ee; }
+.ws-empty { padding: 10px; color: #7d889c; font-size: 12px; text-align: center; }
+
+/* 导演台内写法 SKILL 条与弹窗 */
+.dd-skill-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 8px; margin: 4px 0 2px; border: 1px solid #1b2a41; border-radius: 8px; background: #0b0c12; font-size: 11.5px; color: #9fb4c9; }
+.dd-skill-bar .dd-skill-names { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cfe4f5; }
+.dd-skill-bar .dd-linkbtn { border: none; background: transparent; color: #6fd3ff; font-size: 11.5px; cursor: pointer; padding: 0; }
+.dd-skill-bar .dd-linkbtn:hover { color: #eafcff; text-decoration: underline; }
+.dd-skill-modal-body { max-height: 70vh; overflow: auto; padding: 8px 2px 6px; }
+
+/* 结构化创作方案 */
+.pst-wrap { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.pst-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pst-bar .pst-grow { flex: 1; }
+.pst-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: #0b0c12; border: 1px solid #1b2a41; gap: 2px; }
+.pst-seg button { height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: #9fb4c9; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.pst-seg button:hover { color: #eafcff; }
+.pst-seg button.on { background: #14dff5; color: #041018; border-color: #14dff5; font-weight: 700; }
+.pst-seg button:disabled { opacity: .45; cursor: default; }
+.pst-chip { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #0e1220; border: 1px solid #1b2a41; color: #9fb4c9; }
+.pst-chip.ok { color: #3ee0a0; border-color: #1c4a36; }
+.pst-chip.warn { color: #f5b356; border-color: #4a3a1c; }
+.pst-sec { border: 1px solid #1b2a41; border-radius: 12px; background: #0b0c12; overflow: hidden; }
+.pst-sec-h { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #0e1220; border-bottom: 1px solid #1b2a41; cursor: pointer; }
+.pst-sec-h b { font-size: 13px; color: #eaf3ff; }
+.pst-sec-h .pst-sec-no { width: 20px; height: 20px; border-radius: 50%; background: #14243a; color: #6fd3ff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.pst-sec-h .pst-sec-sub { font-size: 11.5px; color: #7d889c; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pst-sec-h .pst-sec-arrow { color: #7d889c; font-size: 11px; }
+.pst-sec-b { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.pst-row { display: flex; flex-direction: column; gap: 5px; }
+.pst-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9fb4c9; font-weight: 600; }
+.pst-label em { font-style: normal; font-size: 11px; color: #f5b356; font-weight: 500; }
+.pst-label i { font-style: normal; font-size: 11px; color: #7d889c; font-weight: 400; }
+.pst-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.pst-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.pst-chipbtn { height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid #22344f; background: #0b0c12; color: #b9c9dc; font-size: 12px; cursor: pointer; }
+.pst-chipbtn:hover { border-color: #22d3ee; color: #eafcff; }
+.pst-chipbtn.on { border-color: #14dff5; background: #103a4a; color: #eafcff; font-weight: 700; }
+.pst-chipbtn.ghost { border-style: dashed; }
+.pst-input, .pst-select, .pst-area { border: 1px solid #22344f; background: #0b0c12; color: #e6eefb; border-radius: 8px; font-size: 12.5px; padding: 7px 9px; outline: none; font-family: inherit; box-sizing: border-box; width: 100%; }
+.pst-input { height: 34px; }
+.pst-area { min-height: 62px; resize: vertical; line-height: 1.65; }
+.pst-input:focus, .pst-select:focus, .pst-area:focus { border-color: #22d3ee; box-shadow: 0 0 0 2px rgba(34, 211, 238, .12); }
+.pst-hint { font-size: 11.5px; color: #7d889c; line-height: 1.5; }
+.pst-pv { display: flex; flex-direction: column; gap: 8px; }
+.pst-pv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.pst-pv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.pst-pv-box { border: 1px solid #1b2a41; border-radius: 9px; background: #0e1220; padding: 8px 10px; font-size: 12px; line-height: 1.6; color: #cfe4f5; max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+.pst-pv-box b { color: #eaf3ff; display: block; margin-bottom: 4px; }
+.pst-warnlist { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.pst-warnlist .warn { color: #f5b356; }
+.pst-warnlist .ok { color: #3ee0a0; }
+.pst-vers { display: flex; flex-direction: column; gap: 6px; }
+.pst-ver { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #1b2a41; border-radius: 10px; background: #0b0c12; font-size: 12.5px; }
+.pst-ver.cur { border-color: #14dff5; }
+.pst-ver .pst-ver-v { font-weight: 700; color: #eaf3ff; min-width: 46px; }
+.pst-ver .pst-ver-meta { flex: 1; color: #8da1b8; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pst-ver .pst-ver-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: #103a4a; color: #6fd3ff; }

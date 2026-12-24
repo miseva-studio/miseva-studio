@@ -7,7 +7,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, llm, model_catalog, skill_engine, video_ai, workflows, stale, writing_spec
+from .. import config as cfg, db, llm, model_catalog, plan_store, skill_engine, video_ai, workflows, stale, writing_spec
 from ..rules import _rules
 from ..common import _llm_done, _llm_fail, _llm_task, normalize_prompt_sections, translate_prompt_cn
 from ..preset_engine import compose_prompt_context, check_text, shot_check_ctx, record_usage, score_prompt, apply_overrides, get_model_profile, project_model
@@ -336,7 +336,7 @@ async def prompt_fix(sid: str, req: Request):
         k = a.get("slot_kind") or "image"
         idx[k] += 1
         slot_lines.append(f"<{tag[k]} {idx[k]}> = {a.get('name') or a.get('id')}（{a.get('purpose') or ''}）")
-    _plan_pf = db.get_setting("plan_" + (shot.get("project_id") or ""), {}) or {}
+    _plan_pf = plan_store.effective(shot.get("project_id") or "", shot.get("script_id") or "")
     _fmt_pf = str(_plan_pf.get("format") or "ref2va").strip().lower()
     _old_pf = shot.get("prompt") or prompt or ""
     if ("subject_definitions:" in _old_pf) or ("retention_analysis:" in _old_pf):
@@ -379,12 +379,15 @@ async def prompt_fix(sid: str, req: Request):
             + "3) 按镜头顺序写清景别、画面、人物动作、镜头运动、光线氛围、对白；"
             + "4) 保留原有剧情含义与对白；5) 严格遵循下方【目标模型适配】的格式与写法；只输出修正后的提示词正文，不要解释。"
         )
-    _ctx_pf = compose_prompt_context("prompt_fix", rules=_rules_pf, shot=shot, model=_model_pf)
+    _ctx_pf = compose_prompt_context("prompt_fix", rules=_rules_pf, shot=shot, model=_model_pf, extra={"script_id": shot.get("script_id") or "", "text": prompt[:1200]})
     sys = sys + _ctx_pf["text"]
+    _sk_user_pf = _ctx_pf.get("user_text") or ""
     _sk_pf = skill_engine.prepare("prompt_fix", shot.get("project_id"), prompt[:1200])
     if _sk_pf:
         sys = sys + "\n\n" + _sk_pf["text"]
     user = f"当前提示词：\n{prompt[:6000]}\n\n本段可用参考素材：\n" + ("\n".join(slot_lines) or "（暂无绑定素材）")
+    if _sk_user_pf:
+        user = user + "\n\n" + _sk_user_pf
     try:
         out = await skill_engine.run_once(provider, model, [{"role": "system", "content": sys}, {"role": "user", "content": user}], _sk_pf, temperature=0.3)
     except Exception as e:
@@ -400,6 +403,17 @@ async def prompt_fix(sid: str, req: Request):
     _cn_pf = await _pf_translate_cn(out, provider, model)
     db.execute("UPDATE shots SET prompt=?, prompt_cn=? WHERE id=?", (out, _cn_pf, sid))
     try:
+        from .. import write_skills as _wsk_mod
+        _sf = db.one("SELECT params FROM shots WHERE id=?", (sid,)) or {}
+        _sp = json.loads(_sf.get("params") or "{}")
+        if not isinstance(_sp, dict):
+            _sp = {}
+        _sk_trace = _ctx_pf["trace"].get("skills") or {}
+        _sp["skillReceipt"] = _wsk_mod.receipt({"sent": _sk_trace.get("sent") or [], "skipped": _sk_trace.get("skipped") or []})
+        db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(_sp, ensure_ascii=False), sid))
+    except Exception:
+        pass
+    try:
         stale.clear_prompt_stale(sid)
         if str(out) != str(shot.get("prompt") or "") and stale.has_takes(sid):
             stale.mark_video_stale(sid, "提示词已更新，现有视频需重新生成")
@@ -409,7 +423,7 @@ async def prompt_fix(sid: str, req: Request):
     _pf_issues = check_text(rules=_rules_pf, scope="prompt", text=out, ctx=shot_check_ctx(shot))
     _pf_quality = score_prompt(out, _pf_issues)
     record_usage(_ctx_pf["trace"], _pf_quality, _pf_issues)
-    return {"prompt": out, "prompt_cn": _cn_pf, "ok": True, "compose": _ctx_pf["trace"], "issues": _pf_issues, "quality": _pf_quality}
+    return {"prompt": out, "prompt_cn": _cn_pf, "ok": True, "compose": _ctx_pf["trace"], "issues": _pf_issues, "quality": _pf_quality, "skills": _ctx_pf["trace"].get("skills")}
 
 
 @router.get("/api/shots/{sid}/prepare")

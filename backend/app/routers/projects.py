@@ -5,7 +5,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, kb_sync, writing_spec
+from .. import config as cfg, db, kb_sync, plan_store, writing_spec
 from ..rules import _rule_catalog, _rules
 
 ASSET_DIR = cfg.ASSET_DIR
@@ -161,10 +161,26 @@ async def update_project(pid: str, req: Request):
 
 @router.get("/api/projects/{pid}/plan")
 def get_project_plan(pid: str):
-    """创作方案页（快速开始 / 完整设置）保存的项目偏好。"""
+    """创作方案（原始项目级 plan_<pid>，含 version/versions/epOverrides 等内部字段）。"""
     if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
         raise HTTPException(404, "项目不存在")
     return db.get_setting("plan_" + pid, {}) or {}
+
+
+@router.get("/api/projects/{pid}/plan/effective")
+def get_project_plan_effective(pid: str, script_id: str = ""):
+    """项目默认 + 本集覆盖后的有效方案（结构化方案页 / 生成预览使用）。"""
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    raw = plan_store.load(pid)
+    return {
+        "plan": plan_store.effective(pid, script_id),
+        "base": plan_store._base(raw),
+        "epOverride": (plan_store._ep_map(raw).get(str(script_id)) if script_id else {}) or {},
+        "episodeOverrides": sorted(plan_store._ep_map(raw).keys()),
+        "version": int(raw.get("version") or 0),
+        "versionsCount": len(raw.get("versions") or []),
+    }
 
 
 @router.post("/api/projects/{pid}/plan")
@@ -173,30 +189,76 @@ async def set_project_plan(pid: str, req: Request):
         raise HTTPException(404, "项目不存在")
     b = await req.json()
     b = b if isinstance(b, dict) else {}
-    safe = {}
-    for k, v in b.items():
-        if k in ("mode", "source", "text", "idea", "promptText", "projectName", "workType", "aspect", "language", "region", "videoModel", "promptModel", "format", "aesthetic", "styleNote", "action", "seam", "promptStyle", "promptNote"):
-            safe[k] = str(v)[:2000000] if isinstance(v, str) else v
-        elif k == "expertMap" and isinstance(v, dict):
-            safe[k] = {str(kk)[:24]: str(vv)[:64] for kk, vv in v.items() if isinstance(kk, str) and isinstance(vv, (str, int))}
-        elif k == "aspects" and isinstance(v, list):
-            safe[k] = [str(x)[:16] for x in v][:12]
+    scope = str(b.get("__scope") or "project")
+    script_id = str(b.get("__script_id") or b.get("script_id") or "")
+    note = str(b.get("__note") or "")
+    force_version = bool(b.get("__forceVersion"))
+    quiet = bool(b.get("__quiet"))
+    body = {k: v for k, v in b.items() if not str(k).startswith("__")}
+    res = plan_store.save(pid, body, scope=("episode" if scope == "episode" and script_id else "project"), script_id=script_id, note=note, force_version=force_version, make_version=(not quiet))
     cur = db.get_setting("plan_" + pid, {}) or {}
-    old = dict(cur)
-    cur.update(safe)
-    db.set_setting("plan_" + pid, cur)
     try:
         from .. import stale
-        _PKEYS = ("format", "promptModel", "aesthetic", "styleNote", "action", "seam", "promptStyle", "promptNote", "workType", "language", "region")
-        _VKEYS = ("videoModel", "aspect", "aspects", "format")
-        _changed = {k for k in safe.keys() if str(old.get(k, "")) != str(safe.get(k, ""))}
+        _PKEYS = ("format", "promptModel", "aesthetic", "styleNote", "action", "seam", "promptStyle", "promptNote", "workType", "language", "region", "visualBrief", "promptBrief", "episodeGuide")
+        _VKEYS = ("videoModel", "aspect", "aspects", "format", "output")
+        _changed = set(res.get("changed") or [])
         if _changed & set(_PKEYS):
             stale.mark_project_stale(pid, "创作方案已更新，请重新生成提示词并核对现有视频", video=True)
         elif _changed & set(_VKEYS):
             stale.mark_project_stale(pid, "创作方案已更新，请核对出片参数", video=True)
     except Exception:
         pass
-    return {"ok": True, **cur}
+    return {"ok": True, "scope": res.get("scope"), "changed": res.get("changed") or [], "version": res.get("version"), **cur}
+
+
+@router.post("/api/projects/{pid}/plan/episode")
+async def set_project_plan_episode(pid: str, req: Request):
+    """保存本集覆盖（只写 epOverrides[script_id]，不改项目默认）。"""
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    b = await req.json()
+    b = b if isinstance(b, dict) else {}
+    sid = str(b.get("script_id") or "")
+    if not sid:
+        raise HTTPException(400, "缺少 script_id")
+    values = b.get("values") if isinstance(b.get("values"), dict) else {k: v for k, v in b.items() if k not in ("script_id", "note")}
+    res = plan_store.save(pid, values, scope="episode", script_id=sid, note=str(b.get("note") or ""))
+    try:
+        from .. import stale
+        stale.mark_project_stale(pid, "本集创作方案已更新，请重新生成提示词并核对现有视频", video=True)
+    except Exception:
+        pass
+    return res
+
+
+@router.delete("/api/projects/{pid}/plan/episode/{sid}")
+def clear_project_plan_episode(pid: str, sid: str):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    return plan_store.clear_episode(pid, sid)
+
+
+@router.get("/api/projects/{pid}/plan/versions")
+def get_project_plan_versions(pid: str):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    return plan_store.versions(pid)
+
+
+@router.post("/api/projects/{pid}/plan/restore")
+async def restore_project_plan(pid: str, req: Request):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    b = await req.json()
+    r = plan_store.restore(pid, (b or {}).get("version"))
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error") or "恢复失败")
+    try:
+        from .. import stale
+        stale.mark_project_stale(pid, "创作方案已恢复历史版本，请重新生成提示词并核对现有视频", video=True)
+    except Exception:
+        pass
+    return r
 
 
 @router.delete("/api/projects/{pid}")

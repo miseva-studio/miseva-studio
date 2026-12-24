@@ -5,7 +5,9 @@ import { remOn } from '../reminders.js'
 import { recommend, modelLabel } from '../director/modelMemory.js'
 import TakeCompareModal from '../director/TakeCompareModal.jsx'
 import PromptRichView from './PromptRichView.jsx'
+import SkillPanel from './SkillPanel.jsx'
 import '../directorDesk.css'
+import '../writeSkills.css'
 
 /* 短剧工作室 · 导演台：段落 + 资产卡 + 提示词 + 模型/显存推荐 + 多版本选片 */
 const IMG_N = 9, AUD_N = 3, VID_N = 3
@@ -153,6 +155,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const [versions, setVersions] = useState([])
   const [hasVersions, setHasVersions] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [skillOpen, setSkillOpen] = useState(false)
   const [topMenu, setTopMenu] = useState('')
   const [outSetOpen, setOutSetOpen] = useState(false)
   const [advOpen, setAdvOpen] = useState(false)
@@ -269,6 +272,12 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const curShot = seg ? (seg._shot || myShots.find(s => s.segment_id === seg.id) || myShots.find(s => s.id === seg.id) || null) : null
   const segNo = seg ? String(seg.idx || (segList.findIndex(x => x.id === seg.id) + 1)).padStart(2, '0') : '--'
   const curShotId = curShot?.id || ''
+  const skillReceipt = useMemo(() => {
+    try {
+      const p = parseJ(curShot?.params, {}) || {}
+      return (p.skillReceipt && typeof p.skillReceipt === 'object') ? p.skillReceipt : null
+    } catch (e) { return null }
+  }, [curShot?.id, curShot?.params])
 
   useEffect(() => {
     setPicker(null); setMatOpen(false); setCorrOpen(false); setPreviewOpen(false)
@@ -854,6 +863,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           const _rc = (r.compose.rules || []).length, _pc = (r.compose.presets || []).length, _cc = (r.compose.checks || []).length
           if (_rc + _pc + _cc > 0) _extra.push(`已注入规则 ${_rc} · 预设 ${_pc} · 检查 ${_cc}`)
         }
+        if (r.skills && (r.skills.sent || []).length) _extra.push(`写法 SKILL ${r.skills.sent.length} 条`)
         if (r.quality != null) _extra.push(`质量 ${r.quality}`)
         if (r.auto_fix && r.auto_fix.improved) _extra.push('已按检查自动修正错误')
         if (r.issues && r.issues.length) _extra.push(`规则检查提醒 ${r.issues.length} 项`)
@@ -1738,6 +1748,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             <button className="dd-btn primary" disabled={genBusy || !curShot || locked} onClick={() => genPrompt()} title={locked ? '提示词已锁定，请先解除锁定再重新生成' : (hasPrompt ? '重新生成会覆盖当前提示词（旧稿自动存入历史版本）' : '按本段剧本、资产卡与项目默认模型生成提示词')}>{genBusy ? '生成中…' : (hasPrompt ? '重新生成提示词' : '生成本段提示词')}</button>
             {hasPrompt && <button className="dd-btn" disabled={checkBusy || !curShot} onClick={() => runCheck(false)}>{checkBusy ? '检查中…' : '检查提示词'}</button>}
             <button className={'dd-btn' + (epStats.err || epStats.warn ? ' warn' : '')} onClick={() => setCheckAllOpen(true)} title="整集只读体检：缺提示词/中文/引用越界/超长/模型/时长">本集体检{epStats.err || epStats.warn ? `（${epStats.badRows}）` : ''}</button>
+            <button className="dd-btn" disabled={!curShot} onClick={() => setSkillOpen(true)} title="本段写法 SKILL：分层开关 / 触发匹配 / 注入预览">写法 SKILL{skillReceipt ? `（${(skillReceipt.sent || []).length}）` : ''}</button>
             {hasPrompt && <button className="dd-btn" disabled={fixBusy || !curShot || !prompt.trim() || locked} onClick={fixPrompt} title={locked ? '提示词已锁定，请先解除锁定' : '修正格式与英文正文（旧稿自动存入历史版本）'}>{fixBusy ? '修正中…' : '一键修正'}</button>}
             <button className="dd-btn" disabled={!curShot} onClick={openAb} title="用两套预设各生成一版提示词（不保存到本段），对比质量分与检查结果后采用">A/B 对比</button>
             <div className="dd-menu-wrap">
@@ -1784,6 +1795,14 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             </div>
             <button className="dd-btn" onClick={() => setPreviewOpen(true)}>分镜预剪</button>
           </div>
+
+          {skillReceipt ? (
+            <div className="dd-skill-bar">
+              <span>本稿写法 SKILL：已发送 <b>{(skillReceipt.sent || []).length}</b> 条{(skillReceipt.skipped || 0) ? ` · 未发送 ${skillReceipt.skipped} 条` : ''}</span>
+              {(skillReceipt.sent || []).length ? <span className="dd-skill-names">{(skillReceipt.sent || []).map(x => x.name).join(' · ')}</span> : <span className="dd-skill-names">（本段没有生效的写法 SKILL）</span>}
+              <button className="dd-linkbtn" onClick={() => setSkillOpen(true)}>调整 / 预览</button>
+            </div>
+          ) : null}
 
           {curShot && curShot.prompt_stale ? (
             <div className="dd-stale-bar">提示词待更新：{curShot.prompt_stale}　点「重新生成提示词」或「一键修正」更新。</div>
@@ -2242,6 +2261,21 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 写法 SKILL 弹窗（项目 / 本集 / 本段分层） */}
+      {skillOpen && (
+        <div className="dd-mask" onClick={() => setSkillOpen(false)}>
+          <div className="dd-modal wide" onClick={e => e.stopPropagation()}>
+            <div className="dd-modal-head">
+              <b>写法 SKILL · {segmentTitle}</b>
+              <button className="dd-modal-x" onClick={() => setSkillOpen(false)}>×</button>
+            </div>
+            <div className="dd-skill-modal-body">
+              <SkillPanel pid={pid} scriptId={(cur && cur.id) || (curShot && curShot.script_id) || ''} shotId={curShotId} scope="segment" text={[prompt, (seg && seg.content) || ''].filter(Boolean).join(' ').slice(0, 6000)} showScopeSwitch onSaved={() => { if (reload) reload() }} />
+            </div>
           </div>
         </div>
       )}

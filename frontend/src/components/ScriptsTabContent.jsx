@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import StudioAssets from './StudioAssets.jsx'
-import PlanWizard from './PlanWizard.jsx'
+import PlanHub from './PlanHub.jsx'
 import DirectorDesk from './DirectorDesk.jsx'
 import LinkPreviewModal from './LinkPreviewModal.jsx'
 import SegmentArchives from './SegmentArchives.jsx'
@@ -556,7 +556,7 @@ export default function ScriptsTabContent(P) {
     if (tab === 'plan') {
       return (
         <div className="scr-tabpane scr-planpane">
-          <PlanWizard pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} />
+          <PlanHub pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} />
         </div>
       )
     }
