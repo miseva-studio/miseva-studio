@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { post } from '../api.js'
+import { get, post } from '../api.js'
 import { toast } from '../ui.js'
 import '../projectWizard.css'
 
-/* 新建项目向导：上传原文 / AI 编剧（梗概→大纲→第一场）/ 整曲 MV（原曲→歌词→按乐句排镜） */
+/* 新建项目向导：上传原文 / AI 编剧（梗概→大纲→第一场）/ 整曲 MV（原曲→歌词→按乐句排镜）/ 续卷交接（带入上卷前情与档案） */
 
 const ENTRIES = [
   { id: 'import', icon: '📄', title: '上传原文', source: '已有正文', desc: '粘贴小说或剧本，整理人物和分场', steps: ['导入原文', '识别人物与分场', '核对剧本'] },
   { id: 'ai', icon: '✦', title: 'AI 编剧', source: '有个想法', desc: '从一句梗概出发，写大纲和剧本', steps: ['给出梗概', '确认大纲', '写第一场'] },
   { id: 'mv', icon: '♪', title: '整曲 MV', source: '已有歌曲', desc: '从原曲出发，跟着歌词与节奏排镜', steps: ['放入原曲', '校准歌词', '按乐句排镜'] },
+  { id: 'handoff', icon: '↪', title: '续卷交接', source: '已有上卷', desc: '带入上卷前情、人物与未回收伏笔，开始新一卷', steps: ['选择上卷', '确认带入', '创建新卷'] },
 ]
 
 const GENRES = ['都市逆袭', '古装宫斗', '玄幻修仙', '悬疑推理', '甜宠恋爱', '战神归来', '校园青春', '家庭伦理']
@@ -68,6 +69,12 @@ const fmtTime = (s) => {
   return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0')
 }
 const fmtSec = (s) => (Math.max(0, Number(s) || 0).toFixed(1)) + 's'
+const fmtDateMs = (ms) => {
+  if (!ms) return ''
+  const d = new Date(ms < 1e12 ? ms * 1000 : ms)
+  const p = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 function Steps({ steps, cur }) {
   return (
@@ -92,6 +99,7 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
   const [err, setErr] = useState('')
   const docRef = useRef(null)
   const songRef = useRef(null)
+  const hoFileRef = useRef(null)
 
   // 上传原文
   const [doc, setDoc] = useState(null)
@@ -115,12 +123,20 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
   const [mvAspect, setMvAspect] = useState('9:16')
   const [mvStyle, setMvStyle] = useState('写实电影感')
 
+  // 续卷交接
+  const [handoffs, setHandoffs] = useState([])
+  const [handoffSel, setHandoffSel] = useState(null)
+  const [hoBible, setHoBible] = useState(true)
+  const [hoPlan, setHoPlan] = useState(true)
+  const [hoWrite, setHoWrite] = useState(true)
+
   const reset = () => {
     setMode(''); setSub(1); setName(''); setBusy(''); setErr('')
     setDoc(null); setPaste(''); setImportParse(true)
     setIdea(''); setGenre(''); setStyle('写实电影感'); setEpisodes(10); setEpDur(90); setAspect('9:16')
     setOutline(null); setScriptScope('scene'); setScript(null)
     setSong(null); setLyrics(''); setMvAspect('9:16'); setMvStyle('写实电影感')
+    setHandoffs([]); setHandoffSel(null); setHoBible(true); setHoPlan(true); setHoWrite(true)
   }
 
   useEffect(() => { if (open) reset() }, [open])
@@ -136,6 +152,72 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
 
   const chooseMode = (m) => { setMode(m); setSub(1); setErr('') }
   const backToEntries = () => { if (busy) return; setMode(''); setSub(1); setErr('') }
+
+  /* ---------- 续卷交接：读取交接单列表 / 选择 / 上传 ---------- */
+  useEffect(() => {
+    if (!open || mode !== 'handoff' || sub !== 1) return
+    let alive = true
+    setBusy('handoffs')
+    get('/api/handoffs').then(r => { if (alive) setHandoffs((r && r.handoffs) || []) })
+      .catch(e => { if (alive) setErr('读取交接单失败：' + (e.message || e)) })
+      .finally(() => { if (alive) setBusy('') })
+    return () => { alive = false }
+  }, [open, mode, sub])
+
+  const pickHandoff = async (h) => {
+    if (!h) return
+    setErr('')
+    setHandoffSel(h)
+    if (!name.trim()) setName((`《${h.project_name || '上卷'}》· 续卷`).slice(0, 60))
+    if (!h._upload) {
+      try {
+        const g = await get(`/api/projects/${encodeURIComponent(h.project_id)}/bible/handoff`)
+        const t = (g && g.handoff && g.handoff.text) || ''
+        if (t) setHandoffSel({ ...h, text: t, summary: String(t).slice(0, 600) })
+      } catch (e) {}
+    }
+    setSub(2)
+  }
+
+  const onPickHandoffFile = async (e) => {
+    const f = e.target.files && e.target.files[0]
+    e.target.value = ''
+    if (!f) return
+    setErr('')
+    try {
+      const txt = await f.text()
+      const obj = JSON.parse(txt)
+      if (!obj || obj.format !== 'miseva-series-handoff' || !String(obj.text || '').trim()) {
+        throw new Error('不是有效的续卷交接单 JSON（需要 miseva-series-handoff 且包含正文）')
+      }
+      const src = obj.source || {}
+      const h = {
+        _upload: true, _handoff: obj, project_id: '', project_name: String(src.title || '上传的交接单'),
+        episode: Number(src.episode) || 0, episodeTitle: String(src.episodeTitle || ''), totalEpisodes: Number(src.totalEpisodes) || 0,
+        at: Number(src.at) || 0, summary: String(obj.text || '').slice(0, 600), text: String(obj.text || ''),
+        chars: String(obj.text || '').length, has_bible: false, engine: obj.engine || '', note: (obj.story && obj.story.note) || '',
+      }
+      pickHandoff(h)
+    } catch (e2) { setErr('读取交接单失败：' + (e2.message || e2)) }
+  }
+
+  const createHandoff = async () => {
+    const h = handoffSel
+    if (!h) { setErr('请先选择上卷交接单'); return }
+    setBusy('create'); setErr('')
+    try {
+      const body = { name: name.trim(), import_bible: !!(hoBible && h.has_bible && !h._upload), import_plan: !!hoPlan, write_scene: !!hoWrite }
+      if (h._upload) body.handoff = h._handoff
+      else body.source_pid = h.project_id
+      const res = await post('/api/wizard/from-handoff', body)
+      const bits = []
+      if (res.bible && res.bible.imported) bits.push(`带入档案：人物 ${(res.bible.stats || {}).people || 0} · 未收伏笔 ${(res.bible.stats || {}).openThreads || 0}`)
+      bits.push(res.engine === 'ai' ? 'AI 已写第 1 集第一场' : '已放入开篇占位稿')
+      toast(`续卷项目已创建：${res.segments || 0} 段 · ${res.shots || 0} 镜（${bits.join('；')}）`)
+      if (onCreated) onCreated(res)
+    } catch (e) { setErr(e.message || '创建失败') }
+    setBusy('')
+  }
 
   /* ---------- 上传原文 ---------- */
   const onPickDoc = async (e) => {
@@ -643,6 +725,92 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
                 <span className="npw-flex" />
                 <button className="npw-btn primary" onClick={createMV} disabled={!!busy}>
                   {busy === 'create' ? '正在创建…' : '创建 MV 项目'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {mode === 'handoff' && sub === 1 && (
+            <>
+              <div className="npw-pane-head"><b>选择上卷</b><span>选择一份已生成的续卷交接单，或上传交接单 JSON</span></div>
+              <div className="npw-drop">
+                <button className="npw-btn" onClick={() => hoFileRef.current && hoFileRef.current.click()} disabled={!!busy}>上传交接单 JSON</button>
+                <span className="npw-hint">在源项目「短剧工作室 → 故事档案 → 续卷交接」生成后可下载 JSON，或直接在这里选择</span>
+                <input ref={hoFileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={onPickHandoffFile} />
+              </div>
+              {busy === 'handoffs' && <div className="npw-hint">正在读取交接单…</div>}
+              {busy !== 'handoffs' && !handoffs.length && (
+                <div className="npw-empty">还没有项目生成过续卷交接单：先到上卷项目的「故事档案 → 续卷交接」点「生成续卷交接单」，或上传交接单 JSON。</div>
+              )}
+              <div className="npw-hos">
+                {handoffs.map(h => (
+                  <button key={h.project_id} type="button" className="npw-ho" onClick={() => pickHandoff(h)}>
+                    <div className="npw-ho-t"><b>{h.project_name}</b><span>{h.at ? fmtDateMs(h.at) : ''}</span></div>
+                    <div className="npw-ho-m">截至第{h.episode || '?'}集{h.episodeTitle ? '《' + h.episodeTitle + '》' : ''} · 共 {h.totalEpisodes || '?'} 集{h.chars ? ' · ' + h.chars + ' 字' : ''}{h.engine === 'llm' ? ' · AI 润色' : ' · 本地模板'}{h.edited ? ' · 已人工修改' : ''}</div>
+                    <div className="npw-ho-s">{h.summary}</div>
+                    <div className="npw-ho-b">
+                      {h.has_bible
+                        ? <em>可带入档案：人物 {h.bible_counts?.people || 0} · 伏笔 {h.bible_counts?.threads || 0} · 规则 {h.bible_counts?.rules || 0}</em>
+                        : <em className="warn">上卷未建立故事档案（只带入前情与制作约定）</em>}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="npw-foot">
+                <button className="npw-btn ghost" onClick={backToEntries} disabled={!!busy}>← 换个入口</button>
+              </div>
+            </>
+          )}
+
+          {mode === 'handoff' && sub === 2 && handoffSel && (
+            <>
+              <div className="npw-pane-head"><b>确认带入</b><span>{handoffSel.project_name} · 截至第{handoffSel.episode || '?'}集</span></div>
+              <div className="npw-field">
+                <label className="npw-lb">新卷项目名称</label>
+                <input className="npw-input" value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="例如：某剧 · 续卷" />
+              </div>
+              <label className={'npw-check' + (hoBible && handoffSel.has_bible ? ' on' : '')}>
+                <input type="checkbox" checked={!!hoBible && !!handoffSel.has_bible} disabled={!handoffSel.has_bible} onChange={e => setHoBible(e.target.checked)} />
+                <span><b>带入故事档案</b><i>{handoffSel.has_bible
+                  ? `复制人物 ${handoffSel.bible_counts?.people || 0}、关系 / 规则 / 地点 / 道具、伏笔 ${handoffSel.bible_counts?.threads || 0}、知情与事件到新项目（之后在新项目的「故事档案」里继续维护）`
+                  : (handoffSel._upload ? '上传的交接单 JSON 不含结构化故事档案，将跳过（只带入前情与制作约定）' : '上卷还没有故事档案，将跳过')}</i></span>
+              </label>
+              <label className={'npw-check' + (hoPlan ? ' on' : '')}>
+                <input type="checkbox" checked={hoPlan} onChange={e => setHoPlan(e.target.checked)} />
+                <span><b>带入制作约定与前情到创作方案</b><i>画幅 / 统一画面要求 / 画风说明 / 出片设置沿用上卷；交接单全文写入「本集创作要求」，写提示词时会参考</i></span>
+              </label>
+              <label className={'npw-check' + (hoWrite ? ' on' : '')}>
+                <input type="checkbox" checked={hoWrite} onChange={e => setHoWrite(e.target.checked)} />
+                <span><b>让 AI 按交接单写第 1 集第一场</b><i>承接上卷结尾悬念并抛出新的冲突；未配置写作模型、调用失败或取消勾选时，自动放入开篇占位稿（可到剧本页继续写）</i></span>
+              </label>
+              <div className="npw-field">
+                <label className="npw-lb">交接单摘录 <i>{handoffSel.chars || (handoffSel.text || '').length || 0} 字；完整内容会写入新项目方案</i></label>
+                <pre className="npw-ho-preview">{String(handoffSel.text || handoffSel._handoff?.text || handoffSel.summary || '').slice(0, 900)}</pre>
+              </div>
+              <div className="npw-foot">
+                <button className="npw-btn ghost" onClick={() => { setSub(1); setErr('') }} disabled={!!busy}>← 重选上卷</button>
+                <span className="npw-flex" />
+                <button className="npw-btn primary" onClick={() => setSub(3)} disabled={!!busy || !name.trim()}>下一步：确认创建 →</button>
+              </div>
+            </>
+          )}
+
+          {mode === 'handoff' && sub === 3 && handoffSel && (
+            <>
+              <div className="npw-pane-head"><b>创建新卷</b><span>确认后将创建项目、带入档案与方案，并生成第 1 集开篇</span></div>
+              <div className="npw-info-card">
+                <div className="npw-info-row"><span>新卷项目</span><b>{name.trim()}</b></div>
+                <div className="npw-info-row"><span>上卷来源</span><b>{handoffSel.project_name} · 第{handoffSel.episode || '?'}集</b></div>
+                <div className="npw-info-row"><span>故事档案</span><b>{hoBible && handoffSel.has_bible ? `带入（人物 ${handoffSel.bible_counts?.people || 0} · 伏笔 ${handoffSel.bible_counts?.threads || 0} 等）` : '不带入'}</b></div>
+                <div className="npw-info-row"><span>创作方案</span><b>{hoPlan ? '带入制作约定 + 交接单前情写入本集创作要求' : '不带入'}</b></div>
+                <div className="npw-info-row"><span>第 1 集</span><b>{hoWrite ? 'AI 写第一场（失败自动用开篇占位稿）' : '开篇占位稿'}</b></div>
+              </div>
+              <div className="npw-hint">创建后会进入短剧工作室：可在剧本页查看 / 改写开篇，在故事档案核对带入的伏笔，在创作方案查看交接前情。</div>
+              <div className="npw-foot">
+                <button className="npw-btn ghost" onClick={() => setSub(2)} disabled={!!busy}>← 上一步</button>
+                <span className="npw-flex" />
+                <button className="npw-btn primary" onClick={createHandoff} disabled={!!busy || !name.trim()}>
+                  {busy === 'create' ? '正在创建…' : '创建续卷项目'}
                 </button>
               </div>
             </>

@@ -206,16 +206,16 @@ export default function HomeFeed(P) {
             </div>
           ))}
           {openWizard && !kw && (
-            <div className="proj-card proj-new" onClick={openWizard} title="新建项目（上传原文 / AI 编剧 / 整曲 MV）">
+            <div className="proj-card proj-new" onClick={openWizard} title="新建项目（上传原文 / AI 编剧 / 整曲 MV / 续卷交接）">
               <div className="proj-new-plus">＋</div>
               <div className="proj-name">新建项目</div>
-              <div className="proj-meta">上传原文 · AI 编剧 · 整曲 MV</div>
+              <div className="proj-meta">上传原文 · AI 编剧 · 整曲 MV · 续卷交接</div>
             </div>
           )}
           {!projList.length && (
             <div className="feed-empty">
               <div>{kw ? '没有匹配的项目' : '还没有项目'}</div>
-              <div className="hint">{kw ? '换个关键词试试' : '选一个入口：上传原文 / AI 编剧 / 整曲 MV'}</div>
+              <div className="hint">{kw ? '换个关键词试试' : '选一个入口：上传原文 / AI 编剧 / 整曲 MV / 续卷交接'}</div>
               {openWizard && !kw && <button className="btn small primary" onClick={openWizard}>＋ 新建项目</button>}
             </div>
           )}

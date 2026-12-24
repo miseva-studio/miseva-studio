@@ -453,3 +453,184 @@ async def wizard_create(req: Request):
         pass
     return {"ok": True, "mode": mode, "project": db.one("SELECT * FROM projects WHERE id=?", (pid,)),
             "script": script_row, "segments": len(segs), "shots": shot_n, "mv": mv_meta}
+
+
+# ---------------- 续卷交接：交接单列表 + 用交接单新建续卷项目 ----------------
+_HANDOFF_ASPECTS = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
+_BIBLE_KEYS = ("people", "relations", "worldRules", "locations", "props", "threads", "knows", "events")
+
+
+@router.get("/api/handoffs")
+def list_handoffs():
+    """所有已生成续卷交接单的项目（供新建项目向导的「续卷交接」入口选择）。"""
+    ps = db.query("SELECT id, name FROM projects ORDER BY COALESCE(pinned,0) DESC, updated_at DESC") or []
+    out = []
+    for p in ps:
+        h = db.get_setting("handoff_" + p["id"], None)
+        if not isinstance(h, dict) or not str(h.get("text") or "").strip():
+            continue
+        src = h.get("source") if isinstance(h.get("source"), dict) else {}
+        story = h.get("story") if isinstance(h.get("story"), dict) else {}
+        b = db.get_setting("bible_" + p["id"], {}) or {}
+        bc = {k: len(b.get(k) or []) for k in _BIBLE_KEYS} if isinstance(b, dict) else {}
+        out.append({
+            "project_id": p["id"], "project_name": p.get("name") or src.get("title") or "未命名项目",
+            "at": src.get("at") or 0, "episode": src.get("episode") or 0, "episodeTitle": src.get("episodeTitle") or "",
+            "totalEpisodes": src.get("totalEpisodes") or 0, "engine": h.get("engine") or "", "edited": bool(h.get("edited")),
+            "chars": len(str(h.get("text") or "")),
+            "summary": re.sub(r"\s+", " ", str(h.get("text") or "").strip())[:180],
+            "note": str(story.get("note") or ""),
+            "has_bible": bool(bc and any(bc.values())),
+            "bible_counts": {"people": bc.get("people", 0), "threads": bc.get("threads", 0), "rules": bc.get("worldRules", 0),
+                             "locations": bc.get("locations", 0), "events": bc.get("events", 0)},
+        })
+    return {"ok": True, "handoffs": out}
+
+
+HANDOFF_SCRIPT_SYS = """你是资深短剧编剧。这是一部剧集的新一卷（续卷）。根据上卷交接单，写出新卷第 1 集的第一场（约 500-900 字）。
+严格只输出剧本正文（不要解释、不要 JSON、不要 markdown 代码块），格式：
+第1集 标题
+场景1｜地点｜日/夜｜内/外
+△画面与动作描述（具体到人物位置、动作、表情、光线、氛围）
+角色名：台词
+要求：
+- 开头前 3 秒承接上卷结尾留下的悬念，并尽快抛出新的冲突或新目标。
+- 不要重复上卷已经发生的剧情，不要把交接单改写成剧本。
+- 尽量沿用交接单中的主要人物与设定，不新增与设定冲突的人物。
+- 只写第一场（约 500-900 字，2-4 个动作节拍），结尾停在新的悬念处。
+- 只写中文（专有名词除外）。"""
+
+
+@router.post("/api/wizard/from-handoff")
+async def wizard_from_handoff(req: Request):
+    from .segments import _seg_build, _seg_ensure, _seg_prune_transitions, _seg_shot_sync
+    b = await req.json()
+    b = b if isinstance(b, dict) else {}
+    src_pid = str(b.get("source_pid") or "").strip()
+    handoff = b.get("handoff") if isinstance(b.get("handoff"), dict) else None
+    src_proj = db.one("SELECT id, name FROM projects WHERE id=?", (src_pid,)) if src_pid else None
+    if src_pid:
+        if not src_proj:
+            raise HTTPException(404, "上卷项目不存在")
+        handoff = db.get_setting("handoff_" + src_pid, None)
+    if not isinstance(handoff, dict) or not str(handoff.get("text") or "").strip():
+        raise HTTPException(400, "还没有续卷交接单：请先在上卷项目的「故事档案 → 续卷交接」里生成交接单")
+    if handoff.get("format") not in (None, "miseva-series-handoff"):
+        raise HTTPException(400, "交接单格式不正确（需要 miseva-series-handoff）")
+    src_meta = handoff.get("source") if isinstance(handoff.get("source"), dict) else {}
+    src_title = str((src_proj or {}).get("name") or src_meta.get("title") or "上卷").strip()[:60]
+    ep_no = int(src_meta.get("episode") or 0)
+    ep_title = str(src_meta.get("episodeTitle") or "").strip()
+    text = str(handoff.get("text") or "").strip()
+    name = str(b.get("name") or "").strip()[:80] or ("《%s》· 续卷" % src_title)[:80]
+    import_bible = b.get("import_bible", True) is not False
+    import_plan = b.get("import_plan", True) is not False
+    write_scene = b.get("write_scene", True) is not False
+
+    pid = db.uid()
+    t = db.now()
+    desc = ("续卷 · 接《%s》" % src_title) + (("第%d集 %s" % (ep_no, ep_title)).strip() if ep_no else "")
+    db.execute("INSERT INTO projects(id,name,description,cover,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+               (pid, name, desc[:500], "", t, t))
+    try:
+        kb_sync.on_project_created(pid)
+    except Exception:
+        pass
+
+    # 1) 带入故事档案（从源项目 bible_<src_pid> 复制：人物 / 关系 / 规则 / 地点 / 道具 / 伏笔 / 所知 / 事件）
+    bible_result = {"imported": False, "stats": {}}
+    if import_bible and src_pid:
+        try:
+            from .bible import _clean_bible, _stats
+            raw = db.get_setting("bible_" + src_pid, {}) or {}
+            cleaned = _clean_bible(raw)
+            if any(cleaned.get(k) for k in _BIBLE_KEYS):
+                db.set_setting("bible_" + pid, cleaned)
+                bible_result = {"imported": True, "stats": _stats(cleaned)}
+        except Exception as e:
+            bible_result = {"imported": False, "stats": {}, "error": str(e)[:100]}
+
+    # 2) 带入制作约定 + 前情到创作方案（episodeGuide / visualBrief / styleNote / aspect / output）
+    plan_result = {}
+    if import_plan:
+        prod = handoff.get("production") if isinstance(handoff.get("production"), dict) else {}
+        plan_body = {"source": "handoff", "projectName": name}
+        asp = str(prod.get("aspect") or "")
+        if asp in _HANDOFF_ASPECTS:
+            plan_body["aspect"] = asp
+            plan_body["aspects"] = [asp]
+        for k in ("visualBrief", "styleNote", "workType"):
+            if str(prod.get(k) or "").strip():
+                plan_body[k] = str(prod.get(k)).strip()
+        if isinstance(prod.get("output"), dict) and prod.get("output"):
+            plan_body["output"] = prod.get("output")
+        plan_body["episodeGuide"] = (("【续卷交接】来自《%s》第%s集\n" % (src_title, ep_no or "?")) + text)[:3900]
+        try:
+            plan_store.save(pid, plan_body, note="续卷交接建项", make_version=False)
+            plan_result = {"imported": True, "aspect": plan_body.get("aspect") or "", "source": "handoff"}
+        except Exception as e:
+            plan_result = {"imported": False, "error": str(e)[:100]}
+
+    # 3) 第 1 集：优先让 AI 按交接单写第一场，失败/未勾选则用开篇占位稿
+    people_txt = ""
+    if src_pid:
+        try:
+            sb = db.get_setting("bible_" + src_pid, {}) or {}
+            people_txt = "\n".join("- %s%s%s" % (p.get("name") or "", ("（%s）" % p.get("role")) if p.get("role") else "",
+                                                   ("：" + (p.get("state") or p.get("identity") or "")) if (p.get("state") or p.get("identity")) else "")
+                                   for p in (sb.get("people") or [])[:16] if isinstance(p, dict))
+        except Exception:
+            people_txt = ""
+    engine, content, note = "stub", "", ""
+    if write_scene:
+        try:
+            user = "【上卷交接单】\n%s\n\n%s\n\n请写新卷第 1 集的第一场。" % (text[:6500], ("【上卷主要人物】\n" + people_txt) if people_txt else "")
+            out = await _ask([{"role": "system", "content": HANDOFF_SCRIPT_SYS}, {"role": "user", "content": user}], temperature=0.75, max_tokens=5000)
+            c = _strip_fence(out).strip()
+            if len(c) >= 60:
+                content, engine = c, "ai"
+            else:
+                note = "模型返回内容过短，已改用开篇占位稿，可到剧本页继续写"
+        except HTTPException as e:
+            note = "未写开场（%s），已放入开篇占位稿" % str(e.detail)[:80]
+        except Exception as e:
+            note = "写开场失败（%s），已放入开篇占位稿" % str(e)[:80]
+    if not content:
+        content = ("第1集 续卷开篇\n场景1｜待定地点｜日｜内\n"
+                   "△续卷开篇：承接上卷结尾，请在此处续写新卷第 1 集第一场。\n")
+
+    sid = db.uid()
+    stitle = "第1集 续卷开篇"
+    db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+               (sid, pid, stitle, content, t, t))
+    try:
+        kb_sync.sync_script(sid)
+    except Exception:
+        pass
+    script_row = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
+    segs = []
+    try:
+        _seg_ensure()
+        segs = _seg_build(content)
+        if segs:
+            _save_segments(pid, sid, segs)
+            _seg_shot_sync(pid)
+            _seg_prune_transitions(pid, True)
+            kb_sync.sync_storyboard(pid)
+    except Exception:
+        pass
+    shot_n = 0
+    try:
+        shot_n = (db.one("SELECT COUNT(*) n FROM shots WHERE project_id=?", (pid,)) or {}).get("n") or 0
+    except Exception:
+        shot_n = 0
+    try:
+        db.set_setting("handoff_in_" + pid, {"source_pid": src_pid, "source_title": src_title, "episode": ep_no,
+                                             "episodeTitle": ep_title, "at": db.now(), "engine": engine})
+    except Exception:
+        pass
+    db.execute("UPDATE projects SET updated_at=? WHERE id=?", (db.now(), pid))
+    return {"ok": True, "mode": "handoff", "engine": engine, "note": note,
+            "project": db.one("SELECT * FROM projects WHERE id=?", (pid,)), "script": script_row,
+            "segments": len(segs), "shots": shot_n, "bible": bible_result, "plan": plan_result,
+            "source": {"project_id": src_pid, "name": src_title, "episode": ep_no}}
