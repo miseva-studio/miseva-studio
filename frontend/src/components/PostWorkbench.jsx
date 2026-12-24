@@ -32,8 +32,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [projDraft, setProjDraft] = useState({ music: { enabled: false, prompt: '', assetId: '' }, ambience: { enabled: false, prompt: '', assetId: '' } })
   const [audioWfs, setAudioWfs] = useState({ music: [], ambience: [] })
   const [wfSel, setWfSel] = useState({ music: '', ambience: '' })
+  const [ttsWfs, setTtsWfs] = useState([])
+  const [ttsWf, setTtsWf] = useState('')
   const [genBusy, setGenBusy] = useState('')
   const fileRef = useRef(null)
+  const refUpRef = useRef(null)
   const uploadIdx = useRef(0)
 
   const applyView = (r) => {
@@ -76,6 +79,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       const a = (r && r.ambience) || (r && r.workflows) || []
       setAudioWfs({ music: m, ambience: a })
       setWfSel(s => ({ music: s.music || ((m[0] && m[0].id) || ''), ambience: s.ambience || ((a[0] && a[0].id) || '') }))
+    }).catch(() => {})
+    get('/api/post/tts-workflows').then(r => {
+      const list = (r && r.workflows) || []
+      setTtsWfs(list)
+      setTtsWf(prev => prev || ((list[0] && list[0].id) || ''))
     }).catch(() => {})
   }, [])
   useEffect(() => { if (selId) { loadShot(selId); setSubTab(prev => prev) } }, [selId])
@@ -253,6 +261,49 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     )
   }
 
+  /* ---------- 逐句 AI 配音（音色参考 + 零样本克隆工作流） ---------- */
+  const setVoiceRef = async (assetId) => {
+    if (!pid) return
+    setBusy('ref')
+    try {
+      if (assetId) await post(`/api/projects/${enc(pid)}/post/voice-ref`, { action: 'pick', asset_id: assetId })
+      else await post(`/api/projects/${enc(pid)}/post/voice-ref`, { action: 'clear' })
+      await refresh()
+      toast(assetId ? '已设置音色参考音频' : '已清除音色参考')
+    } catch (e) { toast('设置音色参考失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+  const uploadVoiceRef = async (e) => {
+    const f = e.target.files && e.target.files[0]
+    try { e.target.value = '' } catch (err) {}
+    if (!f || !pid) return
+    const fd = new FormData(); fd.append('file', f)
+    setBusy('ref')
+    try {
+      const r = await fetch(`/api/projects/${enc(pid)}/post/voice-ref/upload`, { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status))
+      await refresh()
+      toast('已上传音色参考音频：' + f.name)
+    } catch (err2) { toast('上传参考音频失败：' + (err2.message || err2)) } finally { setBusy('') }
+  }
+  const genVoice = async (idx) => {
+    if (!view || genBusy) return
+    const wf = ttsWfs.find(w => w.id === ttsWf)
+    if (!wf) { toast('本机没有可用的配音工作流'); return }
+    if (!wf.runnable) { toast('配音工作流当前不可运行（缺节点或模型）'); return }
+    const vr = view.voice_ref || {}
+    if (!vr.url) { toast('请先设置音色参考音频（素材库选或上传 3~15 秒清晰人声）'); return }
+    setGenBusy('tts' + idx)
+    try {
+      const r = await post(`/api/shots/${enc(view.shot_id)}/post/voice/generate`, { idx, workflow_id: ttsWf })
+      toast(`已提交第 ${idx + 1} 句 AI 配音（${wf.name || ttsWf}），正在生成…`)
+      const t = await pollTask(r.task_id)
+      const bound = (t.result && t.result.post_bound) || {}
+      await refresh()
+      toast(`已生成并绑定本句配音：${bound.name || '完成'}`)
+    } catch (e) { toast('AI 配音失败：' + (e.message || e)) } finally { setGenBusy('') }
+  }
+
   /* ---------- 整集设置 ---------- */
   const saveProjectPost = async (msg) => {
     if (!pid) return
@@ -286,12 +337,40 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
 
   const renderDialogue = () => {
     const lines = (view && view.dialogue && view.dialogue.lines) || []
+    const vr = (view && view.voice_ref) || {}
     if (!lines.length) return <div className="po-empty">本段没有识别到台词（分镜台词为空，且剧本里没有「说话人：台词」行）。<br />请先在剧本/导演台补台词，再回来做配音与字幕。</div>
     const kinds = view.dialogue.kinds || []
     const tones = view.tone_options || []
+    const ttsWfObj = ttsWfs.find(w => w.id === ttsWf)
     return (
       <>
-        <div className="po-hint">逐句核对说话人、类别、语气、语速，并给每一句配录音：可上传本地录音，或从素材库选音频；也可在「素材库」生成/上传音频后回来绑定。出声与类别与「审片 → 对白核对」共用。</div>
+        <div className="po-card" style={{ padding: '7px 9px' }}>
+          <div className="po-row">
+            <b style={{ fontSize: 12.5 }}>AI 配音 · 音色参考</b>
+            {vr.url ? (
+              <span className="po-voice-on">
+                <button className="po-btn sm" onClick={() => playVoice(vr.url)} title="试听音色参考">▶</button>
+                <span title={vr.name}>{vr.name || '音色参考'}{vr.dur ? ` · ${vr.dur}s` : ''}</span>
+                <button className="po-btn sm danger" disabled={!!busy} onClick={() => setVoiceRef('')}>清除</button>
+              </span>
+            ) : <span className="po-tag warn">未设置（需要一段 3~15 秒清晰单人说话音频）</span>}
+            {assetSelect(vr.assetId || '', (aid) => setVoiceRef(aid), !!busy)}
+            <button className="po-btn sm" disabled={!!busy} onClick={() => refUpRef.current && refUpRef.current.click()}>{busy === 'ref' ? '处理中…' : '上传参考音频'}</button>
+            <input ref={refUpRef} type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" style={{ display: 'none' }} onChange={uploadVoiceRef} />
+          </div>
+          <div className="po-row">
+            <span className="po-label" style={{ minWidth: 56 }}>配音工作流</span>
+            {ttsWfs.length ? (
+              <>
+                <select className="po-sel" value={ttsWf} onChange={e => setTtsWf(e.target.value)} title="配音工作流">
+                  {ttsWfs.map(w => <option key={w.id} value={w.id}>{(w.name || w.id) + (w.runnable ? '' : '（不可运行）')}</option>)}
+                </select>
+                <span className="po-hint">用每句台词文本 + 音色参考克隆音色；{ttsWfObj && !ttsWfObj.runnable ? '当前工作流不可运行（缺节点/模型）' : '点某句「AI 配音」生成，完成后自动绑定到该句'}</span>
+              </>
+            ) : <span className="po-hint">本机没有可用的配音工作流（如 IndexTTS 零样本克隆）</span>}
+          </div>
+        </div>
+        <div className="po-hint">逐句核对说话人、类别、语气、语速，并给每一句配录音：可直接「AI 配音」、上传本地录音，或从素材库选音频；出声与类别与「审片 → 对白核对」共用。</div>
         {lines.map(l => {
           const vc = l.voice || {}
           return (
@@ -319,10 +398,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
                   {vc.url ? (
                     <span className="po-voice-on">
                       <button className="po-btn sm" onClick={() => playVoice(vc.url)} title="试听本句配音">▶</button>
-                      <span title={vc.name}>{vc.name || '本句配音'}{vc.dur ? ` · ${vc.dur}s` : ''}</span>
+                      <span title={vc.name}>{(vc.source === 'tts' ? 'AI · ' : '') + (vc.name || '本句配音')}{vc.dur ? ` · ${vc.dur}s` : ''}</span>
                       <button className="po-btn sm danger" disabled={!!busy} onClick={() => setVoice(l.idx, 'clear')} title="移除本句配音">移除</button>
                     </span>
                   ) : <span className="po-tag no">未配音</span>}
+                  <button className="po-btn sm primary" disabled={!!busy || !!genBusy || !l.speak || !vr.url || !ttsWfObj || !ttsWfObj.runnable} onClick={() => genVoice(l.idx)} title={!vr.url ? '请先设置音色参考音频' : (!l.speak ? '本句设为不出声' : '用音色参考克隆本句台词')}>{genBusy === 'tts' + l.idx ? 'AI 配音中…' : 'AI 配音'}</button>
                   <button className="po-btn sm" disabled={!!busy || !l.speak} onClick={() => onPickVoice(l.idx)} title={l.speak ? '上传本地录音（mp3/wav/m4a/flac/ogg，≤30MB）' : '本句设为不出声'}>{busy === 'voice' + l.idx ? '上传中…' : '上传录音'}</button>
                   {assetSelect(vc.assetId || '', (aid) => { if (aid) setVoice(l.idx, 'pick', { asset_id: aid }); else if (vc.assetId) setVoice(l.idx, 'clear') }, !!busy || !l.speak)}
                 </div>

@@ -48,11 +48,17 @@ def _post_of(p):
     return dict(post)
 
 
+def _clean_ref(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    return {"assetId": str(raw.get("assetId") or "")[:40], "name": str(raw.get("name") or "")[:120],
+            "url": str(raw.get("url") or "")[:600], "file": str(raw.get("file") or "")[:300]}
+
+
 def _proj_post(pid):
     v = db.get_setting("post_" + str(pid or ""), {}) or {}
     if not isinstance(v, dict):
         v = {}
-    return {"music": _clean_media(v.get("music"), project=None), "ambience": _clean_media(v.get("ambience"), project=None)}
+    return {"music": _clean_media(v.get("music"), project=None), "ambience": _clean_media(v.get("ambience"), project=None), "voice_ref": _clean_ref(v.get("voice_ref"))}
 
 
 def _audio_assets(pid, limit=80):
@@ -153,6 +159,7 @@ def _voice_of(post):
                 "url": str(x.get("url") or "")[:600], "name": str(x.get("name") or "")[:120],
                 "assetId": str(x.get("assetId") or "")[:40], "file": str(x.get("file") or "")[:300],
                 "dur": float(x.get("dur") or 0), "at": int(x.get("at") or 0),
+                "source": str(x.get("source") or "")[:12],
             }
     return out
 
@@ -234,6 +241,7 @@ def _shot_view(shot):
         "music": _media_effective("music", post.get("music"), proj),
         "ambience": _media_effective("ambience", post.get("ambience"), proj),
         "project_post": proj,
+        "voice_ref": proj.get("voice_ref") or {},
         "audio_assets": _audio_assets(pid),
         "tone_options": TONE_OPTIONS,
     }
@@ -273,7 +281,7 @@ def _episode_view(sid):
             "has_video": bool(ch), "review": str(p.get("review") or "pending"),
         })
     return {"script_id": sid, "project_id": pid, "title": sc.get("title") or "", "shots": shots,
-            "project_post": proj, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
+            "project_post": proj, "voice_ref": proj.get("voice_ref") or {}, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
 
 
 # ---------------- 读 ----------------
@@ -725,4 +733,201 @@ async def post_audio_generate_project(pid: str, req: Request):
     tid = create_task(pid, "workflow", {"kind": "post_audio", "target": "project", "media_kind": kind, "workflow": wid, "prompt": prompt[:80]})
     asyncio.create_task(_run_post_audio(tid, pid, "project", kind, wid, prompt, seconds))
     return {"ok": True, "task_id": tid, "kind": kind, "workflow_id": wid, "seconds": seconds, "prompt": prompt}
+
+
+# ---------------- 逐句 AI 配音（IndexTTS 零样本克隆：文本 + 音色参考音频） ----------------
+async def _tts_wf_items():
+    try:
+        cat = await workflows.catalog()
+    except Exception:
+        cat = []
+    items = cat if isinstance(cat, list) else ((cat or {}).get("workflows") or [])
+    out = []
+    for w in items:
+        if not isinstance(w, dict) or w.get("use") != "audio":
+            continue
+        req = w.get("required") or {}
+        wid = str(w.get("id") or "")
+        if req.get("audios") or "tts" in wid.lower():
+            out.append({"id": wid, "name": w.get("name") or wid, "runnable": bool(w.get("runnable")), "required_audios": int(req.get("audios") or 1)})
+    return out
+
+
+@router.get("/api/post/tts-workflows")
+async def post_tts_workflows():
+    return {"workflows": await _tts_wf_items()}
+
+
+def _voice_ref_resolve(pid, body=None):
+    """优先级：请求里指定的参考音频 > 项目后期设置的音色参考（voice_ref）。返回 url 或空串。"""
+    b = body if isinstance(body, dict) else {}
+    aid = str(b.get("ref_asset_id") or "").strip()
+    if aid:
+        a = _audio_asset(aid)
+        if a and a.get("url"):
+            return a["url"]
+    rurl = str(b.get("ref_url") or "").strip()
+    if rurl:
+        return rurl[:600]
+    vr = _proj_post(pid).get("voice_ref") or {}
+    if vr.get("url"):
+        return vr["url"]
+    if vr.get("assetId"):
+        a = _audio_asset(vr["assetId"])
+        if a and a.get("url"):
+            return a["url"]
+    return ""
+
+
+@router.post("/api/projects/{pid}/post/voice-ref")
+async def post_voice_ref_pick(pid: str, req: Request):
+    """设置/清除音色参考音频（素材库选用）。"""
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    raw = db.get_setting("post_" + pid, {}) or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    action = str(b.get("action") or "pick")
+    if action == "clear":
+        old = _clean_ref(raw.get("voice_ref"))
+        _voice_rm_file(old)
+        raw.pop("voice_ref", None)
+        db.set_setting("post_" + pid, raw)
+        return {"ok": True, "voice_ref": {}}
+    a = _audio_asset(str(b.get("asset_id") or b.get("assetId") or ""))
+    if not a:
+        raise HTTPException(400, "请选择素材库里的音频素材作为音色参考")
+    old = _clean_ref(raw.get("voice_ref"))
+    _voice_rm_file(old)
+    raw["voice_ref"] = {"assetId": a["assetId"], "name": a["name"], "url": a["url"], "file": "", "at": int(time.time() * 1000)}
+    db.set_setting("post_" + pid, raw)
+    return {"ok": True, "voice_ref": _clean_ref(raw["voice_ref"])}
+
+
+@router.post("/api/projects/{pid}/post/voice-ref/upload")
+async def post_voice_ref_upload(pid: str, file: UploadFile = File(...)):
+    """上传一段参考人声（建议 3~15 秒清晰单人说话），存作本项目的音色参考。"""
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    orig = os.path.basename(str(file.filename or "ref.wav"))
+    ext = os.path.splitext(orig)[1].lower()
+    if ext not in AUDIO_EXT:
+        raise HTTPException(400, "只支持音频文件：" + " / ".join(AUDIO_EXT))
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "上传的音频是空文件")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(400, "音频文件不能超过 30 MB")
+    d = os.path.join(cfg.ASSET_DIR, "post", "voice_ref", pid)
+    os.makedirs(d, exist_ok=True)
+    fn = "ref_%s%s" % (db.uid()[:10], ext)
+    fp = os.path.join(d, fn)
+    with open(fp, "wb") as f:
+        f.write(data)
+    rel = "post/voice_ref/%s/%s" % (pid, fn)
+    dur = _probe_dur(fp)
+    raw = db.get_setting("post_" + pid, {}) or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    _voice_rm_file(_clean_ref(raw.get("voice_ref")))
+    raw["voice_ref"] = {"assetId": "", "name": orig[:120], "url": "/media/" + rel, "file": rel, "dur": dur, "at": int(time.time() * 1000)}
+    db.set_setting("post_" + pid, raw)
+    return {"ok": True, "voice_ref": _clean_ref(raw["voice_ref"]), "dur": dur}
+
+
+def _bind_generated_voice(tid, shot_id, idx, wid, text):
+    """把配音任务的音频产出绑定到该段该句（post.voice[idx]）。"""
+    t = _task_get(tid)
+    try:
+        res = json.loads(t.get("result") or "{}")
+    except Exception:
+        res = {}
+    assets = res.get("assets") or []
+    audio = next((a for a in assets if str(a.get("kind") or "").lower() in ("audio", "aud")), None)
+    if not audio:
+        raise RuntimeError("配音工作流完成但没有音频输出")
+    a = db.one("SELECT id,name,path FROM assets WHERE id=?", (audio.get("id"),))
+    if not a or not str(a.get("path") or "").strip():
+        raise RuntimeError("配音输出没有登记到素材库")
+    shot = db.one("SELECT * FROM shots WHERE id=?", (shot_id,))
+    if not shot:
+        raise RuntimeError("目标段不存在（可能已被删除）")
+    rel = str(a.get("path")).lstrip("/")
+    dur = 0.0
+    try:
+        dur = _probe_dur(os.path.join(cfg.ASSET_DIR, rel))
+    except Exception:
+        dur = 0.0
+    p = _params(shot)
+    post = _post_of(p)
+    voices = post.get("voice") if isinstance(post.get("voice"), dict) else {}
+    old = voices.get(str(idx))
+    if isinstance(old, dict):
+        _voice_rm_file(old)
+    voices[str(idx)] = {"file": rel, "url": "/media/" + rel, "name": a.get("name") or "AI配音.mp3", "assetId": a.get("id"), "dur": dur, "source": "tts", "at": int(time.time() * 1000)}
+    post["voice"] = voices
+    p["post"] = post
+    _save_params(shot_id, p)
+    bound = {"target": "voice", "shot_id": shot_id, "idx": int(idx), "media_kind": "voice", "asset_id": a.get("id"), "name": a.get("name") or "", "url": "/media/" + rel, "workflow": wid, "text": text[:80]}
+    res["post_bound"] = bound
+    db.execute("UPDATE tasks SET result=?, progress=100 WHERE id=?", (json.dumps(res, ensure_ascii=False), tid))
+    return bound
+
+
+async def _run_post_voice(tid, pid, wid, text, ref_url, shot_id, idx):
+    try:
+        await workflows.run_workflow(tid, wid, pid, {"prompt": text, "audios": [ref_url]})
+        t = _task_get(tid)
+        if str(t.get("status") or "") != "done":
+            return
+        _bind_generated_voice(tid, shot_id, idx, wid, text)
+    except Exception as e:
+        try:
+            db.execute("UPDATE tasks SET status='failed', error=?, progress=100 WHERE id=?", (str(e)[:400], tid))
+        except Exception:
+            pass
+
+
+@router.post("/api/shots/{sid}/post/voice/generate")
+async def post_voice_generate(sid: str, req: Request):
+    """逐句 AI 配音：用台词文本 + 音色参考音频调用零样本配音工作流，完成后绑定到该句。"""
+    shot = _shot(sid)
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    try:
+        idx = int(b.get("idx"))
+    except Exception:
+        raise HTTPException(400, "缺少台词序号 idx")
+    p = _params(shot)
+    pid = shot.get("project_id") or ""
+    dlg = rv._dialogue_view(shot, p)
+    line = next((l for l in (dlg.get("lines") or []) if l.get("idx") == idx), None)
+    if not line:
+        raise HTTPException(400, "台词序号不存在")
+    text = str(b.get("text") if b.get("text") is not None else (line.get("text") or "")).strip()[:500]
+    if not text:
+        raise HTTPException(400, "这一句没有台词文本，无法生成配音")
+    wfs = await _tts_wf_items()
+    wid = str(b.get("workflow_id") or "")
+    wf = _pick_wf(wfs, wid)
+    if not wf:
+        raise HTTPException(400, "请选择一个可用的配音工作流（如 IndexTTS 2.5 零样本克隆）")
+    if not wf.get("runnable"):
+        raise HTTPException(400, "这个配音工作流当前不可运行（缺节点或模型）")
+    ref_url = _voice_ref_resolve(pid, b)
+    if not ref_url:
+        raise HTTPException(400, "请先设置音色参考音频（从素材库选或上传一段 3~15 秒清晰人声）")
+    tid = create_task(pid, "workflow", {"kind": "post_voice", "shot_id": sid, "idx": idx, "workflow": wid, "prompt": text[:80]})
+    asyncio.create_task(_run_post_voice(tid, pid, wid, text, ref_url, sid, idx))
+    return {"ok": True, "task_id": tid, "idx": idx, "workflow_id": wid, "text": text, "ref": ref_url}
 

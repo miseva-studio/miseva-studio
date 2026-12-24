@@ -190,7 +190,7 @@ def _targets(mapping, key):
     return v if isinstance(v, list) else [v]
 
 
-def _apply(g, e, params, uploaded):
+def _apply(g, e, params, uploaded, audios_up=None):
     m = e.get("mapping") or {}
     # 导演台可选的模型 / 编码器 / 步数覆盖（未指定则保持工作流原值）
     try:
@@ -281,21 +281,24 @@ def _apply(g, e, params, uploaded):
         else:
             nid = t.split(":", 1)[0]
             g.pop(nid, None)
-    # prune dangling links
+    # reference audios -> LoadAudio nodes（零样本配音/参考音频）
+    auds = audios_up or []
+    aud_slots = _targets(m, "audios")
+    for i, t in enumerate(aud_slots):
+        if i < len(auds):
+            _set_target(g, t, auds[i])
+        else:
+            nid = t.split(":", 1)[0]
+            g.pop(nid, None)
+    # prune dangling links（指向已删除的 LoadImage / LoadAudio 等节点的引用）
     for _ in range(3):
         changed = False
         for nid, node in list(g.items()):
             ins = node.get("inputs") or {}
             for k, v in list(ins.items()):
-                if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and v[0] not in g and k in ("image",):
-                    pass
-            # remove inputs pointing to deleted LoadImage nodes
-            for k, v in list(ins.items()):
                 if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and v[0] not in g:
-                    # only drop references to deleted image loaders (slots), keep others intact
-                    if k.startswith("images.") or k in ("image",):
-                        del ins[k]
-                        changed = True
+                    del ins[k]
+                    changed = True
         if not changed:
             break
     return g
@@ -344,6 +347,62 @@ def _decode_images(project_id, images):
     return out
 
 
+async def _upload_audio(data: bytes, filename: str):
+    """上传参考音频到 ComfyUI input 目录（与前端上传音频一致，走 /upload/image 兼容接口）。"""
+    async with httpx.AsyncClient(timeout=90) as client:
+        r = await client.post(_base() + "/upload/image", data={"overwrite": "true", "type": "input"},
+                              files={"image": (filename, data, "application/octet-stream")})
+        r.raise_for_status()
+        return r.json().get("name") or filename
+
+
+def _decode_audios(project_id, audios):
+    """audios: list of strings — /media/相对路径、素材库 asset id 或 data:audio/...;base64,xxxx"""
+    out = []
+    if not audios:
+        return out
+    if isinstance(audios, str):
+        audios = [audios]
+    for i, s in enumerate(audios):
+        if not s or not isinstance(s, str):
+            continue
+        data = None
+        ext = "mp3"
+        if s.startswith("data:"):
+            try:
+                head, b64 = s.split(",", 1)
+                ext = "wav" if "wav" in head else ("m4a" if "mp4" in head or "m4a" in head else "mp3")
+                data = base64.b64decode(b64)
+            except Exception:
+                continue
+        elif s.startswith("/media/"):
+            try:
+                base = os.path.realpath(os.path.join(db.DATA_DIR, "assets"))
+                p = os.path.realpath(os.path.join(base, s[len("/media/"):]))
+                ok = (p == base or p.startswith(base + os.sep)) and os.path.isfile(p)
+            except Exception:
+                ok, p = False, ""
+            if ok:
+                data = open(p, "rb").read()
+                ext = os.path.splitext(p)[1].lstrip(".").lower() or "mp3"
+        else:
+            # 素材库 asset id
+            try:
+                a = db.one("SELECT path FROM assets WHERE id=?", (s,)) or {}
+                rel = str(a.get("path") or "").strip()
+                if rel:
+                    base = os.path.realpath(os.path.join(db.DATA_DIR, "assets"))
+                    p = os.path.realpath(os.path.join(base, rel))
+                    if (p == base or p.startswith(base + os.sep)) and os.path.isfile(p):
+                        data = open(p, "rb").read()
+                        ext = os.path.splitext(p)[1].lstrip(".").lower() or "mp3"
+            except Exception:
+                pass
+        if data:
+            out.append((data, f"ai_aud_{db.uid()}_{i}.{ext}", ext))
+    return out
+
+
 def _classify_outputs(outputs):
     """yield (kind, filename, subfolder, type)"""
     res = []
@@ -382,7 +441,10 @@ async def run_workflow(task_id, wid, project_id, params):
         uploaded = []
         for data, fname, _ext in _decode_images(project_id, params.get("images")):
             uploaded.append(await _upload_image(data, fname))
-        g = _apply(g, e, params, uploaded)
+        audios_up = []
+        for data, fname, _ext in _decode_audios(project_id, params.get("audios")):
+            audios_up.append(await _upload_audio(data, fname))
+        g = _apply(g, e, params, uploaded, audios_up)
         appmain.update_task(task_id, status="running", progress=15)
         base = _base()
         async with httpx.AsyncClient(timeout=30) as client:
