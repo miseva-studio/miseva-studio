@@ -1,0 +1,13 @@
+/* 顶层导航分组对齐：首页 / 手动生成 / 自动 · 工作流项目 / 创作工具 / 全局素材库 / 系统 */
+.side-nav.main-nav{display:flex;flex-direction:column;gap:4px;padding:0 8px}
+.snav-group{display:flex;flex-direction:column;gap:2px}
+.snav-group-t{font-size:10.5px;font-weight:700;letter-spacing:.6px;color:#6f7b91;padding:9px 10px 2px;user-select:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snav-group-b{display:flex;flex-direction:column;gap:2px}
+.side-nav.main-nav .snav-group-b .snav-item{padding:7px 10px}
+.side-nav.main-nav > .snav-item{padding:8px 10px}
+.snav-group + .snav-group{border-top:1px solid rgba(255,255,255,.045);margin-top:3px;padding-top:3px}
+.sidebar.collapsed .snav-group-t{display:none}
+.sidebar.collapsed .snav-group + .snav-group{border-top:1px solid #151822;margin-top:5px;padding-top:5px}
+body.light .snav-group-t{color:#7b869b}
+body.light .snav-group + .snav-group{border-top-color:#edf0f6}
+.dp-card.dp-focus{outline:2px solid rgba(76,141,255,.65);outline-offset:2px;border-radius:12px;transition:outline-color .3s}

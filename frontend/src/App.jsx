@@ -24,6 +24,7 @@ import Knowledge from './pages/Knowledge.jsx'
 import Skills from './pages/Skills.jsx'
 import Workflows from './pages/Workflows.jsx'
 import Tools from './pages/Tools.jsx'
+import './navGroups.css'
 
 function useRoute() {
   const parse = () => {
@@ -336,11 +337,16 @@ export default function App() {
     </div>
   )
 
-  const link = (k, label, icon, extra) => (
-    <a className={'snav-item' + (view === k ? ' active' : '')} onClick={() => nav(k)}>
-      <span className="snav-ic">{icon}</span><span className="snav-tx">{label}</span>{extra}
-    </a>
-  )
+  const link = (k, label, icon, extra, go) => {
+    const wantQ = go && go.includes('?') ? go.split('?')[1] : ''
+    let active = view === k
+    if (active && k === 'dispatch') active = wantQ ? (query || '').includes(wantQ) : !(query || '').includes('focus=rules')
+    return (
+      <a className={'snav-item' + (active ? ' active' : '')} onClick={() => nav(go || k)}>
+        <span className="snav-ic">{icon}</span><span className="snav-tx">{label}</span>{extra}
+      </a>
+    )
+  }
 
   const openComfy = () => {
     if (!sys?.comfy?.online) { alert('ComfyUI 未启动（离线）。可在底部「详情」查看状态，或点「重启引擎」。'); return }
@@ -432,64 +438,91 @@ export default function App() {
 
         <div className="side-scroll">
         <nav className="side-nav main-nav">
-          {link('home', '创作', '✦')}
-          <div className={'snav-expand' + (projOpen ? ' open' : '')}
-            onMouseEnter={(e) => {
-              if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null }
-              if (!mobileNav) {
-                const r = e.currentTarget.getBoundingClientRect()
-                const top = Math.max(8, Math.min(Math.round(r.top), Math.max(8, window.innerHeight - 280)))
-                const left = Math.round(r.right + 10)
-                setProjFly({ top, left })
-              } else setProjFly(null)
-              setProjOpen(true)
-            }}
-            onMouseLeave={() => {
-              if (!mobileNav) {
-                flyTimer.current = setTimeout(() => { setProjFly(null); setProjOpen(false); setShowNew(false) }, 220)
-              } else { setProjOpen(false); setShowNew(false) }
-            }}>
-            <a className={'snav-item snav-proj' + (projOpen ? ' open' : '')} title="项目">
-              <span className="snav-ic">▤</span><span className="snav-tx">项目</span><span className="snav-caret">▸</span>
-            </a>
-            {projOpen && !projFly && mobileNav && (
-              <div className="snav-sub">
-                {projects.length ? projects.map(p => (
-                  <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
-                    <span className="snav-sub-dot" />{p.name}
-                    <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
-                    </button>
-                  </div>
-                )) : <div className="snav-sub-empty">无项目</div>}
-                <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
-                {false && (
-                  <div className="new-proj">
-                    <input autoFocus placeholder="项目名称" value={newName}
-                      onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createProject()} />
-                    <button className="btn small primary" onClick={() => createProject()}>创建</button>
+          {link('home', '首页', '✦')}
+
+          <div className="snav-group">
+            <div className="snav-group-t">手动生成</div>
+            <div className="snav-group-b">
+              {link('images', '图片工坊', '🖼')}
+              {link('video', '视频工坊', '▶')}
+            </div>
+          </div>
+
+          <div className="snav-group">
+            <div className="snav-group-t">自动 · 工作流项目</div>
+            <div className="snav-group-b">
+              <div className={'snav-expand' + (projOpen ? ' open' : '')}
+                onMouseEnter={(e) => {
+                  if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null }
+                  if (!mobileNav) {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const top = Math.max(8, Math.min(Math.round(r.top), Math.max(8, window.innerHeight - 280)))
+                    const left = Math.round(r.right + 10)
+                    setProjFly({ top, left })
+                  } else setProjFly(null)
+                  setProjOpen(true)
+                }}
+                onMouseLeave={() => {
+                  if (!mobileNav) {
+                    flyTimer.current = setTimeout(() => { setProjFly(null); setProjOpen(false); setShowNew(false) }, 220)
+                  } else { setProjOpen(false); setShowNew(false) }
+                }}>
+                <a className={'snav-item snav-proj' + (projOpen ? ' open' : '')} title="项目">
+                  <span className="snav-ic">▤</span><span className="snav-tx">项目</span><span className="snav-caret">▸</span>
+                </a>
+                {projOpen && !projFly && mobileNav && (
+                  <div className="snav-sub">
+                    {projects.length ? projects.map(p => (
+                      <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
+                        <span className="snav-sub-dot" />{p.name}
+                        <button className={'snav-pin' + (p.pinned ? ' on' : '')} title={p.pinned ? '取消置顶' : '置顶'} onClick={e => togglePin(e, p)}>
+                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17v5" /><path d="M9 10.8V4h6v6.8l2 2.2H7l2-2.2z" /></svg>
+                        </button>
+                      </div>
+                    )) : <div className="snav-sub-empty">无项目</div>}
+                    <button className="snav-new" onClick={openWizard}><span>＋</span>新建项目</button>
+                    {false && (
+                      <div className="new-proj">
+                        <input autoFocus placeholder="项目名称" value={newName}
+                          onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createProject()} />
+                        <button className="btn small primary" onClick={() => createProject()}>创建</button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
+              {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}
+              {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
+              {link('canvas', '画布', '❖')}
+            </div>
           </div>
-          {link('canvas', '画布', '❖')}
-          {link('assets', '素材库', '🗂')}
-          {link('knowledge', '知识库', '📚')}
-          {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
-          {link('skillpack', '专家Skill', '🧩')}
-          {link('tasks', '任务中心', '☰', <span className="snav-badge" title="实时任务数（进行中 + 排队）">{counts.running + counts.pending}</span>)}
-          {link('dispatch', '智能调度', '◈')}
-          {link('settings', '接口配置', '🔌')}
-        </nav>
 
-        <div className="side-sep" />
-                <nav className="side-nav">
-          {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}
-          {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
-          {link('images', '图片工坊', '🖼')}
-          {link('video', '视频工坊', '▶')}
-          {link('chat', 'AI 对话', '💬')}
+          <div className="snav-group">
+            <div className="snav-group-t">创作工具</div>
+            <div className="snav-group-b">
+              {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
+              {link('skillpack', '专家Skill', '🧩')}
+            </div>
+          </div>
+
+          <div className="snav-group">
+            <div className="snav-group-t">全局素材库</div>
+            <div className="snav-group-b">
+              {link('assets', '素材库', '🗂')}
+              {link('knowledge', '知识库', '📚')}
+            </div>
+          </div>
+
+          <div className="snav-group">
+            <div className="snav-group-t">系统</div>
+            <div className="snav-group-b">
+              {link('tasks', '任务中心', '☰', <span className="snav-badge" title="实时任务数（进行中 + 排队）">{counts.running + counts.pending}</span>)}
+              {link('dispatch', '智能调度中心', '◈')}
+              {link('dispatch', '调度规则', '⚙', null, 'dispatch?focus=rules')}
+              {link('chat', '觅映助手', '💬')}
+              {link('settings', '服务与接口', '🔌')}
+            </div>
+          </div>
         </nav>
 
         </div>

@@ -42,6 +42,25 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
   const [disabled, setDisabled] = useState([])
   const [th, setTh] = useState({ segment_max_chars: 140, segment_max_sec: 15, prompt_max_chars: 6000, thread_stale: 3, min_script_chars: 100 })
 
+  // 从侧栏「调度规则」直达：滚动到规则卡并短暂高亮
+  useEffect(() => {
+    const jump = () => {
+      if (!String(location.hash || '').includes('focus=rules')) return
+      setTimeout(() => {
+        try {
+          const el = document.getElementById('dp-rules')
+          if (!el) return
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          el.classList.add('dp-focus')
+          setTimeout(() => el.classList.remove('dp-focus'), 2200)
+        } catch (e) {}
+      }, 260)
+    }
+    jump()
+    window.addEventListener('hashchange', jump)
+    return () => window.removeEventListener('hashchange', jump)
+  }, [])
+
   const applyRules = (r) => {
     if (!r) return
     setMaxJobs(Number(r.max_gpu_jobs) || 1)
@@ -350,7 +369,7 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
           </div>
         </section>
 
-        <section className="dp-card">
+        <section className="dp-card" id="dp-rules">
           <div className="dp-card-head"><b>调度规则</b><span>生效于之后提交的 GPU 任务（图片 / 视频 / 音频 / 工作流）</span></div>
           <div className="dp-field">
             <label>GPU 并发槽位</label>
