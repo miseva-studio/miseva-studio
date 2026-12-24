@@ -267,18 +267,101 @@ function PfThumb({ s, assets }) {
   )
 }
 
-/* 提示词抽屉：交付页风险段快捷查看 / 编辑提示词（无需跳转导演台；锁稿段只读） */
+/* 提示词历史版本展示辅助 */
+const VER_SRC_LABEL = { edit: '手动编辑', generate: '模型生成', 'before-fix': '修正前', 'before-restore': '恢复前', restore: '历史恢复' }
+const fmtVerTime = (ms) => {
+  if (!ms) return '—'
+  const d = new Date(Number(ms) < 1e12 ? Number(ms) * 1000 : Number(ms))
+  const p = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/* 提示词抽屉：交付页风险段快捷查看 / 编辑提示词（无需跳转导演台；锁稿段只读；含检查 / 一键修正 / 历史版本） */
 function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
   const [val, setVal] = useState(String(shot.prompt || ''))
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [issues, setIssues] = useState(null)
+  const [chkBusy, setChkBusy] = useState(false)
+  const [fixBusy, setFixBusy] = useState(false)
+  const [verOpen, setVerOpen] = useState(false)
+  const [vers, setVers] = useState([])
+  const [verBusy, setVerBusy] = useState(false)
+  const [restoreBusy, setRestoreBusy] = useState('')
   const locked = !!shot.prompt_locked
   const stale = String(shot.prompt_stale || '')
+  const anyBusy = busy || chkBusy || fixBusy || verBusy || !!restoreBusy
   useEffect(() => {
-    const h = (e) => { if (e.key === 'Escape' && !busy) onClose() }
+    const h = (e) => { if (e.key === 'Escape' && !busy && !document.querySelector('.aui-mask')) onClose() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [busy, onClose])
+  const runCheck = async (text, silent = false) => {
+    if (chkBusy) return
+    setChkBusy(true)
+    try {
+      const r = await post(`/api/shots/${encodeURIComponent(shot.id)}/prompt/check`, { prompt: text })
+      const list = (r && r.issues) || []
+      setIssues(list)
+      if (!silent) toast(list.length ? `提示词检查：发现 ${list.length} 项提醒` : '提示词检查通过')
+    } catch (e) { if (!silent) toast('检查失败：' + (e.message || e)) }
+    finally { setChkBusy(false) }
+  }
+  /* 打开抽屉时先静默本地检查一次（不调用模型） */
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const r = await post(`/api/shots/${encodeURIComponent(shot.id)}/prompt/check`, { prompt: String(shot.prompt || '') })
+        if (alive) setIssues((r && r.issues) || [])
+      } catch (e) { /* ignore */ }
+    })()
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shot.id])
+  const loadVersions = async () => {
+    setVerBusy(true)
+    try {
+      const list = (await get(`/api/shots/${encodeURIComponent(shot.id)}/prompt/versions`)) || []
+      setVers(Array.isArray(list) ? list : [])
+    } catch (e) { setVers([]); toast('读取历史版本失败：' + (e.message || e)) }
+    finally { setVerBusy(false) }
+  }
+  const toggleVersions = () => {
+    const next = !verOpen
+    setVerOpen(next)
+    if (next) loadVersions()
+  }
+  const doFix = async () => {
+    if (fixBusy || chkBusy || busy) return
+    if (locked) { toast('提示词已锁定，请先到导演台解除锁定再修正'); return }
+    if (!val.trim()) { toast('请先填写提示词'); return }
+    setFixBusy(true)
+    try {
+      const r = await post(`/api/shots/${encodeURIComponent(shot.id)}/prompt/fix`, { prompt: val })
+      if (r && r.prompt) {
+        setVal(r.prompt); setDirty(false); setIssues(r.issues || [])
+        toast('已一键修正并保存本段提示词（旧稿已存入历史版本）' + (r.quality != null ? `，质量 ${r.quality}` : '') + (r.issues && r.issues.length ? `，提醒 ${r.issues.length} 项` : ''))
+        if (onSaved) await onSaved()
+        if (verOpen) await loadVersions()
+      }
+    } catch (e) { toast('一键修正失败：' + (e.message || e)) }
+    finally { setFixBusy(false) }
+  }
+  const doRestore = async (v) => {
+    if (restoreBusy || fixBusy || busy) return
+    const ok = await uiConfirm(`恢复到历史版本（${fmtVerTime(v.created_at)} · ${VER_SRC_LABEL[v.source] || v.source || '历史'}）？\n当前提示词会先存入历史版本，再替换为该版本。`, '恢复此版本')
+    if (!ok) return
+    setRestoreBusy(v.id)
+    try {
+      await post(`/api/shots/${encodeURIComponent(shot.id)}/prompt/restore`, { version_id: v.id })
+      setVal(String(v.prompt || '')); setDirty(false); setIssues(null)
+      toast('已恢复历史版本')
+      await loadVersions()
+      if (onSaved) await onSaved()
+    } catch (e) { toast('恢复失败：' + (e.message || e)) }
+    finally { setRestoreBusy('') }
+  }
   const save = async () => {
     if (busy || locked) return
     setBusy(true)
@@ -306,14 +389,48 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
         </div>
         {locked ? <div className="scr-pedit-note">本段提示词已锁定（锁稿快照保护）。如需修改，请先点「去导演台」解除锁定。</div> : null}
         {stale && !locked ? <div className="scr-pedit-note">待更新原因：{stale}</div> : null}
+        <div className="scr-pedit-tools">
+          <button type="button" className="sbx-btn" disabled={!!chkBusy || !!busy || !!fixBusy} onClick={() => runCheck(val, false)} title="本地规则检查当前提示词（不调用模型）">{chkBusy ? '检查中…' : '检查提示词'}</button>
+          <button type="button" className="sbx-btn" disabled={!!busy || !!fixBusy || !!chkBusy || locked} onClick={doFix} title={locked ? '提示词已锁定，需先去导演台解除锁定' : '让写作模型一键修正当前提示词并保存（旧稿自动存入历史版本，需写作模型）'}>{fixBusy ? '修正中…' : '一键修正'}</button>
+          <button type="button" className={'sbx-btn' + (verOpen ? ' primary' : '')} disabled={!!verBusy} onClick={toggleVersions} title="查看 / 恢复本段提示词历史版本">{verBusy ? '读取中…' : (verOpen ? '收起历史版本' : '恢复历史版本')}</button>
+          <span className="scr-pedit-grow" />
+          <span className={'scr-pedit-cnt' + (issues && issues.length ? ' warn' : (issues ? ' ok' : ''))}>{issues ? (issues.length ? `检查提醒 ${issues.length} 项` : '检查通过') : ''}</span>
+        </div>
+        {issues && issues.length ? (
+          <div className="scr-pedit-issues">
+            {issues.map((x, i) => (
+              <div key={i} className={'scr-pedit-issue ' + (x.level || 'info')}>
+                {x.message || x.msg || x.code || String(x)}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {verOpen ? (
+          <div className="scr-pedit-vers">
+            {verBusy && !vers.length ? <div className="scr-pedit-ver-empty">正在读取历史版本…</div> : null}
+            {!verBusy && !vers.length ? <div className="scr-pedit-ver-empty">还没有历史版本（保存 / 修正 / 恢复时会自动记录旧稿）</div> : null}
+            {vers.map(v => (
+              <div className="scr-pedit-ver" key={v.id}>
+                <div className="scr-pedit-ver-h">
+                  <b>{fmtVerTime(v.created_at)}</b>
+                  <span className="scr-pedit-tag">{VER_SRC_LABEL[v.source] || v.source || '历史'}</span>
+                  <span className="scr-pedit-ver-len">{String(v.prompt || '').trim().length} 字符</span>
+                  <span className="scr-pedit-grow" />
+                  <button type="button" className="sbx-btn" disabled={locked || !!restoreBusy || !!fixBusy || !!busy} onClick={() => doRestore(v)} title={locked ? '提示词已锁定，需先去导演台解除锁定' : '把提示词恢复为此版本（当前稿会先存入历史版本）'}>{restoreBusy === v.id ? '恢复中…' : '恢复'}</button>
+                </div>
+                <div className="scr-pedit-ver-p" title={v.prompt || ''}>{String(v.prompt || '').slice(0, 120)}{String(v.prompt || '').length > 120 ? '…' : ''}</div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <textarea className="scr-pedit-ta" value={val} disabled={busy || locked} spellCheck={false}
           placeholder="输入本段英文镜头提示词…"
           onChange={e => { setVal(e.target.value); setDirty(true) }} />
         <div className="scr-pedit-foot">
           <span className="scr-pedit-hint">保存后自动刷新交付列表；不跳转导演台即可修改本段提示词（保存会记录历史版本，并按规则标记成片待更新）</span>
           <span className="scr-pedit-grow" />
-          <button type="button" className="sbx-btn" onClick={onClose} disabled={busy}>取消</button>
-          <button type="button" className="sbx-btn primary" onClick={save} disabled={busy || locked || !dirty}
+          <button type="button" className="sbx-btn" onClick={onClose} disabled={busy || fixBusy}>取消</button>
+          <button type="button" className="sbx-btn primary" onClick={save} disabled={busy || locked || !dirty || fixBusy}
             title={locked ? '提示词已锁定，需先去导演台解除锁定' : (dirty ? '保存本段提示词' : '内容未修改')}>{busy ? '保存中…' : '保存提示词'}</button>
         </div>
       </aside>
@@ -751,6 +868,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                 <label className="scr-dchk" title="选中本段用于批量审核"><input type="checkbox" checked={selSet.has(s.id)} onChange={() => toggleSel(s.id)} /><span>选</span></label>
                 <button className={'sbx-btn' + (np ? ' primary' : '')} onClick={() => openReview(s, false)} title="打开审片：播放成片、逐秒记问题、对白核对、通过/返工">{np ? '复看新版' : '审片'}</button>
                 <button className="sbx-btn" onClick={() => openSeg(s)} title="打开该段到导演台">打开该段</button>
+                <button className="sbx-btn" onClick={() => setPEdit(s.id)} title="查看 / 编辑本段提示词（右侧抽屉，不跳转导演台）">提示词</button>
                 {rv !== 'accepted' && chosen ? <button className="sbx-btn primary" disabled={busy === 'rv:' + s.id} onClick={() => decideQuick(s, 'accepted')} title="有成片后通过审核">通过</button> : null}
                 {rv === 'accepted' ? <button className="sbx-btn" disabled={busy === 'rv:' + s.id} onClick={() => decideQuick(s, 'pending')}>撤回通过</button> : null}
                 {rv !== 'rework' ? <button className="sbx-btn danger" disabled={busy === 'rv:' + s.id} onClick={() => openReview(s, true)} title="打开审片并写下要改的问题，退回返工">需返工</button> : <button className="sbx-btn" disabled={busy === 'rv:' + s.id} onClick={() => decideQuick(s, 'pending')}>取消返工</button>}
