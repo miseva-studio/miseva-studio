@@ -433,6 +433,8 @@ def _classify_outputs(outputs):
 
 async def run_workflow(task_id, wid, project_id, params):
     from . import main as appmain  # reuse task/asset helpers
+    from . import dispatch as _dispatch
+    token = None
     try:
         e, g = load_entry(wid)
         if not e or not g:
@@ -445,6 +447,8 @@ async def run_workflow(task_id, wid, project_id, params):
         for data, fname, _ext in _decode_audios(project_id, params.get("audios")):
             audios_up.append(await _upload_audio(data, fname))
         g = _apply(g, e, params, uploaded, audios_up)
+        # 调度闸门：暂停派发 / 并发上限 / 优先级排队；拿到槽位后才真正提交给 ComfyUI
+        token = await _dispatch.acquire(_dispatch.classify_workflow(wid, e), task_id)
         appmain.update_task(task_id, status="running", progress=15)
         base = _base()
         async with httpx.AsyncClient(timeout=30) as client:
@@ -501,8 +505,18 @@ async def run_workflow(task_id, wid, project_id, params):
                 except Exception as ex:
                     result["postproc_error"] = str(ex)[:200]
             appmain.update_task(task_id, status="done", progress=100, result=json.dumps(result, ensure_ascii=False))
+            if token:
+                await _dispatch.release(token)
+                token = None
             return
         raise RuntimeError("工作流执行超时")
+    except asyncio.CancelledError:
+        if token:
+            await _dispatch.release(token)
+        return
     except Exception as ex:
+        if token:
+            await _dispatch.release(token)
+            token = None
         from . import main as appmain
         appmain.update_task(task_id, status="failed", error=str(ex)[:500])

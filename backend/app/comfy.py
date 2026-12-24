@@ -76,42 +76,47 @@ async def upload_image(data: bytes, filename: str):
         return r.json().get("name") or filename
 
 
-async def _run(wf):
-    # 提交 ComfyUI 前主动释放本机模型显存，避免同时占用导致 OOM
+async def _run(wf, kind="image", task_id=""):
+    from . import dispatch as _dispatch
+    token = await _dispatch.acquire(kind, task_id)
     try:
-        from . import config as _cfg
-        async with httpx.AsyncClient(timeout=3) as _c:
-            await _c.post(_cfg.LOCAL_AI_BASE + "/unload")
-    except Exception:
-        pass
-    base = _base()
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(base + "/prompt", json={"prompt": wf, "client_id": "aistudio"})
-        if r.status_code >= 400:
-            raise RuntimeError(f"ComfyUI 拒绝任务: {r.text[:300]}")
-        pid = r.json().get("prompt_id")
-    deadline = time.time() + 1200
-    while time.time() < deadline:
-        await asyncio.sleep(1.5)
+        # 提交 ComfyUI 前主动释放本机模型显存，避免同时占用导致 OOM
+        try:
+            from . import config as _cfg
+            async with httpx.AsyncClient(timeout=3) as _c:
+                await _c.post(_cfg.LOCAL_AI_BASE + "/unload")
+        except Exception:
+            pass
+        base = _base()
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.get(f"{base}/history/{pid}")
-            h = r.json() if r.status_code == 200 else {}
-        if pid in h:
-            entry = h[pid]
-            if entry.get("status", {}).get("status_str") == "error":
-                raise RuntimeError("ComfyUI 执行失败（查看日志 /opt/aistudio/logs/comfy.log）")
-            for node in (entry.get("outputs") or {}).values():
-                imgs = node.get("images") or []
-                if imgs:
-                    im = imgs[0]
-                    async with httpx.AsyncClient(timeout=60) as client:
-                        rr = await client.get(base + "/view", params={
-                            "filename": im.get("filename"), "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")})
-                        if rr.status_code == 200:
-                            return rr.content
-                    raise RuntimeError("ComfyUI 输出文件读取失败")
-            raise RuntimeError("ComfyUI 任务完成但没有图片输出")
-    raise RuntimeError("ComfyUI 生成超时")
+            r = await client.post(base + "/prompt", json={"prompt": wf, "client_id": "aistudio"})
+            if r.status_code >= 400:
+                raise RuntimeError(f"ComfyUI 拒绝任务: {r.text[:300]}")
+            pid = r.json().get("prompt_id")
+        deadline = time.time() + 1200
+        while time.time() < deadline:
+            await asyncio.sleep(1.5)
+            async with httpx.AsyncClient(timeout=30) as client:
+                r = await client.get(f"{base}/history/{pid}")
+                h = r.json() if r.status_code == 200 else {}
+            if pid in h:
+                entry = h[pid]
+                if entry.get("status", {}).get("status_str") == "error":
+                    raise RuntimeError("ComfyUI 执行失败（查看日志 /opt/aistudio/logs/comfy.log）")
+                for node in (entry.get("outputs") or {}).values():
+                    imgs = node.get("images") or []
+                    if imgs:
+                        im = imgs[0]
+                        async with httpx.AsyncClient(timeout=60) as client:
+                            rr = await client.get(base + "/view", params={
+                                "filename": im.get("filename"), "subfolder": im.get("subfolder", ""), "type": im.get("type", "output")})
+                            if rr.status_code == 200:
+                                return rr.content
+                        raise RuntimeError("ComfyUI 输出文件读取失败")
+                raise RuntimeError("ComfyUI 任务完成但没有图片输出")
+        raise RuntimeError("ComfyUI 生成超时")
+    finally:
+        await _dispatch.release(token)
 
 
 def _pick_mode(c, model=None):

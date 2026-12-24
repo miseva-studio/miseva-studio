@@ -1,0 +1,455 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { get, post } from '../api.js'
+import { toast, uiConfirm } from '../ui.js'
+import '../dispatch.css'
+
+/* 智能调度中心：GPU 排队闸门（暂停派发 / 并发槽位 / 优先级）+ 自动走查规则与报告 */
+const KIND_LABEL = { video: '视频', image: '图片', audio: '音频/音乐', workflow: '其他工作流' }
+const LV_LABEL = { error: '错误', warn: '提醒', info: '提示' }
+const fmtTime = (ms) => {
+  if (!ms) return ''
+  const d = new Date(ms < 1e12 ? ms * 1000 : ms)
+  const p = (x) => String(x).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+const fmtAgo = (ms) => {
+  if (!ms) return ''
+  const t = ms < 1e12 ? ms * 1000 : ms
+  const s = Math.max(0, Math.floor((Date.now() - t) / 1000))
+  if (s < 60) return s + ' 秒前'
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前'
+  if (s < 86400) return Math.floor(s / 3600) + ' 小时前'
+  return Math.floor(s / 86400) + ' 天前'
+}
+
+const EMPTY_STATE = { paused: false, pausedAt: 0, pauseNote: '', maxGpuJobs: 1, priority: [], active: [], waiting: [], tasks: [], counts: {}, comfy: {}, at: 0 }
+
+export default function Dispatch({ pid, projects = [], project, setProject, sys }) {
+  const [state, setState] = useState(EMPTY_STATE)
+  const [meta, setMeta] = useState(null)        // { rules, kinds, catalog, groups }
+  const [report, setReport] = useState(null)    // 最近走查报告
+  const [history, setHistory] = useState([])
+  const [autoAt, setAutoAt] = useState(0)
+  const [scope, setScope] = useState(() => pid || '')
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  // 可编辑规则
+  const [maxJobs, setMaxJobs] = useState(1)
+  const [priority, setPriority] = useState([])
+  const [acEnabled, setAcEnabled] = useState(true)
+  const [intervalMin, setIntervalMin] = useState(0)
+  const [disabled, setDisabled] = useState([])
+  const [th, setTh] = useState({ segment_max_chars: 140, segment_max_sec: 15, prompt_max_chars: 6000, thread_stale: 3, min_script_chars: 100 })
+
+  const applyRules = (r) => {
+    if (!r) return
+    setMaxJobs(Number(r.max_gpu_jobs) || 1)
+    setPriority(Array.isArray(r.priority) ? r.priority : [])
+    const ac = r.autocheck || {}
+    setAcEnabled(ac.enabled !== false)
+    setIntervalMin(Number(ac.interval_min) || 0)
+    setDisabled(Array.isArray(ac.disabled_rules) ? ac.disabled_rules : [])
+    const t = ac.thresholds || {}
+    setTh({
+      segment_max_chars: Number(t.segment_max_chars) || 140, segment_max_sec: Number(t.segment_max_sec) || 15,
+      prompt_max_chars: Number(t.prompt_max_chars) || 6000, thread_stale: Number(t.thread_stale) || 3,
+      min_script_chars: Number(t.min_script_chars) || 100,
+    })
+  }
+
+  const loadState = useCallback(async () => {
+    try {
+      const s = await get('/api/dispatch/state')
+      setState({ ...EMPTY_STATE, ...s })
+    } catch (e) { /* 静默：轮询失败不刷错误 */ }
+  }, [])
+  const loadMeta = useCallback(async () => {
+    try {
+      const m = await get('/api/dispatch/rules')
+      setMeta(m); applyRules(m.rules || {})
+    } catch (e) { setErr('读取调度规则失败：' + (e.message || e)) }
+  }, [])
+  const loadLast = useCallback(async () => {
+    try {
+      const r = await get('/api/dispatch/autocheck/last')
+      setReport(r.report || null); setHistory(r.history || []); setAutoAt(r.autoAt || 0)
+    } catch (e) { /* ignore */ }
+  }, [])
+
+  useEffect(() => { loadState(); loadMeta(); loadLast() }, [loadState, loadMeta, loadLast])
+  useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) loadState() }, 3000)
+    const onVis = () => { if (!document.hidden) loadState() }
+    window.addEventListener('focus', onVis)
+    return () => { clearInterval(t); window.removeEventListener('focus', onVis) }
+  }, [loadState])
+  useEffect(() => { setScope(pid || '') }, [pid])
+
+  const togglePause = async () => {
+    if (busy) return
+    const next = !state.paused
+    if (next) {
+      const ok = await uiConfirm('暂停派发？\n排队中的 GPU 任务（图片 / 视频 / 音频 / 工作流）会留在队列里，不会提交给 ComfyUI；正在执行的任务不受影响。', '暂停派发')
+      if (!ok) return
+    }
+    setBusy('pause'); setErr('')
+    try {
+      const r = await post('/api/dispatch/pause', { paused: next, note: next ? '调度中心手动暂停' : '' })
+      setState({ ...EMPTY_STATE, ...r })
+      toast(next ? '已暂停派发：等待中的任务不会提交' : '已恢复派发：等待中的任务会按优先级继续')
+    } catch (e) { setErr('操作失败：' + (e.message || e)) }
+    setBusy('')
+  }
+
+  const movePrio = (i, dir) => {
+    const arr = [...priority]
+    const j = i + dir
+    if (j < 0 || j >= arr.length) return
+    ;[arr[i], arr[j]] = [arr[j], arr[i]]
+    setPriority(arr)
+  }
+  const saveScheduleRules = async () => {
+    if (busy) return
+    setBusy('sched'); setErr('')
+    try {
+      const r = await post('/api/dispatch/rules', { max_gpu_jobs: Number(maxJobs) || 1, priority })
+      if (r.rules) applyRules(r.rules)
+      toast('调度规则已保存')
+      loadState()
+    } catch (e) { setErr('保存失败：' + (e.message || e)) }
+    setBusy('')
+  }
+  const saveCheckRules = async () => {
+    if (busy) return
+    setBusy('crule'); setErr('')
+    try {
+      const r = await post('/api/dispatch/rules', {
+        autocheck: {
+          enabled: acEnabled, interval_min: Number(intervalMin) || 0, disabled_rules: disabled,
+          thresholds: Object.fromEntries(Object.entries(th).map(([k, v]) => [k, Number(v) || 0])),
+        },
+      })
+      if (r.rules) applyRules(r.rules)
+      toast('走查规则已保存')
+    } catch (e) { setErr('保存失败：' + (e.message || e)) }
+    setBusy('')
+  }
+  const toggleRule = (id) => {
+    setDisabled(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+  }
+
+  const runCheck = async () => {
+    if (busy) return
+    setBusy('check'); setErr('')
+    try {
+      const r = await post('/api/dispatch/autocheck', scope ? { project_id: scope } : {})
+      setReport(r); loadLast()
+      toast(`自动走查完成：${r.scope === 'all' ? '全部项目' : '当前项目'} · 错误 ${r.summary?.error || 0} · 提醒 ${r.summary?.warn || 0} · 提示 ${r.summary?.info || 0}`)
+    } catch (e) { setErr('走查失败：' + (e.message || e)) }
+    setBusy('')
+  }
+
+  const cancelOne = async (tid) => {
+    if (!tid || busy) return
+    setBusy('cancel:' + tid); setErr('')
+    try {
+      await post('/api/dispatch/queue/cancel', { task_id: tid })
+      toast('已取消任务')
+      loadState()
+    } catch (e) { setErr('取消失败：' + (e.message || e)) }
+    setBusy('')
+  }
+  const cancelPending = async () => {
+    if (busy) return
+    const ok = await uiConfirm('取消所有排队中的任务？\n（只取消本应用任务表里排队中的任务；已在执行的任务需要到任务中心单独停止）', '取消全部排队')
+    if (!ok) return
+    setBusy('cancelall'); setErr('')
+    try {
+      const r = await post('/api/dispatch/queue/cancel', { pending: true })
+      toast(`已取消 ${r.cancelled || 0} 个排队任务`)
+      loadState()
+    } catch (e) { setErr('取消失败：' + (e.message || e)) }
+    setBusy('')
+  }
+
+  const goIssue = (it) => {
+    if (!it) return
+    try {
+      if (it.project_id) {
+        localStorage.setItem('aistudio_pid', it.project_id)
+        if (setProject) setProject(it.project_id)
+      }
+      if (it.segment_id) { try { localStorage.setItem('aistudio_dd_seg', it.segment_id) } catch (e) {} }
+      location.hash = '#/scripts?tab=' + encodeURIComponent(it.tab || 'script')
+    } catch (e) {}
+  }
+
+  const waiting = state.waiting || []
+  const active = state.active || []
+  const dbTasks = state.tasks || []
+  const paused = !!state.paused
+  const catalog = (meta && meta.catalog) || []
+  const groups = (meta && meta.groups) || []
+  const rulesByGroup = useMemo(() => {
+    const m = {}
+    for (const r of catalog) (m[r.group] = m[r.group] || []).push(r)
+    return m
+  }, [catalog])
+  const ruleCounts = (report && report.ruleCounts) || {}
+  const activeCount = active.length
+  const gpuLabel = (sys && sys.gpu && sys.gpu.total_gb) ? `${sys.gpu.used_gb}/${sys.gpu.total_gb}G` : '—'
+
+  return (
+    <div className="page dp-page">
+      <div className="dp-head">
+        <div className="dp-head-l">
+          <b>智能调度中心</b>
+          <span>GPU 任务排队闸门（暂停派发 · 并发槽位 · 优先级）· 自动走查规则与巡检报告</span>
+        </div>
+        <div className="dp-head-actions">
+          <button className="dp-btn" onClick={() => { loadState(); loadLast(); loadMeta() }} disabled={!!busy} title="刷新调度状态与最近报告">刷新</button>
+          <button className={'dp-btn ' + (paused ? 'primary' : 'warn')} onClick={togglePause} disabled={!!busy}>{paused ? '恢复派发' : '暂停派发'}</button>
+        </div>
+      </div>
+
+      {err && <div className="dp-err">{err}</div>}
+      {paused && (
+        <div className="dp-banner warn">
+          <b>已暂停派发</b>：排队中的 GPU 任务不会提交给 ComfyUI，直到恢复（正在执行的任务不受影响）。
+          {state.pauseNote ? ` 说明：${state.pauseNote}` : ''}{state.pausedAt ? ` · 从 ${fmtTime(state.pausedAt)} 开始` : ''}
+        </div>
+      )}
+
+      <div className="dp-stats">
+        <div className={'dp-stat' + (paused ? ' warn' : ' ok')}>
+          <span className="dp-stat-lb">调度状态</span>
+          <b>{paused ? '已暂停派发' : '运行中'}</b>
+          <i>{paused ? '等待中的任务不会提交' : '等待中的任务自动按优先级出队'}</i>
+        </div>
+        <div className="dp-stat">
+          <span className="dp-stat-lb">GPU 槽位</span>
+          <b>{activeCount} / {state.maxGpuJobs || 1}</b>
+          <i>{active.map(j => KIND_LABEL[j.kind] || j.kind).join('、') || '空闲'}{gpuLabel !== '—' ? ` · 显存 ${gpuLabel}` : ''}</i>
+        </div>
+        <div className={'dp-stat' + (waiting.length ? ' run' : '')}>
+          <span className="dp-stat-lb">排队中</span>
+          <b>{waiting.length}</b>
+          <i>{waiting.length ? '按优先级顺序等待槽位' : '没有等待中的 GPU 任务'}</i>
+        </div>
+        <div className={'dp-stat' + (state.comfy && state.comfy.online ? ' ok' : ' bad')}>
+          <span className="dp-stat-lb">ComfyUI</span>
+          <b>{state.comfy && state.comfy.online ? '在线' : '离线'}</b>
+          <i>本应用任务：运行 {state.counts?.running || 0} · 排队 {state.counts?.pending || 0}{state.comfy && state.comfy.online ? ` · 外部队列 ${state.comfy.running || 0} 运行 / ${state.comfy.pending || 0} 排队` : ''}</i>
+        </div>
+      </div>
+
+      <div className="dp-grid">
+        <section className="dp-card">
+          <div className="dp-card-head"><b>GPU 调度队列</b><span>本应用提交到 ComfyUI 之前的排队顺序；暂停期间全部等待</span></div>
+          <div className="dp-q-cols">
+            <div className="dp-q-col">
+              <div className="dp-q-title">执行中 <em>{active.length}</em></div>
+              {!active.length && <div className="dp-empty sm">GPU 槽位空闲</div>}
+              {active.map((j, i) => (
+                <div className="dp-q-item run" key={'a' + i}>
+                  <span className="dp-kind">{KIND_LABEL[j.kind] || j.kind}</span>
+                  <span className="dp-q-name">{j.taskId ? ('任务 ' + String(j.taskId).slice(0, 10)) : '直接调用'}</span>
+                  <span className="dp-q-meta">{j.waitedSec ? `排队 ${j.waitedSec}s` : ''}{j.startedAt ? ' · ' + fmtTime(j.startedAt * 1000).slice(11) + ' 开始' : ''}</span>
+                </div>
+              ))}
+              {!!dbTasks.filter(t => t.status === 'running' && !active.some(a => a.taskId === t.id)).length && (
+                <>
+                  <div className="dp-q-title" style={{ marginTop: 8 }}>运行中任务（非 GPU 或已提交）</div>
+                  {dbTasks.filter(t => t.status === 'running' && !active.some(a => a.taskId === t.id)).map(t => (
+                    <div className="dp-q-item" key={t.id}>
+                      <span className="dp-kind">{(KIND_LABEL[t.kind] || t.type || '任务')}</span>
+                      <span className="dp-q-name" title={t.name}>{t.name || t.type}</span>
+                      <span className="dp-q-meta">{t.progress || 0}%</span>
+                      <button className="dp-mini" disabled={!!busy} onClick={() => cancelOne(t.id)} title="停止该任务">停止</button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+            <div className="dp-q-col">
+              <div className="dp-q-title">等待中 <em>{waiting.length}</em></div>
+              {!waiting.length && <div className="dp-empty sm">{paused ? '已暂停派发，暂无等待任务' : '没有等待中的 GPU 任务'}</div>}
+              {waiting.map((w, i) => (
+                <div className="dp-q-item wait" key={'w' + i}>
+                  <span className="dp-q-pos">{w.pos || i + 1}</span>
+                  <span className="dp-kind">{KIND_LABEL[w.kind] || w.kind}</span>
+                  <span className="dp-q-name">{w.taskId ? ('任务 ' + String(w.taskId).slice(0, 10)) : '直接调用'}</span>
+                  <span className="dp-q-meta">已等 {Math.round(w.waitedSec || 0)}s</span>
+                  {w.taskId && (dbTasks.some(t => t.id === w.taskId)) && <button className="dp-mini" disabled={!!busy} onClick={() => cancelOne(w.taskId)} title="取消排队">取消</button>}
+                </div>
+              ))}
+              {!!dbTasks.filter(t => t.status === 'pending' && !waiting.some(w => w.taskId === t.id)).length && (
+                <>
+                  <div className="dp-q-title" style={{ marginTop: 8 }}>其他排队任务（文本/接口类，不受 GPU 暂停影响）</div>
+                  {dbTasks.filter(t => t.status === 'pending' && !waiting.some(w => w.taskId === t.id)).map(t => (
+                    <div className="dp-q-item" key={t.id}>
+                      <span className="dp-kind">{t.kind || t.type || '任务'}</span>
+                      <span className="dp-q-name" title={t.name}>{t.name || t.type}</span>
+                      <span className="dp-q-meta">{fmtAgo(t.created_at * 1000)}</span>
+                      <button className="dp-mini" disabled={!!busy} onClick={() => cancelOne(t.id)} title="取消排队">取消</button>
+                    </div>
+                  ))}
+                </>
+              )}
+              <div className="dp-q-foot">
+                <button className="dp-btn sm" onClick={cancelPending} disabled={!!busy || !(state.counts?.pending > 0)}>{busy === 'cancelall' ? '取消中…' : '取消全部排队任务'}</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="dp-card">
+          <div className="dp-card-head"><b>调度规则</b><span>生效于之后提交的 GPU 任务（图片 / 视频 / 音频 / 工作流）</span></div>
+          <div className="dp-field">
+            <label>GPU 并发槽位</label>
+            <select value={maxJobs} onChange={e => setMaxJobs(Number(e.target.value))}>
+              {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} 个{n === 1 ? '（单卡推荐，逐个提交）' : ''}</option>)}
+            </select>
+            <span className="dp-hint">同时提交给 ComfyUI 的任务上限。单卡 32G 建议保持 1，避免显存互抢；ComfyUI 内部仍会顺序执行。</span>
+          </div>
+          <div className="dp-field">
+            <label>排队优先级（靠前先跑）</label>
+            <div className="dp-prio">
+              {priority.map((k, i) => (
+                <div className="dp-prio-row" key={k}>
+                  <span className="dp-q-pos">{i + 1}</span>
+                  <span className="dp-prio-name">{KIND_LABEL[k] || k}</span>
+                  <button className="dp-mini" onClick={() => movePrio(i, -1)} disabled={i === 0} title="上移">↑</button>
+                  <button className="dp-mini" onClick={() => movePrio(i, 1)} disabled={i === priority.length - 1} title="下移">↓</button>
+                </div>
+              ))}
+            </div>
+            <span className="dp-hint">同时有多个任务等待且槽位已满时，高优先级先出队；同优先级按提交先后。不会中断正在执行的任务。</span>
+          </div>
+          <div className="dp-field-row">
+            <button className="dp-btn primary" onClick={saveScheduleRules} disabled={!!busy}>{busy === 'sched' ? '保存中…' : '保存调度规则'}</button>
+            <button className="dp-btn" onClick={() => { const r = meta && meta.rules; if (r) applyRules(r) }} disabled={!!busy}>还原</button>
+          </div>
+        </section>
+
+        <section className="dp-card wide">
+          <div className="dp-card-head">
+            <b>自动走查</b><span>只读巡检当前项目或全部项目（方案 / 剧本 / 分段 / 分镜 / 提示词 / 素材 / 出片审核 / 故事档案连续性），不改任何数据</span>
+          </div>
+          <div className="dp-ops">
+            <select value={scope} onChange={e => setScope(e.target.value)} title="走查范围">
+              <option value="">全部项目（{projects.length}）</option>
+              {projects.map(p => <option key={p.id} value={p.id}>{p.name || '未命名项目'}</option>)}
+            </select>
+            <button className="dp-btn primary" onClick={runCheck} disabled={!!busy}>{busy === 'check' ? '走查中…' : '立即走查'}</button>
+            <span className="dp-hint">
+              {report ? `最近走查：${fmtTime(report.at)}${report.auto ? '（定时自动）' : ''} · ${report.scope === 'all' ? '全部项目' : '单个项目'} · ${fmtAgo(report.at)}` : '还没有走查记录'}
+              {histAndAuto(history, autoAt)}
+            </span>
+          </div>
+
+          {!report && <div className="dp-empty">点「立即走查」生成巡检报告；也可以在下方「走查规则」里开启定时自动走查。</div>}
+          {report && (
+            <>
+              <div className="dp-check-sum">
+                <span className="dp-sum-chip">问题 <b>{report.summary?.total || 0}</b></span>
+                <span className="dp-sum-chip err">错误 <b>{report.summary?.error || 0}</b></span>
+                <span className="dp-sum-chip warn">提醒 <b>{report.summary?.warn || 0}</b></span>
+                <span className="dp-sum-chip info">提示 <b>{report.summary?.info || 0}</b></span>
+                {report.truncated && <span className="dp-sum-chip">问题过多，仅保留前 400 条</span>}
+                <span className="dp-flex" />
+                <span className="dp-hint">按规则命中：{Object.entries(ruleCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => {
+                  const rr = catalog.find(x => x.id === k);
+                  return `${rr ? rr.name : k} ${v}`
+                }).join(' · ')}</span>
+              </div>
+              {!(report.projects || []).length && <div className="dp-empty ok">没有可走查的项目</div>}
+              {(report.projects || []).map(pr => (
+                <div className="dp-rep-proj" key={pr.id}>
+                  <div className="dp-rep-proj-head">
+                    <b>{pr.name}</b>
+                    <span className="dp-sum-chip err">错误 {pr.summary?.error || 0}</span>
+                    <span className="dp-sum-chip warn">提醒 {pr.summary?.warn || 0}</span>
+                    <span className="dp-sum-chip info">提示 {pr.summary?.info || 0}</span>
+                    <span className="dp-flex" />
+                    <button className="dp-btn sm" onClick={() => goIssue({ project_id: pr.id, tab: 'overview' })} title="打开该项目的短剧工作室">打开项目 →</button>
+                  </div>
+                  {!(pr.issues || []).length && <div className="dp-empty sm ok">该项目通过走查，没有问题</div>}
+                  <div className="dp-issues">
+                    {(pr.issues || []).map((it, i) => (
+                      <div key={i} className={'dp-issue lv-' + (it.level || 'info')}>
+                        <span className="dp-issue-lv">{LV_LABEL[it.level] || '提示'}</span>
+                        <span className="dp-issue-rule">{it.ruleName || it.rule}</span>
+                        <span className="dp-issue-msg" title={it.message}>{it.message}{it.hint ? <i> · {it.hint}</i> : null}</span>
+                        <button className="dp-btn sm" onClick={() => goIssue(it)} title="跳到对应项目的对应页签">
+                          {it.tab === 'bible' ? '去故事档案' : it.tab === 'deliver' ? '去审片' : it.tab === 'director' ? '去导演台' : it.tab === 'plan' ? '去创作方案' : it.tab === 'assets' ? '去制作素材' : it.tab === 'overview' ? '去概览' : '去剧本'} →
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </section>
+
+        <section className="dp-card wide">
+          <div className="dp-card-head">
+            <b>走查规则与定时</b><span>启停单条规则、调整阈值；0 分钟表示关闭定时自动走查</span>
+            <span className="dp-flex" />
+            <span className="dp-hint">{autoAt ? `上次自动走查：${fmtTime(autoAt)}（${fmtAgo(autoAt)}）` : '尚未自动走查'}</span>
+          </div>
+          <div className="dp-rule-top">
+            <label className="dp-check"><input type="checkbox" checked={acEnabled} onChange={e => setAcEnabled(e.target.checked)} />启用自动走查</label>
+            <label className="dp-inline">定时自动走查
+              <select value={intervalMin} onChange={e => setIntervalMin(Number(e.target.value))}>
+                <option value={0}>关闭定时</option>
+                <option value={15}>每 15 分钟</option>
+                <option value={30}>每 30 分钟</option>
+                <option value={60}>每 1 小时</option>
+                <option value={120}>每 2 小时</option>
+              </select>
+            </label>
+            <label className="dp-inline">段落最长字数 <input type="number" value={th.segment_max_chars} min={20} max={2000} onChange={e => setTh(t => ({ ...t, segment_max_chars: e.target.value }))} /></label>
+            <label className="dp-inline">段落最长秒数 <input type="number" value={th.segment_max_sec} min={2} max={120} onChange={e => setTh(t => ({ ...t, segment_max_sec: e.target.value }))} /></label>
+            <label className="dp-inline">提示词最长字符 <input type="number" value={th.prompt_max_chars} min={500} max={20000} step={100} onChange={e => setTh(t => ({ ...t, prompt_max_chars: e.target.value }))} /></label>
+            <label className="dp-inline">伏笔超期集数 <input type="number" value={th.thread_stale} min={1} max={50} onChange={e => setTh(t => ({ ...t, thread_stale: e.target.value }))} /></label>
+            <label className="dp-inline">单集最少字数 <input type="number" value={th.min_script_chars} min={10} max={5000} step={10} onChange={e => setTh(t => ({ ...t, min_script_chars: e.target.value }))} /></label>
+          </div>
+          <div className="dp-rule-groups">
+            {groups.map(g => (
+              <div className="dp-rule-group" key={g.id}>
+                <div className="dp-rule-group-t">{g.name}</div>
+                <div className="dp-rule-list">
+                  {(rulesByGroup[g.id] || []).map(r => {
+                    const on = !disabled.includes(r.id)
+                    return (
+                      <label key={r.id} className={'dp-rule' + (on ? ' on' : '')} title={r.desc}>
+                        <input type="checkbox" checked={on} onChange={() => toggleRule(r.id)} />
+                        <span className={'dp-rule-lv lv-' + (r.level || 'info')}>{LV_LABEL[r.level] || '提示'}</span>
+                        <span className="dp-rule-name">{r.name}</span>
+                        <span className="dp-rule-desc">{r.desc}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="dp-field-row">
+            <button className="dp-btn primary" onClick={saveCheckRules} disabled={!!busy}>{busy === 'crule' ? '保存中…' : '保存走查规则'}</button>
+            <button className="dp-btn" onClick={() => { const r = meta && meta.rules; if (r) applyRules(r) }} disabled={!!busy}>还原</button>
+            <span className="dp-hint">停用的规则不再出现在走查报告里；定时自动走查会在后台按间隔对全部项目运行并更新「最近走查」。</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function histAndAuto(history, autoAt) {
+  const h = Array.isArray(history) ? history : []
+  if (!h.length && !autoAt) return ''
+  const lastAuto = h.find(x => x.auto)
+  return lastAuto ? ` · 最近自动：${fmtTime(lastAuto.at)}` : ''
+}

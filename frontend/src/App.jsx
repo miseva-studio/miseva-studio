@@ -16,6 +16,7 @@ import Storyboard from './pages/Storyboard.jsx'
 import Canvas from './pages/Canvas.jsx'
 import Assets from './pages/Assets.jsx'
 import Tasks from './pages/Tasks.jsx'
+import Dispatch from './pages/Dispatch.jsx'
 import ProjectSystem from './pages/ProjectSystem.jsx'
 import Settings from './pages/Settings.jsx'
 import ApiConfig from './pages/ApiConfig.jsx'
@@ -478,6 +479,7 @@ export default function App() {
           {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
           {link('skillpack', '专家Skill', '🧩')}
           {link('tasks', '任务中心', '☰', <span className="snav-badge" title="实时任务数（进行中 + 排队）">{counts.running + counts.pending}</span>)}
+          {link('dispatch', '智能调度', '◈')}
           {link('settings', '接口配置', '🔌')}
         </nav>
 
@@ -609,6 +611,7 @@ export default function App() {
           {view === 'knowledge' && <Knowledge {...ctx} />}
           {view === 'skillpack' && <Skills />}
           {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
+          {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
           {view === 'project' && <ProjectSystem {...ctx} />}
           {view === 'settings' && <ApiConfig {...ctx} />}
           {view === 'workflows' && <Workflows {...ctx} />}
