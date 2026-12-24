@@ -546,7 +546,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     list, cur, title, setTitle, content, setContent, msg, setMsg, busy, toCvBusy, tab, setTab, assets, plan, createNext,
     uploading, delTarget, setDelTarget, menuOpen, setMenuOpen, notice, setNotice, resplitting, resplitTip, setResplitTip,
     resplitAsk, setResplitAsk, fileRef, menuRef, open, save, create, askRemove, doRemove, doResplit, mergeDuplicates,
-    onPickFile, toStoryboard, toCanvas, applyDoctor, myShots, doneShots, chars, hasCanvas, exportShots, flowSteps, loadProjectData,
+    onPickFile, toStoryboard, toCanvas, applyDoctor, myShots, doneShots, chars, hasCanvas, exportShots, flowSteps, loadProjectData, load,
     kbInfo, loadKbInfo, askResplit, needContent,
     segments, linkMap, linkConfirmed, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, seamDone,
     scriptHistOpen, setScriptHistOpen, scriptHistList, scriptHistBusy, openScriptHistory, restoreScriptHistory,

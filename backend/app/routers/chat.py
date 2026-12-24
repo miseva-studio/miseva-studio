@@ -981,6 +981,17 @@ async def chat(req: Request):
         _skill_ctx = skill_engine.build_context(_eff_expert, content, pipeline=studio, mode="tools") if _eff_expert else None
         if _skill_ctx:
             base_sys = base_sys + "\n\n" + _skill_ctx["text"]
+        # 仅剧本医生（studio）且显式传 tools 时启用工具箱；其他 AI 对话框不受影响
+        _use_tools = bool(studio and b.get("tools"))
+        _web_search = bool(b.get("web_search"))
+        _doctor_tools = None
+        if _use_tools:
+            try:
+                from .. import doctor_tools as _doctor_tools
+                base_sys = base_sys + "\n\n" + _doctor_tools.TOOL_GUIDE
+            except Exception:
+                _doctor_tools = None
+                _use_tools = False
         msgs = [{"role": "system", "content": base_sys}] + history
         images = b.get("images") or []
         if images and isinstance(images, list):
@@ -998,55 +1009,110 @@ async def chat(req: Request):
         reasoning = ""
         got = False
         _gone = False
-        try:
-            _stream_iter = (skill_engine.stream_chat(provider, model, msgs, _skill_ctx)
-                            if _skill_ctx else llm.chat_stream_events(provider, model, msgs))
-            async for _kind, delta in _stream_iter:
-                if _is_cancelled(_tid_chat):
-                    break
-                try:
-                    if await req.is_disconnected():
-                        _gone = True
+        _fin = {"content": "", "tool_log": []}
+        if _use_tools and _doctor_tools is not None:
+            # 剧本医生 · 工具箱（多轮工具调用，仅作用于当前选中的这一集）
+            _tctx = {"pid": pid or "", "script_id": script_id or "", "script_title": _raw_title or "",
+                     "script_content": _raw_content, "step": _raw_step, "web_search": _web_search}
+            try:
+                async for _kind, _payload in _doctor_tools.stream_with_tools(provider, model, msgs, _tctx, web_search=_web_search, temperature=0.7):
+                    if _is_cancelled(_tid_chat):
                         break
-                except Exception:
-                    pass
-                if _kind == "reasoning":
-                    reasoning += delta
-                    yield sse("reasoning", {"text": delta})
-                    continue
-                if _kind == "info":
-                    yield sse("info", delta if isinstance(delta, dict) else {"message": str(delta)})
-                    continue
-                got = True
-                full += delta
-                yield sse("delta", {"text": delta})
-        except Exception as e:
-            fail_msg = str(e)[:200]
-            if images and not got:
-                yield sse("info", {"message": "当前模型不支持图片输入或调用失败，已改用纯文本重试"})
-                try:
-                    async for delta in llm.chat_stream(provider, model, msgs_plain):
+                    try:
+                        if await req.is_disconnected():
+                            _gone = True
+                            break
+                    except Exception:
+                        pass
+                    if _kind == "_final":
+                        if isinstance(_payload, dict):
+                            _fin = _payload
+                        continue
+                    if _kind == "reasoning":
+                        reasoning += _payload
+                        yield sse("reasoning", {"text": _payload})
+                    elif _kind == "delta":
                         got = True
-                        full += delta
-                        yield sse("delta", {"text": delta})
-                except Exception as e3:
-                    fail_msg = str(e3)[:200]
-            if not got and bk_usable and (bk_p["id"] != provider["id"] or bk_model != model):
-                yield sse("info", {"message": f"主接口失败（{fail_msg[:80]}），已切换备用接口 {bk_p['name']} · {bk_model}"})
+                        full += _payload
+                        yield sse("delta", {"text": _payload})
+                    elif _kind == "info":
+                        yield sse("info", _payload if isinstance(_payload, dict) else {"message": str(_payload)})
+                    elif _kind in ("tool", "action", "refresh"):
+                        yield sse(_kind, _payload)
+                    elif _kind == "error":
+                        _em = (_payload or {}).get("message") or "调用失败"
+                        full = (full + ("\n\n" + _em if full else _em)).strip()
+                        yield sse("error", {"message": _em})
+            except Exception as e:
+                _em = "调用失败：" + str(e)[:200]
+                full = (full + ("\n\n" + _em if full else _em)).strip()
+                yield sse("error", {"message": _em})
+            if not got and not _gone and bk_usable and (bk_p["id"] != provider["id"] or bk_model != model):
+                yield sse("info", {"message": f"主接口失败，已切换备用接口 {bk_p['name']} · {bk_model}"})
                 try:
                     async for delta in llm.chat_stream(bk_p, bk_model, msgs_plain):
                         got = True
                         full += delta
                         yield sse("delta", {"text": delta})
                 except Exception as e2:
-                    msg = f"主接口与备用接口均失败：主 {fail_msg[:100]}；备 {str(e2)[:100]}"
+                    _em = "主接口与备用接口均失败：" + str(e2)[:120]
+                    full = (full + ("\n\n" + _em if full else _em)).strip()
+                    yield sse("error", {"message": _em})
+        else:
+            try:
+                _stream_iter = (skill_engine.stream_chat(provider, model, msgs, _skill_ctx)
+                                if _skill_ctx else llm.chat_stream_events(provider, model, msgs))
+                async for _kind, delta in _stream_iter:
+                    if _is_cancelled(_tid_chat):
+                        break
+                    try:
+                        if await req.is_disconnected():
+                            _gone = True
+                            break
+                    except Exception:
+                        pass
+                    if _kind == "reasoning":
+                        reasoning += delta
+                        yield sse("reasoning", {"text": delta})
+                        continue
+                    if _kind == "info":
+                        yield sse("info", delta if isinstance(delta, dict) else {"message": str(delta)})
+                        continue
+                    got = True
+                    full += delta
+                    yield sse("delta", {"text": delta})
+            except Exception as e:
+                fail_msg = str(e)[:200]
+                if images and not got:
+                    yield sse("info", {"message": "当前模型不支持图片输入或调用失败，已改用纯文本重试"})
+                    try:
+                        async for delta in llm.chat_stream(provider, model, msgs_plain):
+                            got = True
+                            full += delta
+                            yield sse("delta", {"text": delta})
+                    except Exception as e3:
+                        fail_msg = str(e3)[:200]
+                if not got and bk_usable and (bk_p["id"] != provider["id"] or bk_model != model):
+                    yield sse("info", {"message": f"主接口失败（{fail_msg[:80]}），已切换备用接口 {bk_p['name']} · {bk_model}"})
+                    try:
+                        async for delta in llm.chat_stream(bk_p, bk_model, msgs_plain):
+                            got = True
+                            full += delta
+                            yield sse("delta", {"text": delta})
+                    except Exception as e2:
+                        msg = f"主接口与备用接口均失败：主 {fail_msg[:100]}；备 {str(e2)[:100]}"
+                        full = (full + "\n\n" + msg).strip()
+                        yield sse("error", {"message": msg})
+                elif not got:
+                    msg = f"调用失败：{fail_msg}"
                     full = (full + "\n\n" + msg).strip()
                     yield sse("error", {"message": msg})
-            elif not got:
-                msg = f"调用失败：{fail_msg}"
-                full = (full + "\n\n" + msg).strip()
-                yield sse("error", {"message": msg})
-        _ameta = json.dumps({"reasoning": reasoning[:30000]}, ensure_ascii=False) if reasoning else "{}"
+        _meta_obj = {}
+        if reasoning:
+            _meta_obj["reasoning"] = reasoning[:30000]
+        if _use_tools and isinstance(_fin, dict) and _fin.get("tool_log"):
+            _meta_obj["tool_log"] = _fin.get("tool_log")[:40]
+        _ameta = json.dumps(_meta_obj, ensure_ascii=False) if _meta_obj else "{}"
         if db.one("SELECT id FROM conversations WHERE id=?", (cid,)):
             _am = int(time.time() * 1000)
             db.execute("INSERT INTO messages(id,conversation_id,role,content,meta,created_at) VALUES(?,?,?,?,?,?)",

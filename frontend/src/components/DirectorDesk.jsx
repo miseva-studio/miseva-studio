@@ -304,6 +304,37 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     setTakeOpen(prev => { if (keepTakeRef.current) { keepTakeRef.current = false; return true } return false })
   }, [seg?.id, curShotId])
 
+  /* ---------- 外部（剧本医生工具箱）动作联动：切段 / 提示词写回 / 参数调整 ---------- */
+  useEffect(() => {
+    const onSel = (e) => {
+      const gid = (e && e.detail && e.detail.segmentId) || ''
+      if (!gid) return
+      const hit = segList.find(x => x.id === gid)
+      if (hit) { setSelId(gid); toast(`已切到第 ${String(hit.idx || '').padStart(2, '0')} 段 · ${hit.title || ''}`) }
+    }
+    const onPrompt = (e) => {
+      const d = (e && e.detail) || {}
+      if (!d.shotId || d.shotId !== (curShot?.id || '')) return
+      setPrompt(String(d.prompt || '')); setPromptSid(d.shotId); setSaveSt('saved'); setLang('en'); setCnText(''); pendingRef.current = null
+      refreshVersionFlag(d.shotId)
+    }
+    const onParams = (e) => {
+      const d = (e && e.detail) || {}
+      if (!d.shotId || d.shotId !== (curShot?.id || '')) return
+      const part = (d.params && typeof d.params === 'object') ? d.params : {}
+      if (!Object.keys(part).length) return
+      setParams(prev => { const nx = { ...prev, ...part }; paramsRef.current = nx; return nx })
+    }
+    window.addEventListener('aistudio:dd-select-seg', onSel)
+    window.addEventListener('aistudio:dd-prompt-applied', onPrompt)
+    window.addEventListener('aistudio:dd-params-applied', onParams)
+    return () => {
+      window.removeEventListener('aistudio:dd-select-seg', onSel)
+      window.removeEventListener('aistudio:dd-prompt-applied', onPrompt)
+      window.removeEventListener('aistudio:dd-params-applied', onParams)
+    }
+  }, [segList, curShot?.id])
+
   /* ---------- 初始化当前镜头参数 / 槽位 / 中文对照 ---------- */
   useEffect(() => {
     const sid = curShot?.id || ''

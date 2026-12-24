@@ -1,0 +1,24 @@
+/* 剧本医生 · 多轮 + 工具箱（步骤回执 / 联网开关） */
+.scr-agent-tool-tag{font-style:normal;font-size:10px;font-weight:600;padding:1px 6px;border-radius:999px;background:rgba(76,141,255,.16);border:1px solid rgba(76,141,255,.32);color:#9fc9ff;vertical-align:1px;margin-left:4px}
+.scr-tool-steps{display:flex;flex-direction:column;gap:3px;margin:0 0 5px}
+.scr-tool-step{display:flex;align-items:flex-start;gap:5px;font-size:11px;line-height:1.5;color:#8fa4c4;background:rgba(76,141,255,.07);border:1px solid rgba(76,141,255,.18);border-radius:7px;padding:3px 7px;word-break:break-word}
+.scr-tool-step i{font-style:normal;flex:none;color:#7fb2ff}
+.scr-tool-step.ok i{color:#3ee0a0}
+.scr-tool-step b{font-weight:600;color:#cfe3ff;flex:none}
+.scr-tool-step span{min-width:0;flex:1 1 auto}
+.scr-tool-step.bad{color:#ffb4b4;background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.3)}
+.scr-tool-step.bad i{color:#ff8a8a}
+.scr-tool-step.bad b{color:#ffc9c9}
+.sbx-as-wrap{display:flex;flex-direction:column;gap:5px}
+.scr-web-row{display:flex;align-items:center;gap:6px;padding:0 2px;min-height:22px}
+.scr-web-chip{display:inline-flex;align-items:center;gap:4px;flex:none;border:1px solid #263149;background:#121622;color:#8ea3c4;border-radius:999px;padding:2px 9px;font-size:11px;line-height:1.5;cursor:pointer;white-space:nowrap}
+.scr-web-chip:hover{border-color:#3a4d78;color:#cfe3ff}
+.scr-web-chip.on{background:rgba(76,141,255,.18);border-color:rgba(76,141,255,.6);color:#dbe9ff}
+.scr-web-hint{font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+body.light .scr-agent-tool-tag{background:#e3edff;border-color:#b9d0fb;color:#1b4fd1}
+body.light .scr-tool-step{background:#eef4ff;border-color:#d4e2fb;color:#4c5b73}
+body.light .scr-tool-step b{color:#1b4fd1}
+body.light .scr-tool-step.bad{background:#fff0f0;border-color:#f5c2c2;color:#b33}
+body.light .scr-tool-step.bad b{color:#b33}
+body.light .scr-web-chip{background:#f3f6fc;border-color:#dbe2ef;color:#566176}
+body.light .scr-web-chip.on{background:#e3edff;border-color:#7aa8ff;color:#1b4fd1}
