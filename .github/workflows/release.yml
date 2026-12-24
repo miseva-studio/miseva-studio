@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build package and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          VERSION="${GITHUB_REF_NAME#v}"
+          cat > /tmp/notes.txt <<'EOF'
+          觅映 Miseva 1.1 更新内容：
+          - 服务注册表：新增导出 JSON 清单（密钥脱敏、零回显）
+          - 交付：支持按当前筛选只串接 / 混音选中段；预检与确认弹窗新增可折叠段清单、缩略图、点击定位高亮、风险详情
+          - 提示词：交付行新增「提示词」按钮与右侧抽屉（查看/编辑、规则检查、一键修正、历史版本恢复）
+          - 页签排序：短剧工作室 / 后期工作台 / 项目系统 / 画布 / 素材库按项目记忆；支持导出全部 / 仅当前项目 / 导入、多选复制、记住勾选、只选有内容；素材库视图与类型筛选按项目记忆
+          - 更新弹窗：移除无用的更新源高级设置
+          - 本机 ComfyUI：兼容 0.50.0 版本切换（重载 supervisord、pip 源回退）
+          EOF
+          NOTES="$(cat /tmp/notes.txt)"
+          python3 deploy/make_release.py --version "$VERSION" --title "觅映 Miseva $VERSION" --notes "$NOTES" --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" --out "release/$VERSION" --source .
+          ls -lh "release/$VERSION"
+          gh release create "$GITHUB_REF_NAME" "release/$VERSION/aistudio-$VERSION.tgz" "release/$VERSION/update-manifest.json" --title "觅映 Miseva $VERSION" --notes "$NOTES" --verify-tag
