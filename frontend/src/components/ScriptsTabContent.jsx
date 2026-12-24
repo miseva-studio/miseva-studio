@@ -4,11 +4,13 @@ import PlanHub from './PlanHub.jsx'
 import DirectorDesk from './DirectorDesk.jsx'
 import LinkPreviewModal from './LinkPreviewModal.jsx'
 import SegmentArchives from './SegmentArchives.jsx'
+import ReviewPanel from './ReviewPanel.jsx'
 import { get, post, patch } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
 import { stripEpTitle, epTitle } from '../hooks/useScriptsStudio.js'
 import '../autoBoard.css'
+import '../review.css'
 
 const shotChosen = (s) => {
   try {
@@ -240,14 +242,17 @@ function DeliverShot({ s, pad2, assets }) {
 function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload, pid }) {
   const [busy, setBusy] = useState('')
   const [sel, setSel] = useState([])
+  const [rev, setRev] = useState(null)
   const P = (s) => { try { return typeof s.params === 'string' ? JSON.parse(s.params || '{}') : (s.params || {}) } catch (e) { return {} } }
-  const stats = { total: myShots.length, accepted: 0, pending: 0, rework: 0, chosen: 0 }
+  const isNewPending = (p) => !!(p.review === 'accepted' && p.chosenTakeId && p.reviewedTakeId && p.reviewedTakeId !== p.chosenTakeId)
+  const stats = { total: myShots.length, accepted: 0, pending: 0, rework: 0, chosen: 0, newPending: 0 }
   myShots.forEach(s => {
     const p = P(s); const rv = p.review || 'pending'
     if (rv === 'accepted') stats.accepted += 1
     else if (rv === 'rework') stats.rework += 1
     else stats.pending += 1
     if (p.chosenTakeId) stats.chosen += 1
+    if (isNewPending(p)) stats.newPending += 1
   })
   const selSet = new Set(sel)
   const toggleSel = (id) => setSel(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])
@@ -266,13 +271,12 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     } catch (e) { toast('批量审核失败：' + (e.message || e)) }
     finally { setBusy('') }
   }
-  const setReview = async (s, state) => {
+  const decideQuick = async (s, decision) => {
     if (busy) return
     setBusy('rv:' + s.id)
     try {
-      const p = { ...P(s), review: state, reviewAt: state === 'accepted' ? Date.now() : 0 }
-      await patch('/api/shots/' + encodeURIComponent(s.id), { params: p })
-      toast(state === 'accepted' ? '已通过本段审核' : state === 'rework' ? '已退回返工' : '已恢复为待审核')
+      await post(`/api/shots/${encodeURIComponent(s.id)}/review/decision`, { decision })
+      toast(decision === 'accepted' ? '已通过本段审核' : '已恢复为待审核')
       if (reload) await reload()
     } catch (e) { toast('操作失败：' + (e.message || e)) }
     finally { setBusy('') }
@@ -280,6 +284,10 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const openSeg = (s) => {
     try { if (s.segment_id) localStorage.setItem('aistudio_dd_seg', s.segment_id) } catch (e) {}
     setTab('director')
+  }
+  const openReview = (s, rework = false) => {
+    const i = myShots.findIndex(x => x.id === s.id)
+    setRev({ idx: i >= 0 ? i : 0, rework: !!rework })
   }
   const doConcat = async (onlyAccepted) => {
     if (!cur || !cur.id) return
@@ -313,15 +321,30 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const exportLedger = (kind) => {
     const data = myShots.map((s, i) => {
       const p = P(s)
-      return { idx: s.idx || i + 1, title: s.title || '', duration: s.duration || '', review: p.review || 'pending', locked: !!s.prompt_locked, prompt_stale: s.prompt_stale || '', video_stale: s.video_stale || '', chosenTakeId: p.chosenTakeId || '', status: s.status || '', prompt_chars: String(s.prompt || '').length }
+      return {
+        idx: s.idx || i + 1, title: s.title || '', duration: s.duration || '', review: p.review || 'pending',
+        new_version_pending: isNewPending(p), rework_reason: p.reworkReason || '',
+        review_notes: Array.isArray(p.reviewNotes) ? p.reviewNotes : [],
+        locked: !!s.prompt_locked, prompt_stale: s.prompt_stale || '', video_stale: s.video_stale || '',
+        chosenTakeId: p.chosenTakeId || '', reviewedTakeId: p.reviewedTakeId || '', status: s.status || '', prompt_chars: String(s.prompt || '').length,
+      }
     })
     const payload = { project: pid || '', script: (cur && cur.title) || '', exported_at: new Date().toISOString(), stats, shots: data }
     const text = kind === 'json' ? JSON.stringify(payload, null, 2) : [
       `${(cur && cur.title) || '本集'} · 交付台账`, `导出时间：${new Date().toLocaleString()}`,
-      `段落 ${stats.total} · 已通过 ${stats.accepted} · 待审核 ${stats.pending} · 需返工 ${stats.rework} · 已采用成片 ${stats.chosen}`, '',
+      `段落 ${stats.total} · 已通过 ${stats.accepted} · 待审核 ${stats.pending} · 需返工 ${stats.rework} · 新版待复核 ${stats.newPending} · 已采用成片 ${stats.chosen}`, '',
       ...myShots.map((s, i) => {
         const p = P(s); const rv = p.review === 'accepted' ? '已通过' : p.review === 'rework' ? '需返工' : '待审核'
-        return `【${String(s.idx || i + 1).padStart(2, '0')}】${s.title || ''} · ${s.duration || '—'}s · ${rv} · ${p.chosenTakeId ? '已采用成片' : '未采用成片'}${s.prompt_stale ? ' · 提示词待更新' : ''}${s.video_stale ? ' · 视频需更新' : ''}`
+        const notes = Array.isArray(p.reviewNotes) ? p.reviewNotes : []
+        const tail = [
+          p.chosenTakeId ? '已采用成片' : '未采用成片',
+          isNewPending(p) ? '新版待复核' : '',
+          notes.length ? `问题标注 ${notes.length} 条` : '',
+          p.reworkReason ? `返工原因：${p.reworkReason}` : '',
+          s.prompt_stale ? '提示词待更新' : '', s.video_stale ? '视频需更新' : '',
+        ].filter(Boolean).join(' · ')
+        const noteLines = notes.map(n => `    · [${n.kind === 'visual' ? '画面' : n.kind === 'subtitle' ? '字幕' : '声音'}] ${String(n.at || 0).toFixed(1)}s ${n.text}`)
+        return [`【${String(s.idx || i + 1).padStart(2, '0')}】${s.title || ''} · ${s.duration || '—'}s · ${rv} · ${tail}`, ...noteLines].join('\n')
       }),
     ].join('\n')
     const blob = new Blob([text], { type: kind === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' })
@@ -351,11 +374,14 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
         <span className="scr-dstat ok">已通过 <b>{stats.accepted}</b></span>
         <span className="scr-dstat warn">待审核 <b>{stats.pending}</b></span>
         <span className="scr-dstat bad">需返工 <b>{stats.rework}</b></span>
+        {stats.newPending ? <span className="scr-dstat bad" title="审核通过之后采用成片又换了新版本，需要复看核对">新版待复核 <b>{stats.newPending}</b></span> : null}
         <span className="scr-dstat">已采用成片 <b>{stats.chosen}</b></span>
       </div>
       <div className="scr-deliver-list">
         {myShots.map((s, i) => {
           const p = P(s); const rv = p.review || 'pending'; const chosen = !!p.chosenTakeId
+          const np = isNewPending(p)
+          const notes = Array.isArray(p.reviewNotes) ? p.reviewNotes : []
           return (
             <div key={s.id} className="scr-deliver-row">
               <div className="scr-deliver-th"><DeliverShot s={s} pad2={pad2} assets={assets} /></div>
@@ -364,21 +390,29 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
                 <div className="scr-deliver-tags">
                   <span className={'scr-dtag ' + (rv === 'accepted' ? 'ok' : rv === 'rework' ? 'bad' : 'warn')}>{rv === 'accepted' ? '已通过' : rv === 'rework' ? '需返工' : '待审核'}</span>
                   <span className={'scr-dtag ' + (chosen ? 'ok' : '')}>{chosen ? '已采用成片' : '未采用成片'}</span>
+                  {np ? <span className="scr-dtag bad" title="审核通过后采用成片已换新版，需复看核对">新版待复核</span> : null}
+                  {notes.length ? <span className="scr-dtag warn" title="本段问题标注数">{`问题 ${notes.length}`}</span> : null}
                   {s.prompt_stale ? <span className="scr-dtag warn" title={s.prompt_stale}>提示词待更新</span> : null}
                   {s.video_stale ? <span className="scr-dtag warn" title={s.video_stale}>视频需更新</span> : null}
                 </div>
+                {rv === 'rework' && p.reworkReason ? <div className="scr-deliver-reason" title={p.reworkReason}>返工原因：{p.reworkReason}</div> : null}
               </div>
               <div className="scr-deliver-ops">
                 <label className="scr-dchk" title="选中本段用于批量审核"><input type="checkbox" checked={selSet.has(s.id)} onChange={() => toggleSel(s.id)} /><span>选</span></label>
+                <button className={'sbx-btn' + (np ? ' primary' : '')} onClick={() => openReview(s, false)} title="打开审片：播放成片、逐秒记问题、对白核对、通过/返工">{np ? '复看新版' : '审片'}</button>
                 <button className="sbx-btn" onClick={() => openSeg(s)} title="打开该段到导演台">打开该段</button>
-                {rv !== 'accepted' && chosen ? <button className="sbx-btn primary" disabled={busy === 'rv:' + s.id} onClick={() => setReview(s, 'accepted')} title="有成片后通过审核">通过</button> : null}
-                {rv === 'accepted' ? <button className="sbx-btn" disabled={busy === 'rv:' + s.id} onClick={() => setReview(s, 'pending')}>撤回通过</button> : null}
-                {rv !== 'rework' ? <button className="sbx-btn danger" disabled={busy === 'rv:' + s.id} onClick={() => setReview(s, 'rework')} title="标记需返工；改完再重新审核">退回返工</button> : <button className="sbx-btn" disabled={busy === 'rv:' + s.id} onClick={() => setReview(s, 'pending')}>取消返工</button>}
+                {rv !== 'accepted' && chosen ? <button className="sbx-btn primary" disabled={busy === 'rv:' + s.id} onClick={() => decideQuick(s, 'accepted')} title="有成片后通过审核">通过</button> : null}
+                {rv === 'accepted' ? <button className="sbx-btn" disabled={busy === 'rv:' + s.id} onClick={() => decideQuick(s, 'pending')}>撤回通过</button> : null}
+                {rv !== 'rework' ? <button className="sbx-btn danger" disabled={busy === 'rv:' + s.id} onClick={() => openReview(s, true)} title="打开审片并写下要改的问题，退回返工">需返工</button> : <button className="sbx-btn" disabled={busy === 'rv:' + s.id} onClick={() => decideQuick(s, 'pending')}>取消返工</button>}
               </div>
             </div>
           )
         })}
       </div>
+      {rev && (
+        <ReviewPanel shots={myShots} startIndex={rev.idx} startRework={rev.rework} pid={pid} pad2={pad2}
+          onClose={() => setRev(null)} onChanged={() => { if (reload) reload() }} />
+      )}
     </div>
   )
 }

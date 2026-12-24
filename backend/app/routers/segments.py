@@ -1278,6 +1278,19 @@ async def batch_review(sid: str, req: Request):
             continue
         p["review"] = state
         p["reviewAt"] = int(time.time() * 1000) if state == "accepted" else 0
+        if state == "accepted":
+            _tid = str(p.get("chosenTakeId") or "")
+            if not _tid:
+                _tr = db.query("SELECT id FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY updated_at DESC LIMIT 1", (s["id"],)) or []
+                _tid = str((_tr[0] if _tr else {}).get("id") or "")
+            p["reviewedTakeId"] = _tid
+            p["reviewedAt"] = p["reviewAt"]
+            p["reworkReason"] = ""
+        else:
+            if state == "pending":
+                p["reviewedTakeId"] = ""
+                p["reviewedAt"] = 0
+            p["reworkReason"] = ""
         db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(p, ensure_ascii=False), s["id"]))
         done += 1
     return {"ok": True, "updated": done, "skipped": skipped}

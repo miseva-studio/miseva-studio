@@ -1043,7 +1043,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const resetParams = async () => {
     const ok = remOn('changes') ? await uiConfirm('恢复当前工作流的默认参数？\n本段的模型 / 分辨率 / 时长 / 种子等参数会恢复到默认值（提示词、审核、锁稿与备注保留）。', '恢复默认') : true
     if (!ok) return
-    const keep = { review: paramsRef.current.review, reviewAt: paramsRef.current.reviewAt, lockedPrompt: paramsRef.current.lockedPrompt, notes: paramsRef.current.notes }
+    const keep = { review: paramsRef.current.review, reviewAt: paramsRef.current.reviewAt, reviewedTakeId: paramsRef.current.reviewedTakeId, reviewedAt: paramsRef.current.reviewedAt, reworkReason: paramsRef.current.reworkReason, reviewNotes: paramsRef.current.reviewNotes, lockedPrompt: paramsRef.current.lockedPrompt, notes: paramsRef.current.notes }
     updateParams({ ...DEF_PARAMS, ...keep })
     toast('已恢复默认参数')
   }
@@ -1051,6 +1051,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const reviewState = params.review === 'accepted' ? 'accepted' : 'pending'
   const reviewRework = params.review === 'rework'
   const lockStale = !!locked && !!params.lockedPrompt && String(params.lockedPrompt) !== String(prompt || '')
+  const newTakePending = !!(reviewState === 'accepted' && params.reviewedTakeId && chosenTake && chosenTake.id !== params.reviewedTakeId)
   const markReview = async (state) => {
     if (!curShot) return toast('当前段还没有对应分镜镜头')
     if (state === 'accepted') {
@@ -1061,7 +1062,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     }
     setReviewBusy(true)
     try {
-      updateParams({ review: state, reviewAt: state === 'accepted' ? Date.now() : 0 })
+      updateParams({ review: state, reviewAt: state === 'accepted' ? Date.now() : 0, reviewedTakeId: state === 'accepted' ? ((chosenTake && chosenTake.id) || paramsRef.current.chosenTakeId || '') : '', reviewedAt: state === 'accepted' ? Date.now() : 0, reworkReason: '' })
       toast(state === 'accepted' ? '已通过本段审核' : '已撤回通过，恢复为待审核')
     } finally { setReviewBusy(false) }
   }
@@ -1522,6 +1523,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           <span className="dd-top-title" title={'第' + epInfo.epNo + '集 · 第' + segNo + '段 · ' + segmentTitle}>第{epInfo.epNo}集 · 第{segNo}段 · {segmentTitle}</span>
           <span className={'dd-chip ' + (videoState === 'done' ? 'ok' : videoState === 'generating' ? 'run' : videoState === 'failed' ? 'bad' : '')}>{vLabel}</span>
           <span className={'dd-chip ' + (reviewRework ? 'bad' : reviewState === 'accepted' ? 'ok' : 'run')}>{reviewRework ? '需返工' : (reviewState === 'accepted' ? '✓ 已通过' : '待审核')}</span>
+          {newTakePending ? <span className="dd-chip warn" title="审核通过后采用成片换了新版本；请到「审片与交付」复看新版并核对，或撤回通过">新版待复核</span> : null}
           {curShot && curShot.prompt_stale ? <span className="dd-chip warn" title={curShot.prompt_stale || '提示词待更新，请重新生成'}>{'提示词待更新'}</span> : null}
           {curShot && curShot.video_stale && (takes.items || []).length ? <span className="dd-chip warn" title={curShot.video_stale || '视频需更新，请重新生成'}>{'视频需更新'}</span> : null}
           {lockStale && <><span className="dd-chip bad" title="锁稿之后提示词又被修改，请更新锁稿或解除锁定">锁稿已变更</span><button className="dd-mini-btn" onClick={ackLock}>更新锁稿</button></>}
