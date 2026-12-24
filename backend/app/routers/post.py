@@ -1,0 +1,551 @@
+"""后期工作台：逐句配音录音、字幕、配乐/环境音、整集连续配乐、批量套用、按后期设置导出整集 SRT。
+
+数据只写 shots.params.post 与 settings post_<pid>；上传的配音文件保存在 data/assets/post/<shot_id>/ 下。
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+
+from .. import config as cfg, db
+from . import review as rv
+
+router = APIRouter()
+
+AUDIO_EXT = (".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac", ".opus", ".webm")
+MAX_UPLOAD = 30 * 1024 * 1024
+MEDIA_KINDS = ("music", "ambience")
+TONE_OPTIONS = ["", "平静", "疑问", "质问", "坚定", "严肃", "愤怒", "激动", "惊讶", "恐惧", "紧张", "犹豫", "无奈", "悲伤", "温柔", "低语", "轻快", "冷淡", "嘲讽"]
+
+
+def _shot(sid):
+    s = db.one("SELECT * FROM shots WHERE id=?", (sid,))
+    if not s:
+        raise HTTPException(404, "镜头不存在")
+    return s
+
+
+def _params(shot):
+    try:
+        p = json.loads(shot.get("params") or "{}")
+    except Exception:
+        p = {}
+    return p if isinstance(p, dict) else {}
+
+
+def _save_params(sid, p):
+    db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(p, ensure_ascii=False), sid))
+
+
+def _post_of(p):
+    post = p.get("post") if isinstance(p.get("post"), dict) else {}
+    return dict(post)
+
+
+def _proj_post(pid):
+    v = db.get_setting("post_" + str(pid or ""), {}) or {}
+    if not isinstance(v, dict):
+        v = {}
+    return {"music": _clean_media(v.get("music"), project=None), "ambience": _clean_media(v.get("ambience"), project=None)}
+
+
+def _audio_assets(pid, limit=80):
+    try:
+        rows = db.query(
+            "SELECT id,name,kind,path,meta,created_at FROM assets WHERE (project_id=? OR IFNULL(project_id,'')='') ORDER BY created_at DESC LIMIT 400",
+            (pid or "",)) or []
+    except Exception:
+        rows = []
+    out = []
+    for r in rows:
+        k = str(r.get("kind") or "").lower()
+        path = str(r.get("path") or "")
+        low = path.lower()
+        if k in ("audio", "aud", "voice", "tts", "music", "sfx") or low.endswith(AUDIO_EXT):
+            if not path:
+                continue
+            out.append({"id": r.get("id"), "name": r.get("name") or path.split("/")[-1], "url": "/media/" + path.lstrip("/"), "kind": k or "audio"})
+    return out[:limit]
+
+
+def _audio_asset(aid):
+    if not aid:
+        return None
+    a = db.one("SELECT id,name,kind,path FROM assets WHERE id=?", (aid,))
+    if not a or not str(a.get("path") or "").strip():
+        return None
+    return {"assetId": a.get("id"), "name": a.get("name") or str(a.get("path")).split("/")[-1], "url": "/media/" + str(a.get("path")).lstrip("/")}
+
+
+def _clean_media(raw, project=None):
+    raw = raw if isinstance(raw, dict) else {}
+    out = {
+        "enabled": bool(raw.get("enabled")),
+        "prompt": str(raw.get("prompt") or "")[:1000],
+        "assetId": str(raw.get("assetId") or "")[:40],
+        "name": str(raw.get("name") or "")[:120],
+        "url": str(raw.get("url") or "")[:600],
+    }
+    if raw.get("mode") in ("follow", "custom"):
+        out["mode"] = raw.get("mode")
+    return out
+
+
+def _apply_asset(block, b):
+    """b 里给了 assetId 时回填 name/url；传空串清除。"""
+    if "assetId" in b:
+        aid = str(b.get("assetId") or "").strip()
+        if not aid:
+            block["assetId"] = ""
+            block["name"] = ""
+            block["url"] = ""
+        else:
+            a = _audio_asset(aid)
+            if not a:
+                raise HTTPException(400, "素材库里找不到这个音频素材")
+            block["assetId"] = a["assetId"]
+            block["name"] = a["name"]
+            block["url"] = a["url"]
+    return block
+
+
+def _merge_media(cur, patch):
+    cur = _clean_media(cur)
+    b = patch if isinstance(patch, dict) else {}
+    block = dict(cur)
+    if "mode" in b and b.get("mode") in ("follow", "custom"):
+        block["mode"] = b.get("mode")
+    if "enabled" in b:
+        block["enabled"] = bool(b.get("enabled"))
+    if "prompt" in b:
+        block["prompt"] = str(b.get("prompt") or "")[:1000]
+    block = _apply_asset(block, b)
+    block.pop("mode", None) if block.get("mode") not in ("follow", "custom") else None
+    if "mode" not in block:
+        block["mode"] = cur.get("mode") or "follow"
+    return block
+
+
+def _media_effective(kind, own, proj):
+    own_c = _clean_media(own)
+    mode = own_c.get("mode") if own_c.get("mode") in ("follow", "custom") else "follow"
+    pj = _clean_media((proj or {}).get(kind))
+    src = own_c if mode == "custom" else pj
+    return {
+        "mode": mode, "enabled": bool(src.get("enabled")), "prompt": str(src.get("prompt") or ""),
+        "assetId": str(src.get("assetId") or ""), "name": str(src.get("name") or ""), "url": str(src.get("url") or ""),
+        "own": own_c, "project": pj,
+    }
+
+
+def _voice_of(post):
+    v = post.get("voice") if isinstance(post.get("voice"), dict) else {}
+    out = {}
+    for k, x in v.items():
+        if isinstance(x, dict) and (x.get("url") or x.get("assetId")):
+            out[str(k)] = {
+                "url": str(x.get("url") or "")[:600], "name": str(x.get("name") or "")[:120],
+                "assetId": str(x.get("assetId") or "")[:40], "file": str(x.get("file") or "")[:300],
+                "dur": float(x.get("dur") or 0), "at": int(x.get("at") or 0),
+            }
+    return out
+
+
+def _auto_subtitle_lines(shot, p, dlg=None):
+    dlg = dlg or rv._dialogue_view(shot, p)
+    dur = float(dlg.get("duration") or 0)
+    speak = [l for l in dlg.get("lines") or [] if l.get("speak")]
+    if not speak:
+        return []
+    total = sum(float(l.get("est") or 0) for l in speak) or 1.0
+    scale = (dur * 0.98 / total) if (dur > 0 and total > dur) else 1.0
+    cur = 0.0
+    out = []
+    for l in speak:
+        d = max(0.4, float(l.get("est") or 0) * scale)
+        st = round(cur, 2)
+        en = round(cur + d, 2)
+        cur += d
+        out.append({"idx": l.get("idx"), "speaker": l.get("speaker") or "", "kind": l.get("kind") or "on", "text": l.get("text") or "", "start": st, "end": en})
+    return out
+
+
+def _clean_sub_lines(lines, dur=0.0):
+    out = []
+    if not isinstance(lines, list):
+        return out
+    for i, x in enumerate(lines[:60]):
+        if not isinstance(x, dict):
+            continue
+        txt = str(x.get("text") or "").strip()[:200]
+        if not txt:
+            continue
+        try:
+            st = max(0.0, float(x.get("start") or 0))
+            en = max(st + 0.1, float(x.get("end") or (st + 1.0)))
+        except Exception:
+            st, en = 0.0, 1.0
+        if dur > 0:
+            st = min(st, max(0.0, dur - 0.1))
+            en = min(en, dur)
+        out.append({"idx": int(x.get("idx") if str(x.get("idx", "")).isdigit() else i), "speaker": str(x.get("speaker") or "")[:24],
+                    "kind": str(x.get("kind") or "on")[:12], "text": txt, "start": round(st, 2), "end": round(max(en, st + 0.1), 2)})
+    out.sort(key=lambda x: (x["start"], x["idx"]))
+    return out
+
+
+def _shot_view(shot):
+    p = _params(shot)
+    post = _post_of(p)
+    pid = shot.get("project_id") or ""
+    dlg = rv._dialogue_view(shot, p)
+    dur = float(dlg.get("duration") or 0)
+    voices = _voice_of(post)
+    lines = []
+    for l in dlg.get("lines") or []:
+        v = voices.get(str(l["idx"])) or {}
+        lines.append({**l, "voice": v})
+    auto = _auto_subtitle_lines(shot, p, dlg)
+    sub_saved = post.get("subtitle") if isinstance(post.get("subtitle"), dict) else {}
+    sub_mode = sub_saved.get("mode") if sub_saved.get("mode") in ("auto", "custom", "off") else "auto"
+    saved_lines = _clean_sub_lines(sub_saved.get("lines"), dur) if sub_saved.get("lines") else []
+    if sub_mode == "off":
+        eff_lines = []
+    elif sub_mode in ("auto", "custom") and saved_lines:
+        eff_lines = saved_lines
+    else:
+        eff_lines = auto
+    proj = _proj_post(pid)
+    chosen = rv._chosen(shot.get("id"))
+    return {
+        "shot_id": shot.get("id"), "project_id": pid, "script_id": shot.get("script_id") or "", "idx": shot.get("idx"),
+        "title": shot.get("title") or "", "duration": dur,
+        "has_video": bool(chosen), "chosen_number": (chosen or {}).get("number") or 0,
+        "dialogue": {"lines": lines, "total_est": dlg.get("total_est"), "over_by": dlg.get("over_by"), "overflow": dlg.get("overflow"),
+                     "kinds": dlg.get("kinds"), "duration": dur},
+        "auto_subtitle": auto,
+        "subtitle": {"mode": sub_mode, "lines": eff_lines, "saved": bool(saved_lines), "saved_lines": saved_lines, "count": len(eff_lines)},
+        "music": _media_effective("music", post.get("music"), proj),
+        "ambience": _media_effective("ambience", post.get("ambience"), proj),
+        "project_post": proj,
+        "audio_assets": _audio_assets(pid),
+        "tone_options": TONE_OPTIONS,
+    }
+
+
+def _episode_view(sid):
+    sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
+    if not sc:
+        raise HTTPException(404, "剧本不存在")
+    pid = sc.get("project_id") or ""
+    proj = _proj_post(pid)
+    rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    shots = []
+    total = 0.0
+    for r in rows:
+        p = _params(r)
+        post = _post_of(p)
+        dlg = rv._dialogue_view(r, p)
+        dur = float(dlg.get("duration") or 0) or rv._parse_dur(r.get("duration")) or 5.0
+        total += dur
+        voices = _voice_of(post)
+        n_lines = len([l for l in dlg.get("lines") or [] if l.get("speak")])
+        voiced = len([k for k in voices if k in {str(l["idx"]) for l in (dlg.get("lines") or []) if l.get("speak")}])
+        sub_saved = post.get("subtitle") if isinstance(post.get("subtitle"), dict) else {}
+        sub_mode = sub_saved.get("mode") if sub_saved.get("mode") in ("auto", "custom", "off") else "auto"
+        auto = _auto_subtitle_lines(r, p, dlg)
+        saved_lines = _clean_sub_lines(sub_saved.get("lines"), dur) if sub_saved.get("lines") else []
+        sub_count = 0 if sub_mode == "off" else (len(saved_lines) if (sub_mode in ("auto", "custom") and saved_lines) else len(auto))
+        mu = _media_effective("music", post.get("music"), proj)
+        am = _media_effective("ambience", post.get("ambience"), proj)
+        ch = rv._chosen(r.get("id"))
+        shots.append({
+            "id": r.get("id"), "idx": r.get("idx") or (len(shots) + 1), "title": r.get("title") or "",
+            "duration": round(dur, 2), "dialogue_count": n_lines, "voiced_count": voiced,
+            "subtitle_mode": sub_mode, "subtitle_count": sub_count,
+            "music_on": bool(mu.get("enabled")), "music_mode": mu.get("mode"), "ambience_on": bool(am.get("enabled")), "ambience_mode": am.get("mode"),
+            "has_video": bool(ch), "review": str(p.get("review") or "pending"),
+        })
+    return {"script_id": sid, "project_id": pid, "title": sc.get("title") or "", "shots": shots,
+            "project_post": proj, "audio_assets": _audio_assets(pid), "total_duration": round(total, 2)}
+
+
+# ---------------- 读 ----------------
+@router.get("/api/scripts/{sid}/post")
+def script_post_get(sid: str):
+    return _episode_view(sid)
+
+
+@router.get("/api/shots/{sid}/post")
+def shot_post_get(sid: str):
+    return _shot_view(_shot(sid))
+
+
+@router.get("/api/projects/{pid}/post")
+def project_post_get(pid: str):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    return _proj_post(pid)
+
+
+# ---------------- 写：单段后期设置 ----------------
+@router.post("/api/shots/{sid}/post")
+async def shot_post_save(sid: str, req: Request):
+    shot = _shot(sid)
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    p = _params(shot)
+    post = _post_of(p)
+    if "music" in b or "ambience" in b:
+        for k in MEDIA_KINDS:
+            if isinstance(b.get(k), dict):
+                post[k] = _merge_media(post.get(k), b[k])
+    if "subtitle" in b and isinstance(b.get("subtitle"), dict):
+        sb = b["subtitle"]
+        cur = post.get("subtitle") if isinstance(post.get("subtitle"), dict) else {}
+        mode = sb.get("mode") if sb.get("mode") in ("auto", "custom", "off") else (cur.get("mode") or "auto")
+        dur = rv._parse_dur(shot.get("duration"))
+        if sb.get("lines") is not None:
+            lines = _clean_sub_lines(sb.get("lines"), dur)
+        else:
+            lines = cur.get("lines") if isinstance(cur.get("lines"), list) else []
+        if mode == "off":
+            lines = lines if sb.get("lines") is not None else []
+        post["subtitle"] = {"mode": mode, "lines": lines}
+    p["post"] = post
+    _save_params(sid, p)
+    return {"ok": True, **_shot_view(db.one("SELECT * FROM shots WHERE id=?", (sid,)))}
+
+
+# ---------------- 写：逐句配音（上传 / 素材库选 / 清除） ----------------
+def _probe_dur(path):
+    exe = shutil.which("ffprobe") or "/usr/bin/ffprobe"
+    try:
+        pr = subprocess.run([exe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
+        return round(float((pr.stdout or b"0").decode() or 0), 2)
+    except Exception:
+        return 0.0
+
+
+def _voice_dir(sid):
+    return os.path.join(cfg.ASSET_DIR, "post", sid)
+
+
+def _voice_rm_file(v):
+    f = str((v or {}).get("file") or "")
+    if f and f.startswith("post/"):
+        try:
+            fp = os.path.join(cfg.ASSET_DIR, f)
+            if os.path.isfile(fp):
+                os.remove(fp)
+        except Exception:
+            pass
+
+
+@router.post("/api/shots/{sid}/post/voice/upload")
+async def post_voice_upload(sid: str, file: UploadFile = File(...), idx: int = Form(0)):
+    shot = _shot(sid)
+    orig = os.path.basename(str(file.filename or "rec.mp3"))
+    ext = os.path.splitext(orig)[1].lower()
+    if ext not in AUDIO_EXT:
+        raise HTTPException(400, "只支持音频文件：" + " / ".join(AUDIO_EXT))
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "上传的音频是空文件")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(400, "音频文件不能超过 30 MB")
+    d = _voice_dir(sid)
+    os.makedirs(d, exist_ok=True)
+    name = "v_%d_%s%s" % (int(idx), db.uid()[:8], ext)
+    fp = os.path.join(d, name)
+    with open(fp, "wb") as f:
+        f.write(data)
+    rel = "post/%s/%s" % (sid, name)
+    dur = _probe_dur(fp)
+    p = _params(shot)
+    post = _post_of(p)
+    voices = post.get("voice") if isinstance(post.get("voice"), dict) else {}
+    old = voices.get(str(idx))
+    if isinstance(old, dict) and old.get("source") == "upload" and old.get("file") != rel:
+        _voice_rm_file(old)
+    voices[str(idx)] = {"file": rel, "url": "/media/" + rel, "name": orig[:120], "assetId": "", "dur": dur, "source": "upload", "at": int(time.time() * 1000)}
+    post["voice"] = voices
+    p["post"] = post
+    _save_params(sid, p)
+    return {"ok": True, "idx": int(idx), **_shot_view(db.one("SELECT * FROM shots WHERE id=?", (sid,)))}
+
+
+@router.post("/api/shots/{sid}/post/voice")
+async def post_voice_set(sid: str, req: Request):
+    shot = _shot(sid)
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    try:
+        idx = int(b.get("idx"))
+    except Exception:
+        raise HTTPException(400, "缺少台词序号 idx")
+    action = str(b.get("action") or "pick")
+    p = _params(shot)
+    post = _post_of(p)
+    voices = post.get("voice") if isinstance(post.get("voice"), dict) else {}
+    key = str(idx)
+    if action == "clear":
+        old = voices.pop(key, None)
+        if isinstance(old, dict):
+            _voice_rm_file(old)
+    elif action == "pick":
+        a = _audio_asset(str(b.get("asset_id") or b.get("assetId") or ""))
+        if not a:
+            raise HTTPException(400, "请选择一个素材库里的音频素材")
+        old = voices.get(key)
+        if isinstance(old, dict):
+            _voice_rm_file(old)
+        voices[key] = {"file": "", "url": a["url"], "name": a["name"], "assetId": a["assetId"], "dur": 0, "source": "asset", "at": int(time.time() * 1000)}
+    else:
+        raise HTTPException(400, "action 必须是 pick / clear")
+    post["voice"] = voices
+    p["post"] = post
+    _save_params(sid, p)
+    return {"ok": True, **_shot_view(db.one("SELECT * FROM shots WHERE id=?", (sid,)))}
+
+
+# ---------------- 整集 / 批量 ----------------
+@router.post("/api/projects/{pid}/post")
+async def project_post_save(pid: str, req: Request):
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    cur = _proj_post(pid)
+    for k in MEDIA_KINDS:
+        if isinstance(b.get(k), dict):
+            cur[k] = _merge_media(cur.get(k), b[k])
+    db.set_setting("post_" + pid, cur)
+    return {"ok": True, **cur}
+
+
+@router.post("/api/projects/{pid}/post/apply")
+async def project_post_apply(pid: str, req: Request):
+    """让目标段跟随整集设置：scope=all（全项目） | episode（指定集）；可只选 kind。"""
+    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
+        raise HTTPException(404, "项目不存在")
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    scope = str(b.get("scope") or "episode")
+    kinds = [k for k in (b.get("kinds") or list(MEDIA_KINDS)) if k in MEDIA_KINDS] or list(MEDIA_KINDS)
+    if scope == "all":
+        rows = db.query("SELECT * FROM shots WHERE project_id=?", (pid,)) or []
+    else:
+        sid = str(b.get("script_id") or "")
+        if not sid:
+            raise HTTPException(400, "缺少 script_id")
+        rows = db.query("SELECT * FROM shots WHERE project_id=? AND script_id=?", (pid, sid)) or []
+    n = 0
+    for r in rows:
+        p = _params(r)
+        post = _post_of(p)
+        for k in kinds:
+            m = _clean_media(post.get(k))
+            m["mode"] = "follow"
+            post[k] = m
+        p["post"] = post
+        _save_params(r["id"], p)
+        n += 1
+    return {"ok": True, "updated": n, "kinds": kinds}
+
+
+@router.post("/api/scripts/{sid}/post/batch")
+async def script_post_batch(sid: str, req: Request):
+    """批量：把配乐/环境音的提示词、开关、素材套用到选中段（设为本段自定义）。"""
+    if not db.one("SELECT id FROM scripts WHERE id=?", (sid,)):
+        raise HTTPException(404, "剧本不存在")
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    b = b if isinstance(b, dict) else {}
+    kind = str(b.get("kind") or "")
+    if kind not in MEDIA_KINDS:
+        raise HTTPException(400, "kind 必须是 music / ambience")
+    ids = [str(x) for x in (b.get("shot_ids") or []) if x]
+    patch = b.get("patch") if isinstance(b.get("patch"), dict) else {}
+    patch = {**patch, "mode": "custom"}
+    if ids:
+        q = ",".join("?" for _ in ids)
+        rows = db.query("SELECT * FROM shots WHERE script_id=? AND id IN (%s)" % q, (sid,) + tuple(ids)) or []
+    else:
+        rows = db.query("SELECT * FROM shots WHERE script_id=?", (sid,)) or []
+    n = 0
+    for r in rows:
+        p = _params(r)
+        post = _post_of(p)
+        post[kind] = _merge_media(post.get(kind), patch)
+        p["post"] = post
+        _save_params(r["id"], p)
+        n += 1
+    return {"ok": True, "updated": n, "kind": kind}
+
+
+# ---------------- 按后期设置导出整集 SRT ----------------
+def _fmt_srt(t):
+    ms = max(0, int(round(float(t) * 1000)))
+    h = ms // 3600000
+    m = (ms % 3600000) // 60000
+    s = (ms % 60000) // 1000
+    x = ms % 1000
+    return "%02d:%02d:%02d,%03d" % (h, m, s, x)
+
+
+@router.get("/api/scripts/{sid}/post/srt")
+def script_post_srt(sid: str):
+    sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
+    if not sc:
+        raise HTTPException(404, "剧本不存在")
+    rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    cursor = 0.0
+    idx = 0
+    out = []
+    segs = []
+    for r in rows:
+        p = _params(r)
+        post = _post_of(p)
+        dlg = rv._dialogue_view(r, p)
+        dur = float(dlg.get("duration") or 0) or rv._parse_dur(r.get("duration")) or 5.0
+        sub = post.get("subtitle") if isinstance(post.get("subtitle"), dict) else {}
+        mode = sub.get("mode") if sub.get("mode") in ("auto", "custom", "off") else "auto"
+        lines = []
+        if mode != "off":
+            saved = _clean_sub_lines(sub.get("lines"), dur) if sub.get("lines") else []
+            lines = saved if (mode in ("auto", "custom") and saved) else _auto_subtitle_lines(r, p, dlg)
+        for ln in lines:
+            st = cursor + max(0.0, float(ln.get("start") or 0))
+            en = cursor + min(dur, float(ln.get("end") or dur))
+            if en <= st:
+                continue
+            idx += 1
+            out += [str(idx), "%s --> %s" % (_fmt_srt(st), _fmt_srt(en)), str(ln.get("text") or ""), ""]
+        segs.append({"idx": r.get("idx"), "title": r.get("title") or "", "start": round(cursor, 2), "end": round(cursor + dur, 2), "cues": len(lines), "mode": mode})
+        cursor += dur
+    return {"srt": "\n".join(out), "count": idx, "duration": round(cursor, 2), "segments": segs}

@@ -5,12 +5,14 @@ import DirectorDesk from './DirectorDesk.jsx'
 import LinkPreviewModal from './LinkPreviewModal.jsx'
 import SegmentArchives from './SegmentArchives.jsx'
 import ReviewPanel from './ReviewPanel.jsx'
+import PostWorkbench from './PostWorkbench.jsx'
 import { get, post, patch } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
 import { stripEpTitle, epTitle } from '../hooks/useScriptsStudio.js'
 import '../autoBoard.css'
 import '../review.css'
+import '../post.css'
 
 const shotChosen = (s) => {
   try {
@@ -299,7 +301,19 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     } catch (e) { toast(e.message || '串接失败') }
     finally { setBusy('') }
   }
-  const exportSrt = () => {
+  const exportSrt = async () => {
+    if (!cur || !cur.id) return
+    try {
+      const r = await get(`/api/scripts/${encodeURIComponent(cur.id)}/post/srt`)
+      if (r && r.count > 0 && r.srt) {
+        const blob = new Blob([r.srt], { type: 'text/plain;charset=utf-8' })
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${(cur && cur.title) || '本集'}-字幕.srt`; a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 800)
+        toast(`已按后期设置导出字幕 SRT（${r.count} 条，总时长 ${r.duration}s）`)
+        return
+      }
+      if (r && r.count === 0) { toast('所有段都设为不加字幕，或本集没有可出声的台词；可到「后期工作台」调整字幕设置'); return }
+    } catch (e) { /* 回退到旧估算逻辑 */ }
     const fmt = (t) => {
       const ms = Math.max(0, Math.round(t * 1000))
       const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000), x = ms % 1000
@@ -577,6 +591,17 @@ export default function ScriptsTabContent(P) {
       return (
         <div className="scr-tabpane dd-tabpane">
           <DirectorDesk pid={pid} cur={cur} shots={myShots || []} assets={assets || []} scripts={list || []} open={open} reload={loadProjectData} setTab={setTab} />
+        </div>
+      )
+    }
+    if (tab === 'post') {
+      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
+      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
+      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
+      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      return (
+        <div className="scr-tabpane po-pane-host">
+          <PostWorkbench pid={pid} cur={cur} shots={myShots || []} assets={assets || []} pad2={pad2} setTab={setTab} reload={loadProjectData} />
         </div>
       )
     }

@@ -1,0 +1,507 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { get, post } from '../api.js'
+import { toast, uiConfirm } from '../ui.js'
+import '../post.css'
+
+/* 后期工作台：段列表 / 多段批量 + 逐句配音（上传录音或素材库音频）+ 字幕（按对白生成/自定义/不加）+ 配乐与环境音（跟随整集/本段自定义）+ 整集设置 + 时间轴。 */
+const enc = encodeURIComponent
+const FILTERS = [['all', '全部'], ['unvoiced', '缺配音'], ['nosub', '无字幕'], ['nomusic', '未开配乐'], ['noamb', '未开环境音']]
+const SUB_MODES = [['auto', '按对白生成'], ['custom', '自定义'], ['off', '本段不加字幕']]
+const MEDIA_LABEL = { music: '配乐', ambience: '环境音' }
+const RATE_OPTS = [[0, '正常'], [-20, '慢 (-20%)'], [-10, '稍慢 (-10%)'], [10, '稍快 (+10%)'], [20, '快 (+20%)']]
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100
+
+const mediaToDraft = (m) => {
+  if (!m) return { mode: 'follow', enabled: false, prompt: '', assetId: '' }
+  const src = m.mode === 'custom' ? m.own : m.project
+  return { mode: m.mode || 'follow', enabled: !!src.enabled, prompt: src.prompt || '', assetId: src.assetId || '' }
+}
+
+export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2, setTab, reload }) {
+  const sid = (cur && cur.id) || ''
+  const scriptShots = useMemo(() => (shots || []).filter(s => s && s.script_id === sid).sort((a, b) => (a.idx || 0) - (b.idx || 0)), [shots, sid])
+  const [ov, setOv] = useState(null)
+  const [selId, setSelId] = useState('')
+  const [view, setView] = useState(null)
+  const [subTab, setSubTab] = useState('dialogue')
+  const [filter, setFilter] = useState('all')
+  const [sel, setSel] = useState([])
+  const [busy, setBusy] = useState('')
+  const [subDraft, setSubDraft] = useState({ mode: 'auto', lines: [] })
+  const [mediaDraft, setMediaDraft] = useState({ music: { mode: 'follow', enabled: false, prompt: '', assetId: '' }, ambience: { mode: 'follow', enabled: false, prompt: '', assetId: '' } })
+  const [projDraft, setProjDraft] = useState({ music: { enabled: false, prompt: '', assetId: '' }, ambience: { enabled: false, prompt: '', assetId: '' } })
+  const fileRef = useRef(null)
+  const uploadIdx = useRef(0)
+
+  const applyView = (r) => {
+    if (!r || !r.shot_id) return
+    setView(r)
+    const lines = r.subtitle.mode === 'custom'
+      ? ((r.subtitle.saved_lines && r.subtitle.saved_lines.length) ? r.subtitle.saved_lines : r.auto_subtitle || [])
+      : (r.auto_subtitle || [])
+    setSubDraft({ mode: r.subtitle.mode, lines: (lines || []).map(x => ({ idx: x.idx, speaker: x.speaker || '', kind: x.kind || 'on', text: x.text || '', start: Number(x.start) || 0, end: Number(x.end) || 0 })) })
+    setMediaDraft({ music: mediaToDraft(r.music), ambience: mediaToDraft(r.ambience) })
+    const pp = r.project_post || {}
+    setProjDraft({
+      music: { enabled: !!(pp.music && pp.music.enabled), prompt: (pp.music && pp.music.prompt) || '', assetId: (pp.music && pp.music.assetId) || '' },
+      ambience: { enabled: !!(pp.ambience && pp.ambience.enabled), prompt: (pp.ambience && pp.ambience.prompt) || '', assetId: (pp.ambience && pp.ambience.assetId) || '' },
+    })
+  }
+
+  const loadOverview = async (autoPick = true) => {
+    if (!sid) return
+    try {
+      const r = await get(`/api/scripts/${enc(sid)}/post`)
+      setOv(r || null)
+      if (autoPick) {
+        const ids = ((r && r.shots) || []).map(x => x.id)
+        setSelId(prev => (prev && ids.includes(prev)) ? prev : (ids[0] || ''))
+      }
+    } catch (e) { toast('读取后期概览失败：' + (e.message || e)) }
+  }
+  const loadShot = async (id) => {
+    const target = id || selId
+    if (!target) { setView(null); return }
+    try { applyView(await get(`/api/shots/${enc(target)}/post`)) } catch (e) { setView(null); toast('读取本段后期设置失败：' + (e.message || e)) }
+  }
+  const refresh = async () => { await loadOverview(false); if (selId) await loadShot(selId) }
+
+  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); loadOverview(true) }, [sid])
+  useEffect(() => { if (selId) { loadShot(selId); setSubTab(prev => prev) } }, [selId])
+  useEffect(() => { setSel(v => v.filter(id => ((ov && ov.shots) || []).some(s => s.id === id))) }, [ov])
+
+  const list = (ov && ov.shots) || []
+  const filtered = useMemo(() => {
+    return list.filter(s => {
+      if (filter === 'unvoiced') return s.voiced_count < s.dialogue_count || (s.dialogue_count > 0 && s.voiced_count === 0)
+      if (filter === 'nosub') return s.subtitle_count === 0
+      if (filter === 'nomusic') return !s.music_on
+      if (filter === 'noamb') return !s.ambience_on
+      return true
+    })
+  }, [list, filter])
+  const selSet = new Set(sel)
+  const toggleSel = (id) => setSel(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id])
+  const allFilteredSel = filtered.length > 0 && filtered.every(s => selSet.has(s.id))
+  const idxInList = list.findIndex(s => s.id === selId)
+  const curMeta = list[idxInList >= 0 ? idxInList : 0] || null
+  const audioAssets = (view && view.audio_assets) || (ov && ov.audio_assets) || []
+  const stats = useMemo(() => {
+    const o = { segs: list.length, dc: 0, vc: 0, sub: 0, mus: 0, amb: 0 }
+    for (const s of list) { o.dc += s.dialogue_count || 0; o.vc += s.voiced_count || 0; if (s.subtitle_count > 0) o.sub += 1; if (s.music_on) o.mus += 1; if (s.ambience_on) o.amb += 1 }
+    return o
+  }, [list])
+
+  /* ---------- 对白 ---------- */
+  const patchLine = async (idx, patch) => {
+    if (!view) return
+    setView(v => v ? { ...v, dialogue: { ...v.dialogue, lines: v.dialogue.lines.map(l => l.idx === idx ? { ...l, ...patch } : l) } } : v)
+    try { await post(`/api/shots/${enc(view.shot_id)}/dialogue`, { meta: { [String(idx)]: patch } }); await refresh() }
+    catch (e) { toast('保存失败：' + (e.message || e)) }
+  }
+  const playVoice = (url) => { try { const a = new Audio(url); a.play().catch(() => toast('无法播放该音频')); } catch (e) { toast('无法播放该音频') } }
+  const onPickVoice = (idx) => { uploadIdx.current = idx; try { fileRef.current.value = '' } catch (e) {} if (fileRef.current) fileRef.current.click() }
+  const onVoiceFile = async (e) => {
+    const f = e.target.files && e.target.files[0]
+    if (!f || !view) return
+    const idx = uploadIdx.current
+    const fd = new FormData(); fd.append('file', f)
+    setBusy('voice' + idx)
+    try {
+      const r = await fetch(`/api/shots/${enc(view.shot_id)}/post/voice/upload?idx=${idx}`, { method: 'POST', body: fd })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status))
+      applyView(j); await loadOverview(false)
+      toast('已上传本句配音：' + f.name)
+    } catch (err) { toast('上传失败：' + (err.message || err)) } finally { setBusy('') }
+  }
+  const setVoice = async (idx, action, extra = {}) => {
+    if (!view) return
+    setBusy('voice' + idx)
+    try { const r = await post(`/api/shots/${enc(view.shot_id)}/post/voice`, { idx, action, ...extra }); applyView(r); await loadOverview(false); toast(action === 'clear' ? '已移除本句配音' : '已绑定素材库音频') }
+    catch (e) { toast('操作失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+
+  /* ---------- 字幕 ---------- */
+  const savePost = async (body, okMsg) => {
+    if (!view) return null
+    setBusy('save')
+    try {
+      const r = await post(`/api/shots/${enc(view.shot_id)}/post`, body)
+      applyView(r); await loadOverview(false)
+      if (okMsg) toast(okMsg)
+      return r
+    } catch (e) { toast('保存失败：' + (e.message || e)); return null } finally { setBusy('') }
+  }
+  const setSubMode = async (mode) => {
+    if (!view || busy) return
+    if (mode === 'custom') {
+      const src = (view.subtitle.saved_lines && view.subtitle.saved_lines.length) ? view.subtitle.saved_lines : (view.subtitle.mode === 'off' ? view.auto_subtitle : view.subtitle.lines)
+      const lines = (src && src.length ? src : view.auto_subtitle || []).map(x => ({ idx: x.idx, speaker: x.speaker || '', kind: x.kind || 'on', text: x.text || '', start: Number(x.start) || 0, end: Number(x.end) || 0 }))
+      await savePost({ subtitle: { mode: 'custom', lines } }, '已转为自定义字幕，可逐句调整时间与文本')
+    } else if (mode === 'auto') await savePost({ subtitle: { mode: 'auto' } }, '已按对白自动生成字幕')
+    else await savePost({ subtitle: { mode: 'off' } }, '本段已设为不加字幕')
+  }
+  const updSub = (i, patch) => setSubDraft(d => ({ ...d, lines: d.lines.map((x, k) => k === i ? { ...x, ...patch } : x) }))
+  const addSubRow = () => setSubDraft(d => {
+    const last = d.lines[d.lines.length - 1]
+    const st = last ? Number(last.end) || 0 : 0
+    return { ...d, lines: [...d.lines, { idx: 0, speaker: '', kind: 'on', text: '', start: st, end: round2(st + 1) }] }
+  })
+  const delSubRow = (i) => setSubDraft(d => ({ ...d, lines: d.lines.filter((_, k) => k !== i) }))
+  const saveSub = async () => {
+    const lines = subDraft.lines.filter(x => String(x.text || '').trim())
+    await savePost({ subtitle: { mode: 'custom', lines } }, '字幕已保存（' + lines.length + ' 条）')
+  }
+  const resetSubAuto = async () => {
+    if (!view) return
+    const lines = (view.auto_subtitle || []).map(x => ({ idx: x.idx, speaker: x.speaker || '', kind: x.kind || 'on', text: x.text || '', start: Number(x.start) || 0, end: Number(x.end) || 0 }))
+    setSubDraft({ mode: 'custom', lines })
+    await savePost({ subtitle: { mode: 'custom', lines } }, '已用对白自动时间轴重置自定义字幕')
+  }
+
+  /* ---------- 配乐 / 环境音 ---------- */
+  const setMediaMode = (kind, mode) => {
+    if (!view) return
+    if (mode === 'custom') {
+      // 从当前生效值复制到本段自定义
+      const m = view[kind] || {}
+      setMediaDraft(d => ({ ...d, [kind]: { mode: 'custom', enabled: !!m.enabled, prompt: m.prompt || '', assetId: m.assetId || '' } }))
+      savePost({ [kind]: { mode: 'custom', enabled: !!m.enabled, prompt: m.prompt || '', assetId: m.assetId || '' } }, '已改为本段自定义' + MEDIA_LABEL[kind])
+    } else {
+      setMediaDraft(d => ({ ...d, [kind]: { ...d[kind], mode: 'follow' } }))
+      savePost({ [kind]: { mode: 'follow' } }, MEDIA_LABEL[kind] + '已改为跟随整集')
+    }
+  }
+  const saveMedia = async (kind) => {
+    const d = mediaDraft[kind] || {}
+    if (d.mode !== 'custom') { toast('当前是跟随整集；切到「本段自定义」后再保存'); return }
+    await savePost({ [kind]: { mode: 'custom', enabled: !!d.enabled, prompt: d.prompt || '', assetId: d.assetId || '' } }, MEDIA_LABEL[kind] + '已保存')
+  }
+  const batchApply = async (kind) => {
+    if (!sid || !view || busy) return
+    const ids = sel.length ? sel : []
+    if (!ids.length) { toast('请先在左侧列表勾选要套用的段'); return }
+    const d = mediaDraft[kind] || {}
+    if (d.mode !== 'custom') { toast('请先把本段切到「本段自定义」并填好提示词'); return }
+    const ok = await uiConfirm(`把本段${MEDIA_LABEL[kind]}设置（${d.enabled ? '启用' : '关闭'}${d.prompt ? '，提示词：' + String(d.prompt).slice(0, 30) : ''}）套用到选中的 ${ids.length} 段？`, '批量套用' + MEDIA_LABEL[kind])
+    if (!ok) return
+    setBusy('batch')
+    try {
+      const r = await post(`/api/scripts/${enc(sid)}/post/batch`, { shot_ids: ids, kind, patch: { enabled: !!d.enabled, prompt: d.prompt || '', assetId: d.assetId || '' } })
+      toast(`已把${MEDIA_LABEL[kind]}设置套用到 ${r.updated} 段`)
+      await refresh()
+    } catch (e) { toast('批量套用失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+
+  /* ---------- 整集设置 ---------- */
+  const saveProjectPost = async (msg) => {
+    if (!pid) return
+    setBusy('proj')
+    try {
+      const body = { music: { enabled: !!projDraft.music.enabled, prompt: projDraft.music.prompt || '', assetId: projDraft.music.assetId || '' }, ambience: { enabled: !!projDraft.ambience.enabled, prompt: projDraft.ambience.prompt || '', assetId: projDraft.ambience.assetId || '' } }
+      await post(`/api/projects/${enc(pid)}/post`, body)
+      toast(msg || '整集后期设置已保存')
+      await refresh()
+    } catch (e) { toast('保存失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+  const applyProject = async (kinds, scope) => {
+    if (!pid || busy) return
+    const label = (kinds || ['music', 'ambience']).map(k => MEDIA_LABEL[k]).join(' / ')
+    const ok = await uiConfirm(`让${scope === 'all' ? '全项目' : '本集'}所有段都跟随整集${label}设置？（各段自定义会被覆盖为跟随整集）`, '套用到' + (scope === 'all' ? '全项目' : '本集'))
+    if (!ok) return
+    setBusy('apply')
+    try {
+      const r = await post(`/api/projects/${enc(pid)}/post/apply`, { scope, script_id: sid, kinds })
+      toast(`已套用：${r.updated} 段跟随整集${label}`)
+      await refresh()
+    } catch (e) { toast('套用失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+
+  const assetSelect = (val, onChange, disabled) => (
+    <select className="po-sel" value={val || ''} disabled={disabled} onChange={e => onChange(e.target.value)} title="选择素材库里的音频素材">
+      <option value="">（无音频素材）</option>
+      {audioAssets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+    </select>
+  )
+
+  const renderDialogue = () => {
+    const lines = (view && view.dialogue && view.dialogue.lines) || []
+    if (!lines.length) return <div className="po-empty">本段没有识别到台词（分镜台词为空，且剧本里没有「说话人：台词」行）。<br />请先在剧本/导演台补台词，再回来做配音与字幕。</div>
+    const kinds = view.dialogue.kinds || []
+    const tones = view.tone_options || []
+    return (
+      <>
+        <div className="po-hint">逐句核对说话人、类别、语气、语速，并给每一句配录音：可上传本地录音，或从素材库选音频；也可在「素材库」生成/上传音频后回来绑定。出声与类别与「审片 → 对白核对」共用。</div>
+        {lines.map(l => {
+          const vc = l.voice || {}
+          return (
+            <div className="po-dlg-row" key={l.idx}>
+              <input className="po-dlg-spk" value={l.speaker || ''} maxLength={24} title="说话人"
+                onChange={e => setView(v => ({ ...v, dialogue: { ...v.dialogue, lines: v.dialogue.lines.map(x => x.idx === l.idx ? { ...x, speaker: e.target.value } : x) } }))}
+                onBlur={e => patchLine(l.idx, { speaker: e.target.value })} />
+              <select className="po-sel" value={l.kind} onChange={e => patchLine(l.idx, { kind: e.target.value })} title="声音类别">
+                {kinds.map(k => <option key={k.key} value={k.key}>{k.label}</option>)}
+              </select>
+              <select className="po-sel" value={l.tone || ''} onChange={e => patchLine(l.idx, { tone: e.target.value })} title="语气（表演/配音提示）">
+                {tones.map(t => <option key={t || 'auto'} value={t}>{t || '语气：自动'}</option>)}
+              </select>
+              <select className="po-sel" value={String(l.rate || 0)} onChange={e => patchLine(l.idx, { rate: Number(e.target.value) })} title="语速">
+                {RATE_OPTS.map(([v, lb]) => <option key={v} value={String(v)}>{'语速：' + lb}</option>)}
+              </select>
+              <label className="po-hint" title="取消勾选=不出声（不配音、不生成字幕）" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: 28 }}>
+                <input type="checkbox" checked={!!l.speak} onChange={e => patchLine(l.idx, { speak: e.target.checked })} /> 出声
+              </label>
+              <div className="po-dlg-main">
+                <div className="po-dlg-txt">{l.text}</div>
+                <div className="po-dlg-meta">「{l.speaker || '未指定'}」· {l.chars} 字 · 约 {l.est}s{l.tone ? ' · 语气 ' + l.tone : ''}{l.rate ? ' · 语速 ' + (l.rate > 0 ? '+' : '') + l.rate + '%' : ''}
+                  {l.overflow ? <span className="warn">　超时长：建议精简至 ≤ {l.suggest_max} 字</span> : null}</div>
+                <div className="po-voice">
+                  {vc.url ? (
+                    <span className="po-voice-on">
+                      <button className="po-btn sm" onClick={() => playVoice(vc.url)} title="试听本句配音">▶</button>
+                      <span title={vc.name}>{vc.name || '本句配音'}{vc.dur ? ` · ${vc.dur}s` : ''}</span>
+                      <button className="po-btn sm danger" disabled={!!busy} onClick={() => setVoice(l.idx, 'clear')} title="移除本句配音">移除</button>
+                    </span>
+                  ) : <span className="po-tag no">未配音</span>}
+                  <button className="po-btn sm" disabled={!!busy || !l.speak} onClick={() => onPickVoice(l.idx)} title={l.speak ? '上传本地录音（mp3/wav/m4a/flac/ogg，≤30MB）' : '本句设为不出声'}>{busy === 'voice' + l.idx ? '上传中…' : '上传录音'}</button>
+                  {assetSelect(vc.assetId || '', (aid) => { if (aid) setVoice(l.idx, 'pick', { asset_id: aid }); else if (vc.assetId) setVoice(l.idx, 'clear') }, !!busy || !l.speak)}
+                </div>
+              </div>
+            </div>
+          )
+        })}
+        <input ref={fileRef} type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aac,.opus,.webm" style={{ display: 'none' }} onChange={onVoiceFile} />
+      </>
+    )
+  }
+
+  const renderSubtitle = () => {
+    if (!view) return null
+    const mode = view.subtitle.mode
+    const autoLines = view.auto_subtitle || []
+    return (
+      <>
+        <div className="po-row">
+          <span className="po-label">字幕来源</span>
+          <div className="po-chips">
+            {SUB_MODES.map(([k, lb]) => <button key={k} className={'po-chip' + (mode === k ? ' on' : '')} disabled={!!busy} onClick={() => setSubMode(k)}>{lb}</button>)}
+          </div>
+          <span className="po-hint">当前生效 {view.subtitle.count} 条 · 本段时长 {view.duration || '—'}s</span>
+        </div>
+        {mode === 'off' && <div className="po-empty">本段已设为「不加字幕」：整集 SRT 导出时会跳过本段。</div>}
+        {mode === 'auto' && (
+          <>
+            <div className="po-hint">按对白自动生成：只包含「出声」台词，按语速估算分配时间，超出时长会自动等比压缩到本段时长内。要微调时间或改字幕文本，请切到「自定义」。</div>
+            {autoLines.length ? autoLines.map((x, i) => (
+              <div className="po-sub-row" key={i}>
+                <span className="po-tag">{x.start}s → {x.end}s</span>
+                <span className="po-tag">{x.speaker || '—'}</span>
+                <span style={{ flex: 1, minWidth: 160 }}>{x.text}</span>
+                <span className="po-btn sm" onClick={() => setSubMode('custom')} style={{ display: 'inline-flex', alignItems: 'center' }}>转为自定义</span>
+              </div>
+            )) : <div className="po-empty">本段没有可生成字幕的出声台词</div>}
+          </>
+        )}
+        {mode === 'custom' && (
+          <>
+            <div className="po-hint">自定义字幕可逐句改起止时间（秒，相对本段开头）与字幕文本；空文本行不会保存。想改时间轴脚本：先「用自动时间轴重置」再微调。</div>
+            <div className="po-row">
+              <button className="po-btn sm" onClick={addSubRow}>＋ 加一行</button>
+              <button className="po-btn sm" disabled={!!busy} onClick={resetSubAuto}>用自动时间轴重置</button>
+              <span className="po-grow" />
+              <button className="po-btn primary" disabled={!!busy} onClick={saveSub}>{busy === 'save' ? '保存中…' : '保存字幕'}</button>
+            </div>
+            {subDraft.lines.length ? subDraft.lines.map((x, i) => (
+              <div className="po-sub-row" key={i}>
+                <input className="po-sub-time" type="number" step="0.1" min="0" value={x.start} onChange={e => updSub(i, { start: Number(e.target.value) })} title="开始（秒）" />
+                <span className="po-hint">→</span>
+                <input className="po-sub-time" type="number" step="0.1" min="0" value={x.end} onChange={e => updSub(i, { end: Number(e.target.value) })} title="结束（秒）" />
+                <input className="po-sub-txt" value={x.text || ''} maxLength={200} placeholder="字幕文本" onChange={e => updSub(i, { text: e.target.value })} />
+                <button className="po-btn sm danger" onClick={() => delSubRow(i)}>删</button>
+              </div>
+            )) : <div className="po-empty">还没有字幕行，点「加一行」或「用自动时间轴重置」</div>}
+            {(view.duration > 0 && subDraft.lines.some(x => Number(x.end) > view.duration + 0.05)) ? <div className="po-hint po-bad">⚠ 有字幕结束时间超过本段时长 {view.duration}s，保存时会自动裁到段尾。</div> : null}
+          </>
+        )}
+      </>
+    )
+  }
+
+  const renderMediaCard = (kind) => {
+    if (!view) return null
+    const lb = MEDIA_LABEL[kind]
+    const m = view[kind] || {}
+    const d = mediaDraft[kind] || { mode: m.mode || 'follow' }
+    const isCustom = d.mode === 'custom'
+    const srcLabel = m.mode === 'custom' ? '本段自定义' : '跟随整集'
+    return (
+      <div className="po-card">
+        <div className="po-card-h">
+          <b>{lb}</b>
+          <div className="po-chips">
+            <button className={'po-chip' + (!isCustom ? ' on' : '')} disabled={!!busy} onClick={() => setMediaMode(kind, 'follow')}>跟随整集</button>
+            <button className={'po-chip' + (isCustom ? ' on' : '')} disabled={!!busy} onClick={() => setMediaMode(kind, 'custom')}>本段自定义</button>
+          </div>
+          <span className={'po-tag ' + (m.enabled ? 'ok' : 'no')}>{m.enabled ? '当前生效：' + srcLabel : '未启用'}</span>
+        </div>
+        {!isCustom ? (
+          <>
+            <div className="po-hint">当前跟随整集设置：{m.enabled ? '启用' : '未启用'}{m.prompt ? ' · 提示词：' + m.prompt : ''}{m.name ? ' · 音频：' + m.name : ''}。可在「整集设置」页统一修改。</div>
+            <div className="po-row"><button className="po-btn sm" onClick={() => setSubTab('project')}>打开整集设置 →</button></div>
+          </>
+        ) : (
+          <>
+            <div className="po-row">
+              <label className="po-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                <input type="checkbox" checked={!!d.enabled} onChange={e => setMediaDraft(x => ({ ...x, [kind]: { ...x[kind], enabled: e.target.checked } }))} /> 启用本段{lb}
+              </label>
+              <span className="po-label" style={{ minWidth: 0 }}>音频</span>
+              {assetSelect(d.assetId, (aid) => setMediaDraft(x => ({ ...x, [kind]: { ...x[kind], assetId: aid } })))}
+              {d.assetId ? <button className="po-btn sm" onClick={() => setMediaDraft(x => ({ ...x, [kind]: { ...x[kind], assetId: '' } }))}>清除音频</button> : null}
+            </div>
+            <textarea className="po-area" rows={2} value={d.prompt || ''} maxLength={1000}
+              placeholder={kind === 'music' ? '配乐提示词：例如 低沉钢琴 + 弦乐渐入，悬疑紧张，90BPM' : '环境音提示词：例如 雨夜风声、远处雷声、湿润地面脚步回声'}
+              onChange={e => setMediaDraft(x => ({ ...x, [kind]: { ...x[kind], prompt: e.target.value } }))} />
+            <div className="po-row">
+              <button className="po-btn primary" disabled={!!busy} onClick={() => saveMedia(kind)}>{busy === 'save' ? '保存中…' : '保存本段' + lb}</button>
+              <button className="po-btn" disabled={!!busy || !sel.length} onClick={() => batchApply(kind)} title="把提示词/开关/音频套用到左侧勾选的段">{`套用到选中段（${sel.length}）`}</button>
+              <span className="po-hint">{kind === 'music' ? '配乐可用素材库里的音乐音频；环境音同理。' : '环境音可写多个关键词，批量套用到同场景的多段。'}</span>
+            </div>
+          </>
+        )}
+      </div>
+    )
+  }
+
+  const renderMedia = () => (
+    <>
+      {renderMediaCard('music')}
+      {renderMediaCard('ambience')}
+    </>
+  )
+
+  const renderProject = () => (
+    <>
+      <div className="po-hint">「整集设置」是本集/本项目的统一后期设置：各段设为「跟随整集」时使用这里的配乐与环境音。保存后可一键让本集或全项目所有段跟随。</div>
+      <div className="po-proj-grid">
+        {['music', 'ambience'].map(kind => {
+          const d = projDraft[kind] || {}
+          return (
+            <div className="po-card" key={kind}>
+              <div className="po-card-h"><b>整集{kind === 'music' ? '连续配乐' : '环境音'}</b>
+                <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!d.enabled} onChange={e => setProjDraft(x => ({ ...x, [kind]: { ...x[kind], enabled: e.target.checked } }))} /> 启用</label>
+              </div>
+              <div className="po-row">
+                <span className="po-label">音频</span>
+                {assetSelect(d.assetId, (aid) => setProjDraft(x => ({ ...x, [kind]: { ...x[kind], assetId: aid } })))}
+                {d.assetId ? <button className="po-btn sm" onClick={() => setProjDraft(x => ({ ...x, [kind]: { ...x[kind], assetId: '' } }))}>清除音频</button> : null}
+              </div>
+              <textarea className="po-area" rows={2} value={d.prompt || ''} maxLength={1000}
+                placeholder={kind === 'music' ? '整集连续配乐提示词：例如 全片统一钢琴主题，悬疑克制，随剧情逐渐加强' : '整集环境音提示词：例如 全片雨夜底噪、雷声与远处车流'}
+                onChange={e => setProjDraft(x => ({ ...x, [kind]: { ...x[kind], prompt: e.target.value } }))} />
+            </div>
+          )
+        })}
+      </div>
+      <div className="po-row">
+        <button className="po-btn primary" disabled={!!busy} onClick={() => saveProjectPost()}>{busy === 'proj' ? '保存中…' : '保存整集设置'}</button>
+        <button className="po-btn" disabled={!!busy} onClick={() => applyProject(['music', 'ambience'], 'episode')}>让本集所有段跟随整集</button>
+        <button className="po-btn" disabled={!!busy} onClick={() => applyProject(['music', 'ambience'], 'all')}>套用到全项目（所有集）</button>
+        <span className="po-hint">套用会把目标段的配乐/环境音改为「跟随整集」。</span>
+      </div>
+    </>
+  )
+
+  if (!sid) return <div className="po-empty">请先选择一集</div>
+  const cn = (n) => pad2 ? pad2(n) : String(n).padStart(2, '0')
+  return (
+    <div className="po-wrap">
+      <div className="po-top">
+        <b style={{ fontSize: 13.5 }}>后期工作台</b>
+        <div className="po-stats">
+          <span className="po-stat">段落 <b>{stats.segs}</b></span>
+          <span className="po-stat">总时长 <b>{ov ? ov.total_duration : '—'}s</b></span>
+          <span className="po-stat">对白 <b>{stats.dc}</b> 句 · 已配音 <b>{stats.vc}</b></span>
+          <span className="po-stat">有字幕 <b>{stats.sub}</b> 段</span>
+          <span className="po-stat">配乐 <b>{stats.mus}</b> 段</span>
+          <span className="po-stat">环境音 <b>{stats.amb}</b> 段</span>
+        </div>
+        <span className="po-grow" />
+        <button className="po-btn" onClick={() => { loadOverview(false); if (selId) loadShot(selId); toast('已刷新后期数据') }}>刷新</button>
+        <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「审片与交付」串接成片与导出台账">去审片与交付 →</button>
+      </div>
+
+      <div className="po-tlbar">
+        <span className="po-hint">时间轴</span>
+        <div className="po-tl" style={{ flex: 1 }}>
+          {list.map(s => (
+            <div key={s.id} className={'po-tl-seg' + (s.id === selId ? ' on' : '')} style={{ flexGrow: Math.max(0.6, Number(s.duration) || 3), flexBasis: 0 }}
+              onClick={() => setSelId(s.id)} title={`片段 ${cn(s.idx)} · ${s.title || ''} · ${s.duration}s`}>
+              <span className="po-tl-t">{cn(s.idx)} · {s.title || '未命名'} · {s.duration}s</span>
+              <span className="po-tl-dots">
+                <i className={'po-dot' + (s.dialogue_count > 0 && s.voiced_count >= s.dialogue_count ? ' on' : '')} title={'配音 ' + s.voiced_count + '/' + s.dialogue_count} />
+                <i className={'po-dot' + (s.subtitle_count > 0 && s.subtitle_mode !== 'off' ? ' blue' : '')} title={'字幕 ' + s.subtitle_count + ' 条'} />
+                <i className={'po-dot' + (s.music_on ? ' purple' : '')} title={'配乐' + (s.music_on ? '已启用' : '未启用') + '（' + (s.music_mode === 'custom' ? '本段' : '跟随整集') + '）'} />
+                <i className={'po-dot' + (s.ambience_on ? ' warn' : '')} title={'环境音' + (s.ambience_on ? '已启用' : '未启用')} />
+              </span>
+            </div>
+          ))}
+          {!list.length && <span className="po-hint">还没有段落，先在剧本页一键解析剧本生成段落</span>}
+        </div>
+      </div>
+
+      <div className="po-main">
+        <div className="po-side">
+          <div className="po-filters">
+            {FILTERS.map(([k, lb]) => <button key={k} className={'po-filter' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>{lb}</button>)}
+          </div>
+          <div className="po-row">
+            <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <input type="checkbox" checked={allFilteredSel} onChange={() => setSel(allFilteredSel ? [] : filtered.map(s => s.id))} /> 全选匹配（{filtered.length}）
+            </label>
+          </div>
+          <div className="po-list">
+            {filtered.map(s => (
+              <div key={s.id} className={'po-item' + (s.id === selId ? ' on' : '')} onClick={() => setSelId(s.id)}>
+                <div className="po-item-h">
+                  <input type="checkbox" checked={selSet.has(s.id)} onClick={e => e.stopPropagation()} onChange={() => toggleSel(s.id)} title="勾选用于批量套用" />
+                  <b>片段 {cn(s.idx)}</b><span>{s.title || '未命名'}</span>
+                </div>
+                <div className="po-item-dots">
+                  <span className={'po-tag ' + (s.dialogue_count > 0 && s.voiced_count >= s.dialogue_count ? 'ok' : (s.voiced_count > 0 ? 'warn' : 'no'))}>配音 {s.voiced_count}/{s.dialogue_count}</span>
+                  <span className={'po-tag ' + (s.subtitle_count > 0 && s.subtitle_mode !== 'off' ? 'ok' : 'no')}>{s.subtitle_mode === 'off' ? '无字幕' : '字幕 ' + s.subtitle_count}</span>
+                  <span className={'po-tag ' + (s.music_on ? 'ok' : 'no')}>配乐{s.music_on ? '✓' : '—'}</span>
+                  <span className={'po-tag ' + (s.ambience_on ? 'ok' : 'no')}>环境{s.ambience_on ? '✓' : '—'}</span>
+                </div>
+              </div>
+            ))}
+            {!filtered.length && <div className="po-hint">当前筛选没有匹配的段落</div>}
+          </div>
+        </div>
+
+        <div className="po-editor">
+          <div className="po-ed-head">
+            <b>{view ? `片段 ${cn(view.idx)} · ${view.title || '未命名'}` : '未选择段落'}</b>
+            {curMeta ? <span className="po-ed-sub">{curMeta.duration}s · {curMeta.has_video ? '已有成片' : '未出片'} · {curMeta.review === 'accepted' ? '已通过' : curMeta.review === 'rework' ? '需返工' : '待审核'}</span> : null}
+            <span className="po-grow" />
+            <button className="po-btn sm" disabled={idxInList <= 0} onClick={() => setSelId(list[idxInList - 1].id)}>← 上一段</button>
+            <button className="po-btn sm" disabled={idxInList < 0 || idxInList >= list.length - 1} onClick={() => setSelId(list[idxInList + 1].id)}>下一段 →</button>
+          </div>
+          <div className="po-tabs">
+            {[['dialogue', '对白'], ['subtitle', '字幕'], ['media', '配乐与环境音'], ['project', '整集设置']].map(([k, lb]) => (
+              <button key={k} className={'po-tab' + (subTab === k ? ' on' : '')} onClick={() => setSubTab(k)}>{lb}</button>
+            ))}
+          </div>
+          <div className="po-pane">
+            {!view && <div className="po-empty">正在读取本段后期设置…</div>}
+            {view && subTab === 'dialogue' && renderDialogue()}
+            {view && subTab === 'subtitle' && renderSubtitle()}
+            {view && subTab === 'media' && renderMedia()}
+            {subTab === 'project' && renderProject()}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

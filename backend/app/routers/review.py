@@ -270,6 +270,11 @@ def _dialogue_view(shot, p):
                 kind = "on"
         speak = bool(mm.get("speak", True))
         dspk = str(mm.get("speaker") or speaker or "未指定")[:24]
+        tone = str(mm.get("tone") or tone or "")[:12]
+        try:
+            rate = max(-40, min(60, int(mm.get("rate") or 0)))
+        except Exception:
+            rate = 0
         chars = len(re.sub(r"\s+", "", text))
         punct = len(_PUNCT_RE.findall(text))
         est = round(max(0.8, chars / 4.5 + punct * 0.25), 1)
@@ -284,7 +289,7 @@ def _dialogue_view(shot, p):
                     suggest_max = max(0, int(max(0.0, dur - used) * 4.5))
                 used += est
         out.append({
-            "idx": i, "raw": ln, "speaker": dspk, "speaker_raw": speaker, "tone": tone, "text": text,
+            "idx": i, "raw": ln, "speaker": dspk, "speaker_raw": speaker, "tone": tone, "rate": rate, "text": text,
             "kind": kind, "speak": speak, "chars": chars, "est": est,
             "overflow": overflow, "suggest_max": suggest_max,
         })
@@ -329,6 +334,13 @@ async def dialogue_save(sid: str, req: Request):
             item["speak"] = bool(v.get("speak"))
         if "speaker" in v:
             item["speaker"] = str(v.get("speaker") or "").strip()[:24]
+        if "tone" in v:
+            item["tone"] = str(v.get("tone") or "").strip()[:12]
+        if "rate" in v:
+            try:
+                item["rate"] = max(-40, min(60, int(v.get("rate") or 0)))
+            except Exception:
+                pass
         cur[k] = item
     p["dialogueMeta"] = cur
     _save_params(sid, p)
