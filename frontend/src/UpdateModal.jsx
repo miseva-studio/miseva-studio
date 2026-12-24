@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { uiConfirm, uiPrompt, uiAlert } from './ui.js'
+import { uiConfirm } from './ui.js'
 import { get, post } from './api.js'
 
 const fmtTime = (ms) => {
@@ -10,12 +10,10 @@ const fmtTime = (ms) => {
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 
-export default function UpdateModal({ open, onClose, upd, setUpd, settings, reloadSettings }) {
+export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
   const [tab, setTab] = useState('app')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
-  const [manifest, setManifest] = useState('')
-  const [advOpen, setAdvOpen] = useState(false)
   const [cvers, setCvers] = useState([])
   const [ccur, setCcur] = useState('')
   const [cbusy, setCbusy] = useState('')
@@ -24,8 +22,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings, relo
 
   useEffect(() => {
     if (!open) return
-    setMsg(''); setBusy(''); setTab('app'); setAdvOpen(false); setCmsg(''); setCbusy('')
-    setManifest((settings && settings.app && settings.app.update_manifest) || '')
+    setMsg(''); setBusy(''); setTab('app'); setCmsg(''); setCbusy('')
   }, [open])
 
   useEffect(() => {
@@ -78,19 +75,6 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings, relo
       }
       location.reload()
     } catch (e) { setMsg('升级失败：' + e.message); setBusy('') }
-  }
-  const saveManifest = async () => {
-    if (busy) return
-    setBusy('save')
-    try {
-      const appCfg = { ...((settings && settings.app) || {}), update_manifest: manifest.trim() }
-      await post('/api/settings/app', appCfg)
-      if (reloadSettings) await reloadSettings()
-      const d = await get('/api/update/check')
-      setUpd(d)
-      setMsg(manifest.trim() ? '更新源已保存' : '已清空更新源')
-    } catch (e) { setMsg('保存失败：' + e.message) }
-    setBusy('')
   }
   const switchComfy = async (v) => {
     if (cbusy || v === ccur) return
@@ -165,19 +149,6 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings, relo
               )) : <div className="upd-empty">暂无升级记录</div>}
             </div>
 
-            <div className="upd-adv">
-              <button className="upd-adv-t" onClick={() => setAdvOpen(v => !v)}>高级设置 {advOpen ? '▴' : '▾'}</button>
-              {advOpen && (
-                <div className="upd-adv-body">
-                  <label>更新源（manifest URL）</label>
-                  <div className="upd-adv-row">
-                    <input value={manifest} onChange={e => setManifest(e.target.value)} placeholder="https://你的存储/update-manifest.json" />
-                    <button className="upd-btn" onClick={saveManifest} disabled={!!busy}>{busy === 'save' ? '保存中…' : '保存并检查'}</button>
-                  </div>
-                  <div className="upd-hint">{'manifest 格式：{"version":"0.2.0","title":"更新标题","notes":"更新说明","url":"升级包 .tar.gz 地址（解压到 /opt/aistudio）","sha256":"可选校验"}'}</div>
-                </div>
-              )}
-            </div>
           </div>
         )}
 
