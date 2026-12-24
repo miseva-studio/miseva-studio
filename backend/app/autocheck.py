@@ -42,6 +42,24 @@ RULES = [
 ]
 _RMAP = {r["id"]: r for r in RULES}
 
+# 规则 → 建议开启的写法 SKILL（自动走查联动建议；只读映射，不改任何开关）
+RULE_SKILLS = {
+    "script_missing": ["builtin:author:premise", "builtin:author:outline"],
+    "script_empty": ["builtin:author:premise", "builtin:author:outline"],
+    "script_short": ["builtin:author:scene", "builtin:author:dialogue", "builtin:author:handoff"],
+    "segment_long": ["builtin:scene:multishot-breakdown", "builtin:speech-pace"],
+    "shot_long": ["builtin:scene:multishot-breakdown", "builtin:speech-pace"],
+    "shot_missing_desc": ["builtin:visible-action", "builtin:resident:cinematic"],
+    "prompt_missing": ["builtin:resident:cinematic", "builtin:visible-action"],
+    "continuity_people": ["builtin:continuity", "builtin:resident:cinematic", "builtin:author:knowledge"],
+    "continuity_scene": ["builtin:scene:transition", "builtin:continuity"],
+    "continuity_thread": ["builtin:author:outline", "builtin:author:handoff"],
+    "bible_empty": ["builtin:author:knowledge", "builtin:author:handoff"],
+    "bible_impact_pending": ["builtin:continuity", "builtin:author:handoff"],
+}
+# 这些规则命中时，额外建议开启当前创作方案 format 对应的格式底座（builtin:base:<format>）
+FORMAT_BASE_RULES = ("prompt_missing", "prompt_cjk", "prompt_long", "shot_missing_desc")
+
 
 def catalog():
     gmap = dict(GROUPS)
@@ -49,6 +67,7 @@ def catalog():
     for r in RULES:
         x = dict(r)
         x["group_label"] = gmap.get(r["group"], r["group"])
+        x["suggest_skills"] = list(RULE_SKILLS.get(r["id"], []))
         out.append(x)
     return out
 

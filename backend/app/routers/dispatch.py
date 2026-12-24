@@ -5,7 +5,7 @@ import time
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import autocheck, autofix, config as cfg, db, dispatch
+from .. import autocheck, autofix, config as cfg, db, dispatch, plan_store, write_skills
 from ..common import _CANCELLED, update_task
 
 router = APIRouter()
@@ -134,6 +134,82 @@ async def run_autocheck(req: Request):
 @router.get("/api/dispatch/autocheck/last")
 def autocheck_last():
     return {"ok": True, **autocheck.last_report()}
+
+
+# ---------------- 自动走查 → 写法 SKILL 联动建议（只读；开关由 /api/write-skills/override 应用） ----------------
+@router.get("/api/dispatch/skill-suggestions")
+def skill_suggestions(project_id: str = ""):
+    """根据最近一次走查报告，把命中规则映射成可开启的写法 SKILL（过滤已开启项，另列 already_on）。"""
+    rep = db.get_setting("autocheck_last", {}) or {}
+    if not isinstance(rep, dict) or not rep.get("projects"):
+        return {"ok": True, "generated": False, "items": [], "total": 0, "note": "还没有走查报告；先点「立即走查」"}
+    pid = str(project_id or "").strip()
+    projects = list(rep.get("projects") or [])
+    if pid:
+        projects = [p for p in projects if p.get("id") == pid]
+        if not projects:
+            return {"ok": True, "generated": False, "items": [], "total": 0,
+                    "note": "最近一次走查不包含该项目；请在顶部范围选当前项目后重新走查"}
+    try:
+        skills_meta = {s["id"]: s for s in write_skills.all_skills()}
+    except Exception:
+        skills_meta = {}
+    items, total = [], 0
+    for pr in projects:
+        p_id = str(pr.get("id") or "")
+        pname = str(pr.get("name") or "")
+        rule_hits = {}
+        for it in (pr.get("issues") or []):
+            rid = str(it.get("rule") or "")
+            if rid and rid in autocheck.RULE_SKILLS:
+                rule_hits[rid] = rule_hits.get(rid, 0) + 1
+        if not rule_hits:
+            continue
+        try:
+            fmt = str((plan_store.effective(p_id, "") or {}).get("format") or "").strip().lower()
+        except Exception:
+            fmt = ""
+        try:
+            modes = (write_skills.effective_settings(p_id) or {}).get("modes") or {}
+        except Exception:
+            modes = {}
+        want = {}
+
+        def _add(sid_sk, rname, cnt):
+            ex = want.setdefault(sid_sk, {"rules": [], "count": 0})
+            if rname and rname not in ex["rules"]:
+                ex["rules"].append(rname)
+            ex["count"] += cnt
+
+        for rid, cnt in sorted(rule_hits.items(), key=lambda kv: -kv[1]):
+            rname = (autocheck._RMAP.get(rid) or {}).get("name") or rid
+            for sid_sk in (autocheck.RULE_SKILLS.get(rid) or []):
+                _add(sid_sk, rname, cnt)
+            if rid in autocheck.FORMAT_BASE_RULES and fmt in ("t2va", "i2va", "fl2va", "ref2va"):
+                _add("builtin:base:" + fmt, rname, cnt)
+        skills, already = [], []
+        for sid_sk, info in want.items():
+            meta = skills_meta.get(sid_sk) or {}
+            if not meta:
+                continue
+            cur = str(modes.get(sid_sk) or meta.get("mode") or "auto")
+            row = {"id": sid_sk, "name": meta.get("name") or sid_sk, "kind": meta.get("kind") or "",
+                   "summary": meta.get("summary") or "", "current": cur,
+                   "from_rules": info["rules"][:4], "count": info["count"]}
+            (already if cur == "on" else skills).append(row)
+        if skills or already:
+            skills.sort(key=lambda x: (-int(x.get("count") or 0), str(x.get("id") or "")))
+            already.sort(key=lambda x: (-int(x.get("count") or 0), str(x.get("id") or "")))
+            items.append({
+                "project_id": p_id, "project_name": pname, "format": fmt,
+                "rules": [{"rule": r, "ruleName": (autocheck._RMAP.get(r) or {}).get("name") or r, "count": c}
+                          for r, c in sorted(rule_hits.items(), key=lambda kv: -kv[1])],
+                "skills": skills, "already_on": already,
+            })
+            total += len(skills)
+    return {"ok": True, "generated": True, "at": rep.get("at") or 0, "scope": rep.get("scope") or "",
+            "items": items, "total": total,
+            "note": ("" if items else "走查没有命中可联动写法 SKILL 的规则")}
 
 
 # ---------------- 自动走查联动：一键修复（先规划后执行） ----------------

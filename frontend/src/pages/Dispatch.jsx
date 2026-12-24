@@ -5,6 +5,7 @@ import '../dispatch.css'
 
 /* 智能调度中心：GPU 排队闸门（暂停派发 / 并发槽位 / 优先级）+ 自动走查规则与报告 */
 const KIND_LABEL = { video: '视频', image: '图片', audio: '音频/音乐', workflow: '其他工作流' }
+const SKILL_KIND_LABEL = { base: '格式底座', resident: '常驻增强', author: 'AI 编剧', auto: '按需自动', scene: '场景写法', mv: 'MV SKILL' }
 const LV_LABEL = { error: '错误', warn: '提醒', info: '提示' }
 const fmtTime = (ms) => {
   if (!ms) return ''
@@ -28,6 +29,8 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
   const [state, setState] = useState(EMPTY_STATE)
   const [meta, setMeta] = useState(null)        // { rules, kinds, catalog, groups }
   const [report, setReport] = useState(null)    // 最近走查报告
+  const [sug, setSug] = useState(null)          // 自动走查 → 写法 SKILL 联动建议
+  const [sugBusy, setSugBusy] = useState('')
   const [history, setHistory] = useState([])
   const [autoAt, setAutoAt] = useState(0)
   const [scope, setScope] = useState(() => pid || '')
@@ -95,8 +98,24 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
       setReport(r.report || null); setHistory(r.history || []); setAutoAt(r.autoAt || 0)
     } catch (e) { /* ignore */ }
   }, [])
+  const loadSuggestions = useCallback(async () => {
+    try { setSug(await get('/api/dispatch/skill-suggestions')) } catch (e) { setSug(null) }
+  }, [])
+  const applySkills = async (projectId, skillIds) => {
+    if (!projectId || !skillIds || !skillIds.length || sugBusy) return
+    setSugBusy(projectId)
+    try {
+      const modes = {}
+      skillIds.forEach(id => { modes[id] = 'on' })
+      await post('/api/write-skills/override', { project_id: projectId, scope: 'project', modes })
+      toast(`已为本项目开启 ${skillIds.length} 条写法 SKILL（项目层，下次生成提示词生效）`)
+      await loadSuggestions()
+    } catch (e) { toast('开启失败：' + (e.message || e)) }
+    finally { setSugBusy('') }
+  }
 
   useEffect(() => { loadState(); loadMeta(); loadLast() }, [loadState, loadMeta, loadLast])
+  useEffect(() => { if (report) loadSuggestions(); else setSug(null) }, [report, loadSuggestions])
   useEffect(() => {
     const t = setInterval(() => { if (!document.hidden) loadState() }, 3000)
     const onVis = () => { if (!document.hidden) loadState() }
@@ -430,6 +449,44 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
                   return `${rr ? rr.name : k} ${v}`
                 }).join(' · ')}</span>
               </div>
+              {sug && (sug.items || []).length ? (
+                <div className="dp-sug">
+                  <div className="dp-sug-h">
+                    <b>写法 SKILL 联动建议</b>
+                    <span className="dp-hint">走查命中的规则对应可开启的写法 SKILL；开启只改项目层开关（不改剧本 / 提示词 / 素材），下次生成提示词生效</span>
+                    <span className="dp-flex" />
+                    <span className="dp-hint">可开启 {sug.total || 0} 项</span>
+                  </div>
+                  {(sug.items || []).map(it => (
+                    <div className="dp-sug-proj" key={it.project_id}>
+                      <div className="dp-sug-proj-h">
+                        <b>{it.project_name}</b>
+                        <span className="dp-hint">命中：{(it.rules || []).map(r => r.ruleName + '×' + r.count).join('、')}{it.format ? ' · 格式 ' + String(it.format).toUpperCase() : ''}</span>
+                        <span className="dp-flex" />
+                        {(it.skills || []).length ? (
+                          <button className="dp-btn sm primary" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, it.skills.map(s => s.id))}>
+                            {sugBusy === it.project_id ? '开启中…' : `全部开启（${it.skills.length}）`}
+                          </button>
+                        ) : <span className="dp-sum-chip">都已开启</span>}
+                      </div>
+                      <div className="dp-sug-skills">
+                        {(it.skills || []).map(sk => (
+                          <span className="dp-sug-skill" key={sk.id} title={sk.summary || ''}>
+                            <b>{sk.name}</b>
+                            <i>{SKILL_KIND_LABEL[sk.kind] || sk.kind} · 当前{sk.current === 'auto' ? '按需自动' : sk.current === 'off' ? '关闭' : sk.current} · 因：{(sk.from_rules || []).join('、')}</i>
+                            <button className="dp-btn sm" disabled={!!sugBusy} onClick={() => applySkills(it.project_id, [sk.id])}>开启</button>
+                          </span>
+                        ))}
+                        {(it.already_on || []).map(sk => (
+                          <span className="dp-sug-skill on" key={'on-' + sk.id} title={sk.summary || ''}>
+                            <b>{sk.name}</b><i>已开启 · 因：{(sk.from_rules || []).join('、')}</i>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {!(report.projects || []).length && <div className="dp-empty ok">没有可走查的项目</div>}
               {(report.projects || []).map(pr => (
                 <div className="dp-rep-proj" key={pr.id}>

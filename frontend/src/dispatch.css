@@ -159,3 +159,23 @@ body.light .dp-fix-result{background:#f8fafd;border-color:#e1e6ef}
 body.light .dp-fix-result b{color:#1b4fd1}
 body.light .dp-fix-result .ok{color:#116b3a}
 body.light .dp-fix-result .bad{color:#a52020}
+
+/* 自动走查 → 写法 SKILL 联动建议 */
+.dp-sug{margin:8px 0 10px;padding:9px 11px;border:1px solid rgba(76,141,255,.28);border-radius:11px;background:rgba(76,141,255,.06);display:flex;flex-direction:column;gap:7px}
+.dp-sug-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dp-sug-h b{font-size:12.5px;color:#cfe3ff}
+.dp-sug-proj{padding:7px 9px;border:1px solid #1b2a41;border-radius:9px;background:#0e1220;display:flex;flex-direction:column;gap:5px}
+.dp-sug-proj-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dp-sug-proj-h b{font-size:12.5px;color:#eaf3ff}
+.dp-sug-skills{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.dp-sug-skill{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid #22344f;border-radius:8px;background:#0b0c12;font-size:11.5px;color:#b8c6da;max-width:100%}
+.dp-sug-skill b{font-size:11.5px;color:#dbe9ff;font-weight:600}
+.dp-sug-skill i{font-style:normal;font-size:10.5px;color:#7d8ca3}
+.dp-sug-skill.on{border-color:rgba(63,200,130,.3);background:rgba(63,200,130,.06)}
+.dp-sug-skill.on b{color:#a9ecd0}
+.dp-sug-skill .dp-btn.sm{height:22px;padding:0 7px;font-size:11px}
+body.light .dp-sug{background:#f0f6ff;border-color:#c9dcfb}
+body.light .dp-sug-h b{color:#1b4fd1}
+body.light .dp-sug-proj{background:#fff;border-color:#e1e6ef}
+body.light .dp-sug-proj-h b,body.light .dp-sug-skill b{color:#16213a}
+body.light .dp-sug-skill{background:#fff;border-color:#dbe2ee;color:#4c5b73}
