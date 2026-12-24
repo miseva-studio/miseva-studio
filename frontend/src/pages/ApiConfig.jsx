@@ -105,7 +105,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'overview' && (
           <ApiConfigOverview {...{ access, setAccess, comfyOn, localAi, setLocalAi, must, mustOk, msg, setMsg, setSub, sys, wfs, abilities }} />
         )}
-        {sub === 'services' && <ServicesRegistry />}
+        {sub === 'services' && <ServicesRegistry onGoto={(t) => { setSub(t); setMsg('') }} />}
         {sub === 'writer' && (
           <ApiConfigWriter {...{ activeLlm, chatSel, setChatSel, llmP, modelOpts, providers, purposesSel, reloadProviders, reloadSettings, saveSetting, setPurposesSel, setSub, settings, writerOk, writerTest, setWriterTest, setMsg }} />
         )}

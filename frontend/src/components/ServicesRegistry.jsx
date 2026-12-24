@@ -6,6 +6,22 @@ import '../servicesRegistry.css'
    密钥零回显；「刷新」= 实时探测（ComfyUI / Local AI / GPU），「快速查看」= 只读本地配置不探测。 */
 const USE_LABEL = { write: '写作', image: '图片', video: '视频', audio: '音频', system: '系统' }
 
+/* 服务卡片 → 配置子页（ApiConfig 的 sub 键）：每类服务直达能改它的面板 */
+const gotoFor = (id, s) => {
+  if (id === 'local-ai') return { tab: 'writer', label: '去「写作与分镜」配置用途', extra: { tab: 'local', label: '本机服务与路径' } }
+  if (id === 'comfy-qwen') return { tab: 'image', label: '去「图片生成与编辑」', extra: { tab: 'local', label: '本机服务与路径' } }
+  if (id === 'comfy-video') return { tab: 'video', label: '去「视频生成」', extra: { tab: 'local', label: '本机服务与路径' } }
+  if (id === 'comfy-audio') return { tab: 'audio', label: '去「音频与配乐」', extra: { tab: 'local', label: '本机服务与路径' } }
+  if (s && s.provider) {
+    const extra = s.use === 'write' ? { tab: 'writer', label: '写作与分镜' }
+      : s.use === 'image' ? { tab: 'image', label: '图片生成与编辑' }
+      : s.use === 'video' ? { tab: 'video', label: '视频生成' }
+      : { tab: 'audio', label: '音频与配乐' }
+    return { tab: 'providers', label: '去「服务商与密钥」', extra }
+  }
+  return null
+}
+
 const fmtTime = (ms) => {
   if (!ms) return '—'
   const d = new Date(ms < 1e12 ? ms * 1000 : ms)
@@ -13,7 +29,7 @@ const fmtTime = (ms) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-export default function ServicesRegistry() {
+export default function ServicesRegistry({ onGoto }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -77,6 +93,7 @@ export default function ServicesRegistry() {
           const st = s.state || {}
           const ok = !!st.up
           const cfg = !!st.configured
+          const goto = gotoFor(id, s)
           return (
             <div className={'sr-card' + (ok ? ' up' : (cfg ? ' cfg' : ''))} key={id}>
               <div className="sr-card-h">
@@ -113,6 +130,12 @@ export default function ServicesRegistry() {
                     <span>零内存策略 <b>{s.qwen4Status.zeroRamPolicy ? '是' : '否'}</b></span>
                   </div>
                   {s.qwen4Status.reason ? <div className="sr-q4-reason">原因：{s.qwen4Status.reason}</div> : null}
+                </div>
+              ) : null}
+              {onGoto && goto ? (
+                <div className="sr-actions">
+                  <button className="sr-btn sm" onClick={() => onGoto(goto.tab)} title="跳到此服务的配置面板">{goto.label} →</button>
+                  {goto.extra ? <button className="sr-btn sm" onClick={() => onGoto(goto.extra.tab)}>{goto.extra.label} →</button> : null}
                 </div>
               ) : null}
             </div>
