@@ -1,18 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, del } from '../api.js'
 import { uiConfirm, uiAlert } from '../ui.js'
-import { kindText } from '../assetsConstants.js'
+import { EXTRA_KINDS, KINDS, kindText } from '../assetsConstants.js'
+
+/* 素材库视图与类型筛选：按项目记忆（{pid: {view, kindFilter}}，只存当前浏览器） */
+const PREF_KEY = 'aistudio_assets_prefs_by_pid'
+const VIEW_KEYS = ['big', 'small', 'list', 'detail']
+const KIND_KEYS = new Set([...(KINDS || []), ...(EXTRA_KINDS || [])].map(x => x && x.k).filter(Boolean))
+const readPrefMap = () => {
+  try { const m = JSON.parse(localStorage.getItem(PREF_KEY) || 'null'); return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {} } catch (e) { return {} }
+}
+const loadPref = (pid) => {
+  const raw = pid ? (readPrefMap()[pid] || {}) : {}
+  const view = VIEW_KEYS.includes(raw.view) ? raw.view : 'big'
+  const kindFilter = (typeof raw.kindFilter === 'string' && (!raw.kindFilter || KIND_KEYS.has(raw.kindFilter))) ? raw.kindFilter : ''
+  return { view, kindFilter }
+}
 
 /* 素材库页：列表加载 / 筛选 / 多选 / 登记入库 / 引用到项目 / 删除登记 / 预览 */
 export default function useAssets({ pid, now }) {
   const [assets, setAssets] = useState([])
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
-  const [kindFilter, setKindFilter] = useState('')
+  const [kindFilter, setKindFilterState] = useState(() => loadPref(pid).kindFilter)
   const [q, setQ] = useState('')
-  const [view, setView] = useState('big')
+  const [view, setViewState] = useState(() => loadPref(pid).view)
   const [sel, setSel] = useState(() => new Set())
   const [crossRef, setCrossRef] = useState(true)
+
+  const savePref = (patch) => {
+    if (!pid) return
+    try {
+      const map = readPrefMap()
+      map[pid] = { ...loadPref(pid), ...patch }
+      localStorage.setItem(PREF_KEY, JSON.stringify(map))
+    } catch (e) {}
+  }
+  const setKindFilter = (v) => { setKindFilterState(v); savePref({ kindFilter: v }) }
+  const setView = (v) => { setViewState(v); savePref({ view: v }) }
+  /* 切换项目：重新读取该项目自己的视图与类型筛选 */
+  useEffect(() => { const p = loadPref(pid); setViewState(p.view); setKindFilterState(p.kindFilter) }, [pid])
 
   const [rProj, setRProj] = useState('')
   const [rKind, setRKind] = useState('CHR')

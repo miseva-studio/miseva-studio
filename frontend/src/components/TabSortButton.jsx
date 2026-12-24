@@ -34,17 +34,17 @@ export default function TabSortButton({
   }
   const reset = () => { apply([...defaults]); setMsg('已恢复默认顺序') }
 
-  const doExport = () => {
+  const doExport = (onlyCurrent = false) => {
     try {
       const allDefaults = { ...defaultsByScope, [scope]: defaults }
       const allLabels = { ...labelsByScope, [scope]: labels }
-      const payload = buildExportPayload(pid, allDefaults, allLabels, { [scope]: keys })
+      const payload = buildExportPayload(pid, allDefaults, allLabels, { [scope]: keys }, { onlyCurrent })
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob); const a = document.createElement('a')
       const d = new Date(); const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`
-      a.href = url; a.download = `miseva-tab-order-${stamp}.json`; document.body.appendChild(a); a.click(); a.remove()
+      a.href = url; a.download = `miseva-tab-order-${onlyCurrent ? 'current-' : ''}${stamp}.json`; document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1200)
-      setMsg('已导出页签顺序配置（含各项目）')
+      setMsg(onlyCurrent ? '已导出当前项目页签顺序' : '已导出页签顺序配置（含各项目）')
     } catch (e) { setMsg('导出失败：' + (e.message || e)) }
   }
 
@@ -82,7 +82,8 @@ export default function TabSortButton({
           ) : null}
           <div className="tabord-ops">
             <button type="button" onClick={reset} title="恢复默认顺序">恢复默认</button>
-            <button type="button" onClick={doExport} title="导出页签顺序配置（JSON，含本机各项目的顺序）">导出配置</button>
+            <button type="button" onClick={() => doExport(false)} title="导出页签顺序配置（JSON，含本机各项目的顺序）">导出全部</button>
+            <button type="button" onClick={() => doExport(true)} title={`仅导出当前项目（${pid || '未选项目'}）的页签顺序，不带其它项目 id，适合交接`}>仅当前</button>
             <button type="button" onClick={() => fileRef.current && fileRef.current.click()} title="导入页签顺序配置：含 byPid 按项目套用；单个顺序数组应用到当前项目">导入配置</button>
             <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }}
               onChange={e => { const f = e.target.files && e.target.files[0]; if (f) doImport(f); e.target.value = '' }} />

@@ -69,24 +69,31 @@ export function effectiveOrder(order, defaults) {
   return [...kept, ...defs.filter(k => !kept.includes(k))]
 }
 
-/* 导出配置：本机所有作用域的按项目顺序；currentByScope 用于把当前页正在用的顺序写入当前项目 */
-export function buildExportPayload(pid, defaultsByScope, labelsByScope, currentByScope) {
+/* 导出配置：本机所有作用域的按项目顺序；currentByScope 用于把当前页正在用的顺序写入当前项目。
+   opts.onlyCurrent=true 时只导出当前项目（避免交接时带上其它项目 id），文件名也带 current。 */
+export function buildExportPayload(pid, defaultsByScope, labelsByScope, currentByScope, opts) {
+  const onlyCurrent = !!(opts && opts.onlyCurrent)
   const scopes = {}
   const outDefaults = {}
   const outLabels = {}
   let scriptsMap = {}
   Object.keys(TAB_ORDER_SCOPES).forEach(sc => {
-    const map = { ...readOrderMap(sc) }
+    let map = { ...readOrderMap(sc) }
     const cur = currentByScope && currentByScope[sc]
     if (pid && Array.isArray(cur)) map[pid] = cur
+    if (onlyCurrent) {
+      const one = {}
+      if (pid && map[pid]) one[pid] = map[pid]
+      map = one
+    }
     scopes[sc] = { label: TAB_ORDER_SCOPES[sc].label, byPid: map }
     if (sc === 'scripts') scriptsMap = map
     if (defaultsByScope && defaultsByScope[sc]) outDefaults[sc] = defaultsByScope[sc]
     if (labelsByScope && labelsByScope[sc]) outLabels[sc] = labelsByScope[sc]
   })
   return {
-    app: 'miseva', kind: 'tab_orders', version: 2, current: pid || '', exportedAt: new Date().toISOString(),
-    note: '按项目记忆的页签顺序：scopes.<作用域>.byPid = {项目id: [页签key,...]}；导入时按作用域合并（旧版 byPid / order 数组也兼容）。',
+    app: 'miseva', kind: 'tab_orders', version: 2, current: pid || '', onlyCurrent: !!onlyCurrent, exportedAt: new Date().toISOString(),
+    note: (onlyCurrent ? '仅当前项目的页签顺序：' : '按项目记忆的页签顺序：') + 'scopes.<作用域>.byPid = {项目id: [页签key,...]}；导入时按作用域合并（旧版 byPid / order 数组也兼容）。',
     defaults: outDefaults, labels: outLabels, byPid: scriptsMap, scopes,
   }
 }

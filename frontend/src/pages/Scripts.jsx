@@ -28,14 +28,15 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   /* 按项目分别记忆：切换项目时重新读取该项目自己的顺序（旧全局顺序作回退） */
   useEffect(() => { setTabOrder(loadOrderFor(pid)); setTabMsg('') }, [pid])
   /* 导出：当前项目顺序 + 本机所有项目的顺序配置（便于交接/多机同步） */
-  const exportTabOrder = () => {
+  const exportTabOrder = (onlyCurrent = false) => {
     try {
-      const payload = buildExportPayload(pid, { scripts: SCRIPTS_TAB_DEFAULT }, { scripts: tabLabel }, { scripts: orderKeys })
+      const payload = buildExportPayload(pid, { scripts: SCRIPTS_TAB_DEFAULT }, { scripts: tabLabel }, { scripts: orderKeys }, { onlyCurrent })
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob); const a = document.createElement('a')
       const d = new Date(); const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`
-      a.href = url; a.download = `miseva-tab-order-${stamp}.json`; document.body.appendChild(a); a.click(); a.remove()
+      a.href = url; a.download = `miseva-tab-order-${onlyCurrent ? 'current-' : ''}${stamp}.json`; document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1200)
+      if (onlyCurrent) { setTabMsg('已导出当前项目页签顺序（不含其它项目）'); return }
       const nOther = Object.entries(payload.scopes || {}).filter(([k, v]) => k !== 'scripts' && v && v.byPid && Object.keys(v.byPid).length).length
       setTabMsg(`已导出页签顺序配置（${Object.keys(payload.byPid || {}).length} 个项目` + (nOther ? `，含 ${nOther} 类其它页签` : '') + '）')
     } catch (e) { setTabMsg('导出失败：' + (e.message || e)) }
@@ -123,7 +124,8 @@ export default function Scripts({ pid, now, query, projects, project, setProject
                 <button onClick={resetTabOrder} title="恢复参考对齐的默认顺序">恢复默认顺序</button>
               </div>
               <div className="scr-tab-sort-ops">
-                <button onClick={exportTabOrder} title="导出当前项目及本机各项目的页签顺序配置（JSON）">导出配置</button>
+                <button onClick={() => exportTabOrder(false)} title="导出当前项目及本机各项目的页签顺序配置（JSON）">导出全部</button>
+                <button onClick={() => exportTabOrder(true)} title={`仅导出当前项目（${pid || '未选项目'}）的页签顺序，不带其它项目 id，适合交接`}>仅当前项目</button>
                 <button onClick={() => tabFileRef.current && tabFileRef.current.click()} title="导入页签顺序配置：含 byPid 则按项目套用；单个顺序数组则应用到当前项目">导入配置</button>
                 <input ref={tabFileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={e => { const f = e.target.files && e.target.files[0]; if (f) importTabOrderFile(f); e.target.value = '' }} />
               </div>
