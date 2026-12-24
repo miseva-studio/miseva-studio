@@ -1,7 +1,13 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
+import useTabOrder from '../hooks/useTabOrder.js'
+import TabSortButton from './TabSortButton.jsx'
 import '../post.css'
+
+/* 后期工作台子页签：按项目记忆顺序（共用 tabOrderStore） */
+const PO_TAB_DEFAULTS = ['dialogue', 'subtitle', 'media', 'project']
+const PO_TAB_LABELS = { dialogue: '对白', subtitle: '字幕', media: '配乐与环境音', project: '整集设置' }
 
 /* 后期工作台：段列表 / 多段批量 + 逐句配音（上传录音或素材库音频）+ 字幕（按对白生成/自定义/不加）+ 配乐与环境音（跟随整集/本段自定义）+ 整集设置 + 时间轴。 */
 const enc = encodeURIComponent
@@ -25,6 +31,7 @@ const mediaToDraft = (m) => {
 
 export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2, setTab, reload }) {
   const sid = (cur && cur.id) || ''
+  const poTabs = useTabOrder('post', pid, PO_TAB_DEFAULTS)
   const scriptShots = useMemo(() => (shots || []).filter(s => s && s.script_id === sid).sort((a, b) => (a.idx || 0) - (b.idx || 0)), [shots, sid])
   const [ov, setOv] = useState(null)
   const [selId, setSelId] = useState('')
@@ -923,9 +930,11 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             <button className="po-btn sm" disabled={idxInList < 0 || idxInList >= list.length - 1} onClick={() => setSelId(list[idxInList + 1].id)}>下一段 →</button>
           </div>
           <div className="po-tabs">
-            {[['dialogue', '对白'], ['subtitle', '字幕'], ['media', '配乐与环境音'], ['project', '整集设置']].map(([k, lb]) => (
-              <button key={k} className={'po-tab' + (subTab === k ? ' on' : '')} onClick={() => setSubTab(k)}>{lb}</button>
+            {poTabs.keys.map(k => (
+              <button key={k} className={'po-tab' + (subTab === k ? ' on' : '')} onClick={() => setSubTab(k)}>{PO_TAB_LABELS[k] || k}</button>
             ))}
+            <TabSortButton scope="post" pid={pid} order={poTabs.order} defaults={PO_TAB_DEFAULTS} labels={PO_TAB_LABELS} onChange={poTabs.setOrder}
+              title="后期子页签顺序" tip="按项目分别保存在当前浏览器，不影响其他项目；可导出 / 导入配置。" wrapClass="po-tab-sort-wrap" btnClass="po-tab-sort" />
           </div>
           <div className="po-pane">
             {!view && <div className="po-empty">正在读取本段后期设置…</div>}

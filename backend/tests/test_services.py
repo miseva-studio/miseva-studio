@@ -117,6 +117,41 @@ def test_services_catalog_structure_and_zero_echo(client):
         _cleanup()
 
 
+def test_services_export_scrubbed(client):
+    """导出清单：附件下载 + 密钥字段 / 明文全部脱敏（零回显）。"""
+    from app import services_catalog as sc
+    _cleanup()
+    _seed_providers()
+    try:
+        # 脱敏单元：敏感字段名直接隐藏，字符串里的 sk-xxx / Bearer 令牌也隐藏
+        raw_obj = {"api_key": "sk-PLAINTEXT-999", "nested": [{"token": "tok-abc"}], "note": "use sk-LEAK-123456 here", "h": "Bearer abcdefghijkl"}
+        s = json.dumps(sc.scrub(raw_obj), ensure_ascii=False)
+        for bad in ("sk-PLAINTEXT-999", "tok-abc", "sk-LEAK-123456", "abcdefghijkl"):
+            assert bad not in s
+        assert s.count("[已隐藏]") >= 4
+
+        r = client.get("/api/services/export?probe=0")
+        assert r.status_code == 200
+        cd = r.headers.get("content-disposition") or ""
+        assert "attachment" in cd and "miseva-services-" in cd and ".json" in cd
+        j = r.json()
+        assert j["app"] == "miseva" and j["kind"] == "services_registry" and j["version"] == 1 and j["exportedAt"]
+        assert "脱敏" in j["note"] or "零回显" in j["note"]
+        reg = j["registry"]
+        assert reg["ok"] is True and reg["probe"] is False
+        assert "pv_test_llm" in reg["services"] and "comfy-video" in reg["services"]
+        text = r.text
+        for sec in ("sk-SECRET-abc123", "sk-local-secret-xyz", "sk-video-secret-999"):
+            assert sec not in text
+        assert "api_key" not in text and "SECRET" not in text
+        # 导出里应保留字段摘要与状态（排障 / 交接能看懂）
+        llm = reg["services"]["pv_test_llm"]
+        assert "口令 已配置（零回显）" in llm["fields"] and llm["state"]["configured"] is True
+        assert llm["limits"] and llm["inputs"] and llm["outputs"]
+    finally:
+        _cleanup()
+
+
 def test_services_probe_and_qwen4_mapping(client):
     from app import services_catalog as sc
     _cleanup()

@@ -28,7 +28,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
     <div className="psys">
       <input ref={upRef} type="file" accept=".txt,.md,.markdown,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onUploadScript} />
       {/* 图标导航栏 */}
-      <ProjectRail {...railP} />
+      <ProjectRail {...railP} pid={pid} />
 
       {/* 剧本模式的目录列 */}
       {mode === 'script' && <ScriptDir {...dirP} />}

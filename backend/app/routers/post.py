@@ -577,16 +577,21 @@ def _fmt_srt(t):
     return st.fmt_srt(t)
 
 
-def _episode_cues(sid):
-    """整集字幕时间轴：逐段按后期字幕设置（自动/自定义/不加）累加时长，返回绝对时间的 cues。"""
+def _episode_cues(sid, shot_ids=None):
+    """整集字幕时间轴：逐段按后期字幕设置（自动/自定义/不加）累加时长，返回绝对时间的 cues。
+    shot_ids：只取选中的段（按整集顺序重新从 0 累加，供按筛选混音时字幕对齐）。"""
     sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
     if not sc:
         raise HTTPException(404, "剧本不存在")
     rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    clean = [str(x) for x in (shot_ids or []) if str(x or "").strip()]
+    keep = set(clean) if (shot_ids is not None and len(clean)) else None
     cursor = 0.0
     cues = []
     segs = []
     for r in rows:
+        if keep is not None and r.get("id") not in keep:
+            continue
         p = _params(r)
         post = _post_of(p)
         dlg = rv._dialogue_view(r, p)
@@ -1204,6 +1209,18 @@ def _probe_size(path):
     return (1280, 720)
 
 
+def _clean_shot_ids(raw):
+    """筛选段 id 列表：去空、去重、保序，最多 60 段。"""
+    out, seen = [], set()
+    if not isinstance(raw, list):
+        return out
+    for x in raw:
+        x = str(x or "").strip()
+        if x and x not in seen:
+            seen.add(x); out.append(x)
+    return out[:60]
+
+
 def _mix_opts(b):
     b = b if isinstance(b, dict) else {}
     def _f(k, d, lo=0.0, hi=3.0):
@@ -1220,6 +1237,9 @@ def _mix_opts(b):
             se = "none"
         else:
             se = "soft"
+    # shot_ids：按筛选只混音选中的段（保持整集顺序）；传空数组视为范围为空（避免误混整集）
+    raw_ids = b.get("shot_ids")
+    scoped = isinstance(raw_ids, list)
     return {
         "only_accepted": bool(b.get("only_accepted")) if b.get("only_accepted") is not None else False,
         "keep_original": bool(b.get("keep_original")) if b.get("keep_original") is not None else True,
@@ -1231,6 +1251,8 @@ def _mix_opts(b):
         "burn_subtitles": se == "burn",
         "subtitle_export": se,
         "keep_resolution": bool(b.get("keep_resolution")) if b.get("keep_resolution") is not None else False,
+        "scoped": scoped,
+        "shot_ids": _clean_shot_ids(raw_ids) if scoped else [],
     }
 
 
@@ -1270,8 +1292,11 @@ def _mix_plan(sid, opts):
     pid = sc.get("project_id") or ""
     proj = _proj_post(pid)
     rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    keep = set(opts.get("shot_ids") or []) if opts.get("scoped") else None
     segs, skipped = [], []
     for sh in rows:
+        if keep is not None and sh.get("id") not in keep:
+            continue
         title = sh.get("title") or ("片段 " + str(sh.get("idx") or ""))
         p = _params(sh)
         post = _post_of(p)
@@ -1388,7 +1413,7 @@ async def _run_mix(tid, pid, sid, opts, name):
         cues = []
         if sub_mode in ("soft", "burn"):
             try:
-                cues = _episode_cues(sid).get("cues") or []
+                cues = _episode_cues(sid, opts.get("shot_ids") if opts.get("scoped") else None).get("cues") or []
             except Exception:
                 cues = []
         burn = False
@@ -1479,14 +1504,17 @@ async def script_post_mix(sid: str, req: Request):
     except Exception:
         pass
     opts = _mix_opts(b)
+    if opts.get("scoped") and not opts.get("shot_ids"):
+        raise HTTPException(400, "筛选范围内没有段落：请调整筛选或选择「全部」")
     plan = _mix_plan(sid, opts)
     if not plan["segments"]:
-        raise HTTPException(400, "没有可混音的成片：请先出片并在选片采用" + ("，且通过本段审核" if opts.get("only_accepted") else "") + (("（跳过：" + "、".join(plan["skipped"][:5]) + "）") if plan.get("skipped") else ""))
+        raise HTTPException(400, "没有可混音的成片：请先出片并在选片采用" + ("，且通过本段审核" if opts.get("only_accepted") else "") + ("（当前筛选范围）" if opts.get("scoped") else "") + (("（跳过：" + "、".join(plan["skipped"][:5]) + "）") if plan.get("skipped") else ""))
     pid = plan["pid"]
-    name = str((b or {}).get("name") or "").strip()[:120] or (str(plan.get("script_title") or "本集") + " · 混音成片.mp4")
-    tid = create_task(pid, "canvas", {"kind": "post_mix", "script_id": sid, "count": len(plan["segments"]), "skipped": len(plan["skipped"]), "options": opts})
+    name = str((b or {}).get("name") or "").strip()[:120] or (str(plan.get("script_title") or "本集") + (" · 筛选段混音.mp4" if opts.get("scoped") else " · 混音成片.mp4"))
+    tid = create_task(pid, "canvas", {"kind": "post_mix", "script_id": sid, "count": len(plan["segments"]), "skipped": len(plan["skipped"]), "scoped": bool(opts.get("scoped")), "options": opts})
     asyncio.create_task(_run_mix(tid, pid, sid, opts, name))
     return {"ok": True, "task_id": tid, "count": len(plan["segments"]), "skipped": len(plan["skipped"]),
+            "scoped": bool(opts.get("scoped")), "shot_ids": opts.get("shot_ids") or [],
             "voices": sum(len(s.get("voices") or []) for s in plan["segments"]), "options": opts}
 
 

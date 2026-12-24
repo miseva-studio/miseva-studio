@@ -4,27 +4,11 @@ import ScriptsTabContent from '../components/ScriptsTabContent.jsx'
 import ScriptsHeader from '../components/ScriptsHeader.jsx'
 import ScriptsModals from '../components/ScriptsModals.jsx'
 import useScriptsStudio, { SCRIPTS_TABS, SCRIPTS_TAB_DEFAULT } from '../hooks/useScriptsStudio.js'
+import { loadTabOrder, saveTabOrder as saveScopeOrder, buildExportPayload, importTabOrderPayload } from '../tabOrderStore.js'
 import '../tabOrder.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
-const TAB_ORDER_MAP_KEY = 'aistudio_scr_tab_order_by_pid'   // { pid: [tabKey,...] } 按项目分别记忆
-const TAB_ORDER_LEGACY_KEY = 'aistudio_scr_tab_order'      // 旧版全局顺序，无专属记录时作为回退
-const readOrderMap = () => {
-  try { const m = JSON.parse(localStorage.getItem(TAB_ORDER_MAP_KEY) || 'null'); return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {} } catch (e) { return {} }
-}
-const cleanOrder = (arr) => {
-  if (!Array.isArray(arr)) return []
-  const valid = new Set(SCRIPTS_TABS.map(([k]) => k))
-  const out = []
-  arr.forEach(k => { if (typeof k === 'string' && valid.has(k) && !out.includes(k)) out.push(k) })
-  return out
-}
-const loadOrderFor = (pid) => {
-  const own = pid ? (readOrderMap()[pid]) : null
-  if (Array.isArray(own) && cleanOrder(own).length) return cleanOrder(own)
-  try { const raw = JSON.parse(localStorage.getItem(TAB_ORDER_LEGACY_KEY) || 'null'); if (Array.isArray(raw) && cleanOrder(raw).length) return cleanOrder(raw) } catch (e) {}
-  return [...SCRIPTS_TAB_DEFAULT]
-}
+const loadOrderFor = (pid) => loadTabOrder('scripts', pid, SCRIPTS_TAB_DEFAULT)
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
   const studio = useScriptsStudio({ pid, now, query, settings })
@@ -37,10 +21,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   const tabFileRef = useRef(null)
   const tabLabel = Object.fromEntries(SCRIPTS_TABS.map(([k, lb]) => [k, lb]))
   const orderKeys = [...tabOrder.filter(k => tabLabel[k]), ...SCRIPTS_TAB_DEFAULT.filter(k => !tabOrder.includes(k))]
-  const saveTabOrder = (arr) => {
-    setTabOrder(arr)
-    try { const map = readOrderMap(); map[pid] = arr; localStorage.setItem(TAB_ORDER_MAP_KEY, JSON.stringify(map)) } catch (e) {}
-  }
+  const saveTabOrder = (arr) => { setTabOrder(arr); saveScopeOrder('scripts', pid, arr) }
   const moveTab = (k, dir) => { const a = [...orderKeys]; const i = a.indexOf(k), j = i + dir; if (i < 0 || j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; saveTabOrder(a); setTabMsg('') }
   const resetTabOrder = () => { saveTabOrder([...SCRIPTS_TAB_DEFAULT]); setTabMsg(`已恢复本项目默认顺序`) }
   const swapPlanScript = () => { const a = [...orderKeys]; const i = a.indexOf('plan'), j = a.indexOf('script'); if (i < 0 || j < 0) return; [a[i], a[j]] = [a[j], a[i]]; saveTabOrder(a); setTabMsg('') }
@@ -49,37 +30,26 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   /* 导出：当前项目顺序 + 本机所有项目的顺序配置（便于交接/多机同步） */
   const exportTabOrder = () => {
     try {
-      const map = readOrderMap(); map[pid] = orderKeys
-      const payload = { app: 'miseva', kind: 'scripts_tab_order', version: 1, current: pid, default: SCRIPTS_TAB_DEFAULT, byPid: map, labels: tabLabel, exportedAt: new Date().toISOString() }
+      const payload = buildExportPayload(pid, { scripts: SCRIPTS_TAB_DEFAULT }, { scripts: tabLabel }, { scripts: orderKeys })
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob); const a = document.createElement('a')
       const d = new Date(); const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}`
       a.href = url; a.download = `miseva-tab-order-${stamp}.json`; document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1200)
-      setTabMsg(`已导出页签顺序配置（${Object.keys(map).length} 个项目）`)
+      const nOther = Object.entries(payload.scopes || {}).filter(([k, v]) => k !== 'scripts' && v && v.byPid && Object.keys(v.byPid).length).length
+      setTabMsg(`已导出页签顺序配置（${Object.keys(payload.byPid || {}).length} 个项目` + (nOther ? `，含 ${nOther} 类其它页签` : '') + '）')
     } catch (e) { setTabMsg('导出失败：' + (e.message || e)) }
   }
-  /* 导入：支持 { byPid: {pid:[...]} } 或 { order:[...] } / 纯数组（单项目顺序应用到当前项目） */
+  /* 导入：支持新格式 scopes.*.byPid、旧格式 byPid 或 { order:[...] } / 纯数组（单项目顺序应用到当前项目） */
   const importTabOrderFile = async (file) => {
     if (!file) return
     try {
       const data = JSON.parse(await file.text())
-      const map = readOrderMap(); let n = 0
-      if (Array.isArray(data)) {
-        const ord = cleanOrder(data); if (ord.length) { map[pid] = ord; n = 1 }
-      } else if (data && typeof data === 'object') {
-        const src = (data.byPid && typeof data.byPid === 'object' && !Array.isArray(data.byPid)) ? data.byPid : null
-        if (src) {
-          Object.entries(src).forEach(([k, v]) => { const ord = cleanOrder(v); if (k && ord.length) { map[k] = ord; n++ } })
-        } else {
-          const ord = cleanOrder(Array.isArray(data.order) ? data.order : (Array.isArray(data.tabs) ? data.tabs : []))
-          if (ord.length) { map[pid] = ord; n = 1 }
-        }
-      }
-      if (!n) { setTabMsg('导入失败：文件里没有可识别的页签顺序'); return }
-      localStorage.setItem(TAB_ORDER_MAP_KEY, JSON.stringify(map))
+      const r = importTabOrderPayload(data, pid, { defaultsByScope: { scripts: SCRIPTS_TAB_DEFAULT } })
+      if (!r.ok) { setTabMsg(r.msg || '导入失败：文件里没有可识别的页签顺序'); return }
       setTabOrder(loadOrderFor(pid))
-      setTabMsg(`已导入 ${n} 个项目的页签顺序` + (map[pid] ? '（当前项目已应用）' : '（不含当前项目）'))
+      const extra = (r.touched || []).filter(x => x !== 'scripts')
+      setTabMsg(`已导入 ${r.count} 条页签顺序` + (r.currentApplied ? '（当前项目已应用）' : '（不含当前项目）') + (extra.length ? ` · 含 ${extra.length} 类其它页签` : ''))
     } catch (e) { setTabMsg('导入失败：' + (e.message || '不是有效的 JSON 文件')) }
   }
   useEffect(() => {

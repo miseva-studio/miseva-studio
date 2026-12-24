@@ -619,7 +619,22 @@ async def deliver_concat_episode(sid: str, req: Request):
     if not sc:
         raise HTTPException(404, "剧本不存在")
     only_accepted = (b or {}).get("only_accepted", True) is not False
+    # shot_ids：按筛选只串接选中的段（保持整集顺序）；传空数组视为范围为空（避免误串整集）
+    raw_ids = (b or {}).get("shot_ids")
+    scoped = isinstance(raw_ids, list)
+    scope_ids = []
+    if scoped:
+        seen = set()
+        for x in raw_ids:
+            x = str(x or "").strip()
+            if x and x not in seen:
+                seen.add(x); scope_ids.append(x)
+        if not scope_ids:
+            raise HTTPException(400, "筛选范围内没有段落：请调整筛选或选择「全部」")
     shots = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx", (sid,)) or []
+    if scoped:
+        keep = set(scope_ids)
+        shots = [sh for sh in shots if sh.get("id") in keep]
     vids = []
     skipped = []
     for sh in shots:
@@ -646,13 +661,14 @@ async def deliver_concat_episode(sid: str, req: Request):
         else:
             skipped.append(sh.get("title") or sh.get("id"))
     if not vids:
-        raise HTTPException(400, "没有可串接的成片：请先完成出片并在选片采用" + ("，且通过本段审核" if only_accepted else ""))
+        raise HTTPException(400, "没有可串接的成片：请先完成出片并在选片采用" + ("，且通过本段审核" if only_accepted else "") + ("（当前筛选范围）" if scoped else ""))
     pid = sc.get("project_id") or None
-    tid = create_task(pid, "canvas", {"op": "deliver_concat", "script_id": sid, "count": len(vids)})
+    tid = create_task(pid, "canvas", {"op": "deliver_concat", "script_id": sid, "count": len(vids), "scoped": scoped})
     name = str(sc.get("title") or "本集") + " · 成片串接.mp4"
     from .canvas import _run_concat
     asyncio.create_task(_run_concat(tid, pid, vids[:30], name))
-    return {"task_id": tid, "count": len(vids), "skipped": len(skipped)}
+    return {"task_id": tid, "count": len(vids), "skipped": len(skipped), "scoped": scoped,
+            "shot_ids": scope_ids if scoped else []}
 
 
 @router.get("/api/shots/{sid}/prompt/versions")

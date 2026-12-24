@@ -8,6 +8,7 @@
   * 所有已保存的服务商（providers 表，含 LLM / 图片 / 视频 / 音频）→ 每个一个服务条目；
 - 只读、密钥零回显（仅报已配置 / 未配置）；probe=0 时跳过网络与显卡探测（测试 / 快速视图用）。
 """
+import re
 import socket
 import time
 
@@ -16,6 +17,26 @@ import httpx
 from . import config as cfg, db, workflows
 
 USE_LABEL = {"write": "写作", "image": "图片", "video": "视频", "audio": "音频", "system": "系统"}
+# 导出清单时的密钥脱敏：敏感字段名直接替换为隐藏标记；字符串里的常见密钥 / Bearer 令牌也替换
+_SECRET_KEYS = {"api_key", "apikey", "api-key", "secret", "secret_key", "token", "access_token", "refresh_token", "password", "authorization", "auth", "cookie"}
+_SECRET_VALUE_RE = re.compile(r"(sk-[A-Za-z0-9_\-]{6,}|Bearer\s+[A-Za-z0-9._\-]{6,})")
+
+
+def scrub(obj):
+    """递归脱敏：密钥零回显（字段名命中直接隐藏，字符串中的 sk-xxx / Bearer xxx 也隐藏）。"""
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if str(k).strip().lower() in _SECRET_KEYS:
+                out[k] = "[已隐藏]"
+            else:
+                out[k] = scrub(v)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return [scrub(x) for x in obj]
+    if isinstance(obj, str):
+        return _SECRET_VALUE_RE.sub("[已隐藏]", obj)
+    return obj
 QWEN4_STATUS_KEYS = ("enrolled", "enabled", "available", "phase", "active", "warmResident", "reason", "version", "quant",
                      "installedQuants", "hasInstalledWeights", "visionReady", "loraReady", "hasUncensored", "uncensoredQuants",
                      "cardProfile", "zeroRamPolicy")

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { get } from '../api.js'
+import { toast } from '../ui.js'
 import '../servicesRegistry.css'
 
 /* 服务与接口 · 服务注册表：只读展示 /api/services（guides / uses / services / qwen4Status）。
@@ -32,6 +33,7 @@ const fmtTime = (ms) => {
 export default function ServicesRegistry({ onGoto }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [expBusy, setExpBusy] = useState(false)
   const [err, setErr] = useState('')
   const load = async (probe = 1) => {
     setBusy(true); setErr('')
@@ -42,6 +44,23 @@ export default function ServicesRegistry({ onGoto }) {
     finally { setBusy(false) }
   }
   useEffect(() => { load(1) }, [])
+  /* 导出清单：GET /api/services/export（密钥已脱敏；附件 JSON 下载） */
+  const exportList = async () => {
+    if (expBusy) return
+    setExpBusy(true)
+    try {
+      const r = await get('/api/services/export?probe=0')
+      const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob); const a = document.createElement('a')
+      const d = new Date(); const p = (x) => String(x).padStart(2, '0')
+      a.href = url; a.download = `miseva-services-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1200)
+      const n = Object.keys((r && r.registry && r.registry.services) || {}).length
+      toast(`已导出服务清单 JSON（${n} 个服务 · 密钥零回显）`)
+    } catch (e) { toast('导出清单失败：' + (e.message || e)) }
+    finally { setExpBusy(false) }
+  }
 
   if (err) return (
     <div className="ac-section">
@@ -67,6 +86,7 @@ export default function ServicesRegistry({ onGoto }) {
         <span className="sr-grow" />
         <button className="sr-btn pri" disabled={busy} onClick={() => load(1)} title="实时探测 ComfyUI / Local AI / 显卡并刷新状态">{busy ? '刷新中…' : '刷新'}</button>
         <button className="sr-btn" disabled={busy} onClick={() => load(0)} title="跳过网络与显卡探测，只看本地配置，秒开">快速查看</button>
+        <button className="sr-btn" disabled={busy || expBusy} onClick={exportList} title="导出服务注册表 JSON 清单（附件下载；仅配置摘要与状态，密钥已脱敏、零回显，便于排障 / 交接）">{expBusy ? '导出中…' : '导出清单 JSON'}</button>
       </div>
 
       <div className="sr-guides">

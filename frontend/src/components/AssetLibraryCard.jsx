@@ -1,13 +1,21 @@
 import React from 'react'
 import { EXTRA_KINDS, KINDS, catOf, fmtSize, fmtTime, kindText } from '../assetsConstants.js'
 import Thumb from './AssetThumb.jsx'
+import useTabOrder from '../hooks/useTabOrder.js'
+import TabSortButton from './TabSortButton.jsx'
+
+/* 素材库视图切换：顺序按项目记忆（共用 tabOrderStore） */
+const VIEW_DEFAULTS = ['big', 'small', 'list', 'detail']
+const VIEW_META = { big: { ic: '▦', lb: '大图标' }, small: { ic: '▤', lb: '小图标' }, list: { ic: '☰', lb: '列表' }, detail: { ic: '▥', lb: '详细信息' } }
+const VIEW_LABELS = { big: '大图标', small: '小图标', list: '列表', detail: '详细信息' }
 
 /* 素材库 · 在册资产：筛选 / 视图切换 / 多选 / 网格与列表 */
 export default function AssetLibraryCard(P) {
   const {
-    abnormal, assets, clearSel, kindFilter, list, load, loading, openQuote, pMap, q, removeAsset, removeSelected, sel,
+    abnormal, assets, clearSel, kindFilter, list, load, loading, openQuote, pMap, pid, q, removeAsset, removeSelected, sel,
     selectAll, setKindFilter, setPreview, setQ, setView, toggleSel, view,
   } = P
+  const viewOrder = useTabOrder('assets', pid || '', VIEW_DEFAULTS)
 
   const rowActions = (a) => (
     <div className="lib-row-actions">
@@ -35,9 +43,13 @@ export default function AssetLibraryCard(P) {
           <button className="lib-help tip-left" data-tip="项目视图按段绑定、首帧/参考图和项目资产记录归类；跨项目复用的素材会出现在多个项目下。未引用的素材归入「未关联项目」。">?</button>
         </div>
         <div className="lib-views">
-          {[['big', '▦', '大图标'], ['small', '▤', '小图标'], ['list', '☰', '列表'], ['detail', '▥', '详细信息']].map(([k, ic, lb]) => (
-            <button key={k} className={'lib-view-btn' + (view === k ? ' active' : '')} onClick={() => setView(k)} title={lb}>{ic} {lb}</button>
-          ))}
+          {viewOrder.keys.map(k => {
+            const m = VIEW_META[k]
+            if (!m) return null
+            return <button key={k} className={'lib-view-btn' + (view === k ? ' active' : '')} onClick={() => setView(k)} title={m.lb}>{m.ic} {m.lb}</button>
+          })}
+          <TabSortButton scope="assets" pid={pid || ''} order={viewOrder.order} defaults={VIEW_DEFAULTS} labels={VIEW_LABELS} onChange={viewOrder.setOrder}
+            title="素材库视图顺序" tip="按项目分别保存在当前浏览器，不影响其他项目；可导出 / 导入配置。" wrapClass="lib-view-sort-wrap" btnClass="lib-view-btn" />
         </div>
       </div>
 

@@ -342,36 +342,46 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const pfConcat = preflight(pfRows, true)
   const pfMix = preflight(pfRows, false)
   const dfilterLabel = ({ all: '全部', stale: '提示词待更新', video: '成片需更新', archive: '档案待复核' })[dfilter] || dfilter
+  /* 当前筛选范围：筛选非「全部」时实际串接 / 混音只处理筛选出的段（传 shot_ids 给后端；空范围不提交） */
+  const scopeShotIds = dfilter === 'all' ? null : pfRows.map(({ s }) => s.id)
+  const scopeEmpty = !!scopeShotIds && !scopeShotIds.length
+  const scopeNote = scopeShotIds ? `按当前筛选「${dfilterLabel}」仅 ${scopeShotIds.length} 段` : ''
   const doConcat = async (onlyAccepted) => {
     if (!cur || !cur.id) return
     if (busy) return
-    const pf = preflight(baseRows, onlyAccepted)
+    if (scopeEmpty) { toast('当前筛选没有可处理的段：请切换筛选或点「全部」'); return }
+    const pf = preflight(pfRows, onlyAccepted)
     const bits = []
     if (pf.skipNoChosen.length) bits.push(`未采用成片跳过 ${pf.skipNoChosen.length} 段（${pf.skipNoChosen.slice(0, 4).join('、')}${pf.skipNoChosen.length > 4 ? '…' : ''}）`)
     if (pf.skipNotAccepted.length) bits.push(`未通过审核跳过 ${pf.skipNotAccepted.length} 段（${pf.skipNotAccepted.slice(0, 4).join('、')}${pf.skipNotAccepted.length > 4 ? '…' : ''}）`)
     if (pf.risk.length) bits.push(`⚠ 待更新 ${pf.risk.length} 段（仍会用现有成片，建议先重出片）：${pf.risk.slice(0, 4).join('、')}${pf.risk.length > 4 ? '…' : ''}`)
-    const ok = await uiConfirm(`串接本集${onlyAccepted ? '（仅已通过段）' : '（全部已采用）'}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始串接')
+    const ok = await uiConfirm(`串接${onlyAccepted ? '（仅已通过段）' : '（全部已采用）'}${scopeShotIds ? ' · ' + scopeNote + '（其余段不参与）' : '本集'}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始串接')
     if (!ok) return
     setBusy('concat')
     try {
-      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/deliver/concat`, { only_accepted: onlyAccepted })
-      toast(`已提交串接任务：${r.count} 段${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}，到「任务中心」看进度，完成后成片会出现在项目素材里`)
+      const body = { only_accepted: onlyAccepted }
+      if (scopeShotIds) body.shot_ids = scopeShotIds
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/deliver/concat`, body)
+      toast(`已提交串接任务：${r.count} 段${scopeShotIds ? '（按当前筛选）' : ''}${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}，到「任务中心」看进度，完成后成片会出现在项目素材里`)
     } catch (e) { toast(e.message || '串接失败') }
     finally { setBusy('') }
   }
   const doMix = async () => {
     if (!cur || !cur.id) return
     if (busy) return
-    const pf = preflight(baseRows, false)
+    if (scopeEmpty) { toast('当前筛选没有可处理的段：请切换筛选或点「全部」'); return }
+    const pf = preflight(pfRows, false)
     const bits = []
     if (pf.skipNoChosen.length) bits.push(`未采用成片跳过 ${pf.skipNoChosen.length} 段（${pf.skipNoChosen.slice(0, 4).join('、')}${pf.skipNoChosen.length > 4 ? '…' : ''}）`)
     if (pf.risk.length) bits.push(`⚠ 待更新 ${pf.risk.length} 段（仍会用现有成片，建议先重出片）：${pf.risk.slice(0, 4).join('、')}${pf.risk.length > 4 ? '…' : ''}`)
-    const ok = await uiConfirm(`混音导出：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始混音导出')
+    const ok = await uiConfirm(`混音导出${scopeShotIds ? ' · ' + scopeNote + '（其余段不参与）' : ''}：将包含 ${pf.included.length} 段${pf.included.length ? '（' + pf.included.slice(0, 4).join('、') + (pf.included.length > 4 ? '…' : '') + '）' : ''}。${bits.length ? '\n预检：' + bits.join('；') : ''}`, '开始混音导出')
     if (!ok) return
     setBusy('mix')
     try {
-      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/post/mix`, { embed_subtitles: true })
-      toast(`已提交混音导出：${r.count} 段${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${r.voices ? ` · 配音 ${r.voices} 句` : ''}，到「任务中心」看进度，完成后成片会出现在项目素材`)
+      const body = { embed_subtitles: true }
+      if (scopeShotIds) body.shot_ids = scopeShotIds
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/post/mix`, body)
+      toast(`已提交混音导出：${r.count} 段${scopeShotIds ? '（按当前筛选）' : ''}${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${r.voices ? ` · 配音 ${r.voices} 句` : ''}，到「任务中心」看进度，完成后成片会出现在项目素材`)
     } catch (e) { toast(e.message || '混音提交失败') }
     finally { setBusy('') }
   }
@@ -458,9 +468,9 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     <div className="scr-tabpane">
       <div className="scr-tabhead"><b>交付</b>
         <div className="scr-quick">
-          <button className="sbx-btn primary" disabled={busy === 'concat' || !myShots.length} onClick={() => doConcat(true)} title="按段顺序把已通过审核且已采用成片的视频串接成一个 MP4（完成后在项目素材/素材库查看）">{busy === 'concat' ? '提交中…' : '串接本集（仅已通过段）'}</button>
-          <button className="sbx-btn primary" disabled={busy === 'mix' || !myShots.length} onClick={doMix} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4（内嵌可开关的软字幕轨）">{busy === 'mix' ? '提交中…' : '混音导出（配音/配乐/环境音）'}</button>
-          <button className="sbx-btn" disabled={busy === 'concat' || !myShots.length} onClick={() => doConcat(false)} title="不要求审核通过，只要有已采用成片就串接">串接本集（全部已采用）</button>
+          <button className="sbx-btn primary" disabled={busy === 'concat' || !myShots.length || scopeEmpty} onClick={() => doConcat(true)} title="按段顺序把已通过审核且已采用成片的视频串接成一个 MP4（当前筛选非「全部」时只串接筛选出的段，其余段不参与）">{busy === 'concat' ? '提交中…' : (scopeShotIds ? `串接筛选段（仅已通过 · ${pfRows.length} 段）` : '串接本集（仅已通过段）')}</button>
+          <button className="sbx-btn primary" disabled={busy === 'mix' || !myShots.length || scopeEmpty} onClick={doMix} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4（内嵌可开关的软字幕轨；当前筛选非「全部」时只混音筛选出的段）">{busy === 'mix' ? '提交中…' : (scopeShotIds ? `混音导出筛选段（${pfRows.length} 段）` : '混音导出（配音/配乐/环境音）')}</button>
+          <button className="sbx-btn" disabled={busy === 'concat' || !myShots.length || scopeEmpty} onClick={() => doConcat(false)} title="不要求审核通过，只要有已采用成片就串接；筛选非「全部」时只串接筛选出的段">{scopeShotIds ? `串接筛选段（全部已采用 · ${pfRows.length} 段）` : '串接本集（全部已采用）'}</button>
           <button className="sbx-btn" onClick={exportSrt} title="按分镜台词与分镜时长估算时间轴，导出 SRT 字幕">导出字幕 SRT</button>
   <button className="sbx-btn" onClick={() => exportSub('ass')} title="按后期工作台保存的字幕样式（字体 / 字号 / 颜色 / 描边 / 位置）导出 ASS 字幕">导出字幕 ASS</button>
   <button className="sbx-btn" onClick={() => exportSub('vtt')} title="导出网页字幕 VTT">导出字幕 VTT</button>
@@ -510,7 +520,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
             {pfConcat.skipNotAccepted.length ? '未通过审核：' + pfConcat.skipNotAccepted.slice(0, 5).join('、') + (pfConcat.skipNotAccepted.length > 5 ? '…' : '') : ''}
           </span>
         ) : null}
-        {dfilter !== 'all' ? <span className="scr-pf-note">实际串接 / 混音仍按整集执行；以上为当前筛选范围的预检（点「全部」看全集合计）</span> : null}
+        {dfilter !== 'all' ? <span className="scr-pf-note">实际串接 / 混音只处理当前筛选出的 {pfRows.length} 段（按整集顺序，其余段不参与）；点筛选「全部」恢复整集</span> : null}
       </div>
       <div className="scr-deliver-list">
         {shownRows.map(({ s, i, m }) => {

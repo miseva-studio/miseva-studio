@@ -10,6 +10,8 @@ import CanvasCinemaModal from './CanvasCinemaModal.jsx'
 import CanvasCropModal from './CanvasCropModal.jsx'
 import CanvasSubjectModal from './CanvasSubjectModal.jsx'
 import CanvasTimeline from './CanvasTimeline.jsx'
+import useTabOrder from '../hooks/useTabOrder.js'
+import TabSortButton from './TabSortButton.jsx'
 import Canvas3DModal from './Canvas3DModal.jsx'
 import CanvasDirector3D, { defaultD3Scene } from './CanvasDirector3D.jsx'
 import CanvasNewFx from './CanvasNewFx.jsx'
@@ -50,6 +52,11 @@ export default function CanvasEditor(P) {
   } = P
   const A = ArrowIcon || Arrow
   const selNodeObj = nodes.find(n => n.id === selNode)
+  /* 画布右栏工具顺序：按项目记忆（共用 tabOrderStore） */
+  const toolDefaults = (TOOLS || []).map(t => t.k)
+  const toolLabels = Object.fromEntries((TOOLS || []).map(t => [t.k, t.label]))
+  const toolOrder = useTabOrder('canvas', pid || '', toolDefaults)
+  const orderedTools = toolOrder.keys.map(k => (TOOLS || []).find(t => t.k === k)).filter(Boolean)
   /* 画布编辑页固定主题：不随主菜单配色切换 */
   useEffect(() => {
     document.body.classList.add('cvs-fixed-theme', 'cvs-editing')
@@ -826,9 +833,11 @@ export default function CanvasEditor(P) {
 
         <div className="cxe-rail">
           <div className="cxe-rail-icons">
-              {TOOLS.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '') + (t.k === 'timeline' && timelineOpen ? ' on' : '') + (t.k === '3d' && (threeMenu || box3d || director3d) ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); setThreeMenu(false); return } if (t.k === 'timeline') { setTimelineOpen(v => !v); return } if (t.k === '3d') { setThreeMenu(v => !v); setMoreMenu(false); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
+              {orderedTools.map(t => <button key={t.k} className={'cxe-ric' + ((t.k === 'image' || t.k === 'video' || t.k === 'audio' || t.k === 'text') && selNodeObj && selNodeObj.type === t.k ? ' on' : '') + (t.k === 'inspire' && moreMenu ? ' on' : '') + (t.k === 'timeline' && timelineOpen ? ' on' : '') + (t.k === '3d' && (threeMenu || box3d || director3d) ? ' on' : '')} title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'inspire') { setMoreMenu(v => !v); setMoreSub(''); setThreeMenu(false); return } if (t.k === 'timeline') { setTimelineOpen(v => !v); return } if (t.k === '3d') { setThreeMenu(v => !v); setMoreMenu(false); return } if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
             <div className="cxe-rail-sp" />
             {SEC_TOOLS.map(t => <button key={t.k} className="cxe-ric" title={t.label} aria-label={t.label} onClick={() => { if (t.k === 'template') { openWf(); return } if (t.k === 'assets') { openAssetPick(); return } toolAction(t.k) }}><RailSvg k={t.k} /></button>)}
+            <TabSortButton scope="canvas" pid={pid || ''} order={toolOrder.order} defaults={toolDefaults} labels={toolLabels} onChange={toolOrder.setOrder}
+              title="画布右栏工具顺序" tip="按项目分别保存在当前浏览器，不影响其他项目；可导出 / 导入配置。" wrapClass="cxe-rail-sort-wrap" btnClass="cxe-ric" label="⇅" />
           </div>
           {threeMenu && (
             <div className="cxe-more-menu d3menu" onMouseDown={e => e.stopPropagation()} onMouseLeave={() => setThreeMenu(false)}>

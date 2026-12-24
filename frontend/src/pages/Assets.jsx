@@ -10,7 +10,7 @@ export default function Assets({ pid, now }) {
   return (
     <div className="page lib-page">
       <AssetRegisterTop {...lib} />
-      <AssetLibraryCard {...lib} />
+      <AssetLibraryCard {...lib} pid={pid} />
       {lib.preview && <AssetPreviewModal {...lib} />}
       {lib.quoteOpen && <AssetQuoteModal {...lib} />}
     </div>
