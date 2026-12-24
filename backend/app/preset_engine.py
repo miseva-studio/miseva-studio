@@ -94,7 +94,7 @@ GENRE_RULE_IDS = set(GENRE_RULE_MAP.values())
 # 创作方案里的动作强度选项 → 对应“动作强度”预设名
 ACTION_PRESET_NAME = {"R1": "克制写实", "R2": "强动作打斗", "R3": "玄幻大招"}
 
-BUDGET_CHARS = 3800
+BUDGET_CHARS = 5600
 _RISK_WORDS = ["自杀", "自残", "血腥", "砍头", "枪杀", "毒品", "色情", "裸体"]
 _CHECK_BY_ID = {str(c.get("id")): c for c in BUILTIN_CHECKS}
 
@@ -477,6 +477,23 @@ def compose_prompt_context(task, rules=None, shot=None, extra=None, include_chec
             }
         except Exception:
             trace["skills"] = {"sent": [], "skipped": [], "chars": 0}
+
+    # 2.6) 故事档案（连续性台账）：全剧铁律 / 本集相关伏笔 / 上一集结尾 / 人物状态与关系 / 知情边界 / 物件地点 / 事件
+    if _pid and task in ("prompt", "prompt_fix", "storyboard"):
+        try:
+            from . import story_bible as _sb
+            _sbtext = ""
+            if isinstance(shot, dict):
+                _sbtext = " ".join(str(shot.get(k) or "") for k in ("title", "scene", "description", "dialogue", "camera"))
+            if isinstance(extra, dict):
+                _sbtext += " " + str(extra.get("text") or "") + " " + str(extra.get("instruction") or "")
+            _sbres, _sbtrace = _sb.format_for_prompt(_pid, _script_id, shot=shot if isinstance(shot, dict) else None,
+                                                      text=_sbtext, budget=1800)
+            trace["bible"] = _sbtrace or {"chars": 0, "sections": []}
+            if _sbres:
+                blocks.append(_sbres)
+        except Exception as _sb_err:
+            trace["bible"] = {"chars": 0, "sections": [], "error": str(_sb_err)[:140]}
 
     # 3) 检查要求前置
     if include_checks and task in ("segments", "storyboard", "resplit", "prompt", "prompt_fix"):

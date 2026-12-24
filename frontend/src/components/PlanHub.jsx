@@ -552,6 +552,7 @@ export default function PlanHub(props) {
                 <span className="pst-chip">检查项 {((pv.rules && pv.rules.trace && pv.rules.trace.checks) || []).length}</span>
                 <span className="pst-chip ok">写法 SKILL 已发送 {((pv.skills && pv.skills.sent) || []).length}</span>
                 <span className="pst-chip">写法配方 {((pv.rules && pv.rules.trace && pv.rules.trace.recipe && pv.rules.trace.recipe.picked) || []).length}</span>
+                <span className="pst-chip">故事档案 {((pv.rules && pv.rules.trace && pv.rules.trace.bible && pv.rules.trace.bible.chars) ? ('已注入 ' + pv.rules.trace.bible.chars + ' 字') : '未建立')}</span>
                 <span className="pst-chip">未发送 {((pv.skills && pv.skills.skipped) || []).length}</span>
                 <span className="pst-chip">模型：{(pv.rules && pv.rules.model) || 'h3'}</span>
                 <span className="pst-chip">方案来源：项目默认{scope === 'episode' && epCount ? ' + 本集覆盖 ' + epCount + ' 项' : ''}</span>
@@ -574,6 +575,19 @@ export default function PlanHub(props) {
                   return lines.join('\n')
                 })()}</div>
                 <div className="pst-pv-box"><b>写法 SKILL 已发送</b>{((pv.skills && pv.skills.sent) || []).map(s => s.name + '（' + (s.mode === 'on' ? '手动开启' : s.reason) + '）').join('\n') || '（无）'}</div>
+                <div className="pst-pv-box"><b>故事档案（连续性台账注入）</b>{(() => {
+                  const bv = pv.rules && pv.rules.trace && pv.rules.trace.bible
+                  if (!bv) return '（本次未返回）'
+                  if (bv.error) return '故事档案注入出错：' + bv.error
+                  if (!bv.chars) return '未注入（项目还没有故事档案，或档案为空）'
+                  const c = bv.counts || {}
+                  const lines = []
+                  lines.push(`人物 ${c.people || 0} · 关系 ${c.relations || 0} · 铁律 ${c.rules || 0} · 未收伏笔 ${c.threadsOpen || 0} · 已收 ${c.threadsClosed || 0} · 知情 ${c.knows || 0} · 事件 ${c.events || 0}`)
+                  if ((bv.targetThreads || []).length) lines.push('本集相关伏笔：' + bv.targetThreads.join('、'))
+                  lines.push('已注入段落：' + ((bv.sections || []).map(s => s.title + '（' + s.lines + '）').join('；') || '（无）'))
+                  lines.push('字数：' + bv.chars + ' / ' + (bv.budget || 1800) + '；来自「故事档案」tab，修改档案后自动生效')
+                  return lines.join('\n')
+                })()}</div>
                 <div className="pst-pv-box"><b>写法 SKILL 未发送</b>{((pv.skills && pv.skills.skipped) || []).filter(s => s.reason !== '已关闭').slice(0, 12).map(s => s.name + ' — ' + s.reason).join('\n') || '（无）'}</div>
               </div>
               <details>
@@ -583,7 +597,7 @@ export default function PlanHub(props) {
               <div className="pst-hint">每次生成 / 修正提示词后，导演台会记下回执「本稿写法 SKILL：已发送 N 条」，可点开核对。</div>
             </>
           ) : (
-            <div className="pst-hint">点击「运行检查 / 注入预览」，查看当前方案 + 写法 SKILL + 五维写法配方会对这一段实际注入哪些规则、预设、检查与写法纪律。</div>
+            <div className="pst-hint">点击「运行检查 / 注入预览」，查看当前方案 + 写法 SKILL + 五维写法配方 + 故事档案会对这一段实际注入哪些规则、预设、检查与写法纪律。</div>
           )}
         </div>
       ))}

@@ -915,6 +915,10 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
         if (r.compose) {
           const _rc = (r.compose.rules || []).length, _pc = (r.compose.presets || []).length, _cc = (r.compose.checks || []).length
           if (_rc + _pc + _cc > 0) _extra.push(`已注入规则 ${_rc} · 预设 ${_pc} · 检查 ${_cc}`)
+          const _rpc = (r.compose.recipe && r.compose.recipe.chars) || 0
+          if (_rpc > 0) _extra.push(`写法配方 ${_rpc} 字`)
+          const _bc = (r.compose.bible && r.compose.bible.chars) || 0
+          if (_bc > 0) _extra.push(`故事档案 ${_bc} 字`)
         }
         if (r.skills && (r.skills.sent || []).length) _extra.push(`写法 SKILL ${r.skills.sent.length} 条`)
         if (r.quality != null) _extra.push(`质量 ${r.quality}`)
