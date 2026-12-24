@@ -13,7 +13,7 @@ import time
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from .. import config as cfg, db, workflows
-from ..common import create_task
+from ..common import add_asset, create_task, update_task
 from . import review as rv
 
 router = APIRouter()
@@ -930,4 +930,244 @@ async def post_voice_generate(sid: str, req: Request):
     tid = create_task(pid, "workflow", {"kind": "post_voice", "shot_id": sid, "idx": idx, "workflow": wid, "prompt": text[:80]})
     asyncio.create_task(_run_post_voice(tid, pid, wid, text, ref_url, sid, idx))
     return {"ok": True, "task_id": tid, "idx": idx, "workflow_id": wid, "text": text, "ref": ref_url}
+
+
+# ---------------- 混音导出：成片 + 逐句配音 + 配乐 + 环境音（+ 可选软字幕轨） ----------------
+def _resolve_media_path(url_or_file):
+    s = str(url_or_file or "").strip()
+    if not s:
+        return ""
+    if s.startswith("/media/"):
+        try:
+            base = os.path.realpath(cfg.ASSET_DIR)
+            p = os.path.realpath(os.path.join(base, s[len("/media/"):]))
+            if (p == base or p.startswith(base + os.sep)) and os.path.isfile(p):
+                return p
+        except Exception:
+            pass
+        return ""
+    if os.path.isabs(s):
+        return s if os.path.isfile(s) else ""
+    p = os.path.join(cfg.ASSET_DIR, s)
+    return p if os.path.isfile(p) else ""
+
+
+def _media_path_from(block):
+    if not isinstance(block, dict):
+        return ""
+    p = _resolve_media_path(block.get("url")) or _resolve_media_path(block.get("file"))
+    if p:
+        return p
+    aid = str(block.get("assetId") or "").strip()
+    if aid:
+        try:
+            a = _audio_asset(aid)
+            if a:
+                return _resolve_media_path(a.get("url"))
+        except Exception:
+            pass
+    return ""
+
+
+def _probe_av(path):
+    try:
+        from .canvas import _ffprobe_info
+        dur, has_a = _ffprobe_info(path)
+        return float(dur or 0), bool(has_a)
+    except Exception:
+        return 0.0, False
+
+
+def _mix_opts(b):
+    b = b if isinstance(b, dict) else {}
+    def _f(k, d, lo=0.0, hi=3.0):
+        try:
+            return max(lo, min(hi, float(b.get(k) if b.get(k) is not None else d)))
+        except Exception:
+            return d
+    return {
+        "only_accepted": bool(b.get("only_accepted")) if b.get("only_accepted") is not None else False,
+        "keep_original": bool(b.get("keep_original")) if b.get("keep_original") is not None else True,
+        "orig_volume": _f("orig_volume", 0.35),
+        "voice_volume": _f("voice_volume", 1.0),
+        "music_volume": _f("music_volume", 0.35),
+        "ambience_volume": _f("ambience_volume", 0.5),
+        "embed_subtitles": bool(b.get("embed_subtitles")) if b.get("embed_subtitles") is not None else True,
+    }
+
+
+def _mix_plan(sid, opts):
+    """按段组装混音计划：每段采纳成片 + 配音（按字幕估算时间戳延时）+ 生效的配乐/环境音。"""
+    sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,)) or {}
+    pid = sc.get("project_id") or ""
+    proj = _proj_post(pid)
+    rows = db.query("SELECT * FROM shots WHERE script_id=? ORDER BY idx ASC, rowid ASC", (sid,)) or []
+    segs, skipped = [], []
+    for sh in rows:
+        title = sh.get("title") or ("片段 " + str(sh.get("idx") or ""))
+        p = _params(sh)
+        if opts.get("only_accepted") and str(p.get("review") or "pending") != "accepted":
+            skipped.append(title + "（未通过审核）")
+            continue
+        take = None
+        ch = str(p.get("chosenTakeId") or "")
+        if ch:
+            take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sh.get("id")))
+        if not take:
+            take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sh.get("id"),))
+        if not take or str(take.get("status") or "") != "done":
+            skipped.append(title + "（未出片/未采用）")
+            continue
+        path = _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url"))
+        if not path:
+            skipped.append(title + "（成片文件不在本机）")
+            continue
+        pdur, has_a = _probe_av(path)
+        dlg = rv._dialogue_view(sh, p)
+        dur = pdur if pdur > 0.5 else (float(dlg.get("duration") or 0) or rv._parse_dur(sh.get("duration")) or float(take.get("duration") or 0) or 5.0)
+        post = _post_of(p)
+        voices = _voice_of(post)
+        auto = _auto_subtitle_lines(sh, p, dlg)
+        starts = {str(x.get("idx")): float(x.get("start") or 0) for x in auto}
+        vclips = []
+        for k, v in voices.items():
+            if str(k) not in starts:
+                continue
+            vp = _resolve_media_path(v.get("url")) or _resolve_media_path(v.get("file"))
+            if not vp:
+                continue
+            vclips.append({"idx": int(k), "path": vp, "start": max(0.0, min(dur - 0.2, float(starts.get(str(k), 0.0))))})
+        vclips = vclips[:12]
+        mu = _media_effective("music", post.get("music"), proj)
+        am = _media_effective("ambience", post.get("ambience"), proj)
+        mpath = _media_path_from(mu) if mu.get("enabled") else ""
+        apath = _media_path_from(am) if am.get("enabled") else ""
+        segs.append({"shot_id": sh.get("id"), "idx": sh.get("idx"), "title": title, "path": path, "dur": round(float(dur), 3),
+                     "has_audio": bool(has_a), "voices": vclips, "music": mpath, "ambience": apath})
+        if len(segs) >= 20:
+            break
+    return {"pid": pid, "script_title": sc.get("title") or "本集", "segments": segs, "skipped": skipped}
+
+
+async def _run_mix(tid, pid, sid, opts, name):
+    srt_path = ""
+    try:
+        update_task(tid, status="running", progress=10)
+        plan = _mix_plan(sid, opts)
+        segs = plan["segments"]
+        if not segs:
+            raise RuntimeError("没有可混音的成片：请先出片并在选片采用" + ("，且通过本段审核" if opts.get("only_accepted") else "") + ("；" + "、".join(plan["skipped"][:5]) if plan.get("skipped") else ""))
+        W, H, FPS = 1280, 720, 24
+        inputs, fc = [], []
+
+        def add_in(path, loop=False):
+            inputs.append((path, loop))
+            return len(inputs) - 1
+
+        added_any_audio = False
+        for i, sg in enumerate(segs):
+            dur = sg["dur"]
+            vi = add_in(sg["path"])
+            fc.append("[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%d,format=yuv420p,trim=duration=%.3f,setpts=PTS-STARTPTS[v%d]" % (vi, W, H, W, H, FPS, dur, i))
+            alabels = []
+            has_added = bool(sg["voices"] or sg["music"] or sg["ambience"])
+            if has_added:
+                added_any_audio = True
+            # 原声：有配音/配乐/环境音时用较低音量，否则保留原声
+            if sg["has_audio"] and (opts.get("keep_original") or not has_added):
+                ov = (opts.get("orig_volume") if has_added else 1.0)
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[ao%d]" % (vi, dur, ov, i))
+                alabels.append("[ao%d]" % i)
+            for n, vc in enumerate(sg["voices"]):
+                ai = add_in(vc["path"])
+                ms = int(round(max(0.0, vc["start"]) * 1000))
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=%d|%d,volume=%.3f[av%d_%d]" % (ai, ms, ms, opts.get("voice_volume", 1.0), i, n))
+                alabels.append("[av%d_%d]" % (i, n))
+            if sg["music"]:
+                mi = add_in(sg["music"], True)
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[am%d]" % (mi, dur, opts.get("music_volume", 0.35), i))
+                alabels.append("[am%d]" % i)
+            if sg["ambience"]:
+                bi = add_in(sg["ambience"], True)
+                fc.append("[%d:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS,volume=%.3f[ab%d]" % (bi, dur, opts.get("ambience_volume", 0.5), i))
+                alabels.append("[ab%d]" % i)
+            if not alabels:
+                fc.append("anullsrc=r=48000:cl=stereo,atrim=duration=%.3f,asetpts=PTS-STARTPTS[a%d]" % (dur, i))
+            else:
+                fc.append("".join(alabels) + "amix=inputs=%d:normalize=0:duration=longest,apad,atrim=duration=%.3f,asetpts=PTS-STARTPTS[a%d]" % (len(alabels), dur, i))
+        N = len(segs)
+        fc.append("".join("[v%d][a%d]" % (i, i) for i in range(N)) + "concat=n=%d:v=1:a=1[vout][aout]" % N)
+        srt_text = ""
+        if opts.get("embed_subtitles"):
+            try:
+                srt_text = (script_post_srt(sid) or {}).get("srt") or ""
+            except Exception:
+                srt_text = ""
+        si = -1
+        if srt_text.strip():
+            rel_srt = os.path.join(pid or "common", "mix_%s.srt" % tid)
+            srt_path = os.path.join(cfg.ASSET_DIR, rel_srt)
+            os.makedirs(os.path.dirname(srt_path), exist_ok=True)
+            with open(srt_path, "w", encoding="utf-8") as f:
+                f.write(srt_text)
+            si = add_in(srt_path)
+        rel = os.path.join(pid or "common", "mix_%s.mp4" % tid)
+        full = os.path.join(cfg.ASSET_DIR, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        args = [shutil.which("ffmpeg") or "/usr/bin/ffmpeg", "-y", "-loglevel", "error"]
+        for pth, loop in inputs:
+            if loop:
+                args += ["-stream_loop", "-1"]
+            args += ["-i", pth]
+        args += ["-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "[aout]"]
+        if si >= 0:
+            args += ["-map", "%d:s" % si, "-c:s", "mov_text", "-metadata:s:s:0", "language=chi"]
+        args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
+                 "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", full]
+        update_task(tid, progress=30)
+        r = await asyncio.to_thread(subprocess.run, args, capture_output=True, text=True, timeout=1500)
+        if r.returncode != 0 or not os.path.isfile(full) or os.path.getsize(full) == 0:
+            raise RuntimeError("ffmpeg 混音失败：" + ((r.stderr or "")[-400:] or "无输出"))
+        try:
+            if srt_path and os.path.isfile(srt_path):
+                os.remove(srt_path)
+        except Exception:
+            pass
+        out_name = name or (str(plan.get("script_title") or "本集") + " · 混音成片.mp4")
+        aid = add_asset(pid, "video", out_name, rel, "", {"task_id": tid, "op": "mix", "parts": N, "subtitles": bool(si >= 0)})
+        voice_n = sum(len(s.get("voices") or []) for s in segs)
+        result = {"asset_id": aid, "path": rel, "parts": N, "voices": voice_n, "subtitles": bool(si >= 0), "skipped": len(plan.get("skipped") or []),
+                  "assets": [{"id": aid, "kind": "video", "url": "/media/" + rel, "name": out_name}]}
+        update_task(tid, status="done", progress=100, result=json.dumps(result, ensure_ascii=False))
+    except Exception as ex:
+        try:
+            if srt_path and os.path.isfile(srt_path):
+                os.remove(srt_path)
+        except Exception:
+            pass
+        update_task(tid, status="failed", error=str(ex)[:500])
+
+
+@router.post("/api/scripts/{sid}/post/mix")
+async def script_post_mix(sid: str, req: Request):
+    """混音导出成片：采纳成片 + 逐句配音 + 配乐 + 环境音（可选软字幕轨），输出到项目素材。"""
+    sc = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
+    if not sc:
+        raise HTTPException(404, "剧本不存在")
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        pass
+    opts = _mix_opts(b)
+    plan = _mix_plan(sid, opts)
+    if not plan["segments"]:
+        raise HTTPException(400, "没有可混音的成片：请先出片并在选片采用" + ("，且通过本段审核" if opts.get("only_accepted") else "") + (("（跳过：" + "、".join(plan["skipped"][:5]) + "）") if plan.get("skipped") else ""))
+    pid = plan["pid"]
+    name = str((b or {}).get("name") or "").strip()[:120] or (str(plan.get("script_title") or "本集") + " · 混音成片.mp4")
+    tid = create_task(pid, "canvas", {"kind": "post_mix", "script_id": sid, "count": len(plan["segments"]), "skipped": len(plan["skipped"]), "options": opts})
+    asyncio.create_task(_run_mix(tid, pid, sid, opts, name))
+    return {"ok": True, "task_id": tid, "count": len(plan["segments"]), "skipped": len(plan["skipped"]),
+            "voices": sum(len(s.get("voices") or []) for s in plan["segments"]), "options": opts}
+
 

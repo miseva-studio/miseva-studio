@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useCallback, useRef } from 'react'
 import { get, post, patch, del } from './api.js'
 import { uiConfirm, uiPrompt, uiAlert, toast } from './ui.js'
 import { syncReminders } from './reminders.js'
@@ -39,7 +39,7 @@ function useRoute() {
 }
 
 const TASK_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布' }
-const TASK_KIND_LABEL = { chat: 'AI 对话', storyboard: '剧本', resplit: '剧本', segments: '剧本', segments_all: '剧本', transitions: '剧本', shot_prompt: '提示词', prompt_fix: '提示词', prompt_translate: '提示词', asset_extract: '资产', asset_optimize: '资产', polish: '润色', take: '视频' }
+const TASK_KIND_LABEL = { chat: 'AI 对话', post_mix: '混音', post_audio: '配乐/环境音', post_voice: '配音', storyboard: '剧本', resplit: '剧本', segments: '剧本', segments_all: '剧本', transitions: '剧本', shot_prompt: '提示词', prompt_fix: '提示词', prompt_translate: '提示词', asset_extract: '资产', asset_optimize: '资产', polish: '润色', take: '视频' }
 const taskLabel = (t) => (t && TASK_KIND_LABEL[(t.payload || {}).kind]) || TASK_LABEL[t && t.type] || (t && t.type) || '任务'
 const TASK_STATUS = { pending: '排队中', running: '进行中', done: '已完成', failed: '失败', cancelled: '已停止' }
 

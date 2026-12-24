@@ -35,6 +35,8 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [ttsWfs, setTtsWfs] = useState([])
   const [ttsWf, setTtsWf] = useState('')
   const [genBusy, setGenBusy] = useState('')
+  const [mixOpen, setMixOpen] = useState(false)
+  const [mix, setMix] = useState({ only_accepted: false, keep_original: true, embed_subtitles: true, orig_volume: '0.35', voice_volume: '1', music_volume: '0.35', ambience_volume: '0.5' })
   const fileRef = useRef(null)
   const refUpRef = useRef(null)
   const uploadIdx = useRef(0)
@@ -247,8 +249,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       toast(`已生成并绑定${MEDIA_LABEL[kind]}：${bound.name || ((t.result && t.result.assets && t.result.assets[0] && t.result.assets[0].url) || '完成')}`)
     } catch (e) { toast('生成失败：' + (e.message || e)) } finally { setGenBusy('') }
   }
-  const wfSelect = (kind) => {
-    const list = audioWfs[kind] || []
+  const wfSelect = (kind) => {    const list = audioWfs[kind] || []
     const wf = list.find(w => w.id === (wfSel[kind] || ''))
     if (!list.length) return <span className="po-hint">本机没有可用的{kind === 'music' ? '配乐' : '环境音'}工作流（检查 ComfyUI 节点/模型）</span>
     return (
@@ -302,6 +303,28 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       await refresh()
       toast(`已生成并绑定本句配音：${bound.name || '完成'}`)
     } catch (e) { toast('AI 配音失败：' + (e.message || e)) } finally { setGenBusy('') }
+  }
+
+  /* ---------- 混音导出 ---------- */
+  const runMix = async () => {
+    if (!sid || genBusy) return
+    setGenBusy('mix')
+    try {
+      const body = {
+        only_accepted: !!mix.only_accepted, keep_original: !!mix.keep_original, embed_subtitles: !!mix.embed_subtitles,
+        orig_volume: Number(mix.orig_volume) || 0.35, voice_volume: Number(mix.voice_volume) || 1,
+        music_volume: Number(mix.music_volume) || 0.35, ambience_volume: Number(mix.ambience_volume) || 0.5,
+      }
+      const r = await post(`/api/scripts/${enc(sid)}/post/mix`, body)
+      toast(`已提交混音（${r.count} 段${r.skipped ? '，跳过 ' + r.skipped + ' 段' : ''}），正在合成…`)
+      const t = await pollTask(r.task_id)
+      const res = t.result || {}
+      const nm = (res.assets && res.assets[0] && res.assets[0].name) || '混音成片.mp4'
+      if (reload) await reload()
+      await refresh()
+      toast('混音完成：' + nm + (res.subtitles ? '（含软字幕轨）' : '') + '，到项目素材 / 素材库查看')
+      setMixOpen(false)
+    } catch (e) { toast('混音失败：' + (e.message || e)) } finally { setGenBusy('') }
   }
 
   /* ---------- 整集设置 ---------- */
@@ -579,8 +602,37 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
         </div>
         <span className="po-grow" />
         <button className="po-btn" onClick={() => { loadOverview(false); if (selId) loadShot(selId); toast('已刷新后期数据') }}>刷新</button>
+        <button className={'po-btn' + (mixOpen ? '' : ' primary')} onClick={() => setMixOpen(v => !v)} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4">混音导出</button>
         <button className="po-btn" onClick={() => setTab && setTab('deliver')} title="到「审片与交付」串接成片与导出台账">去审片与交付 →</button>
       </div>
+
+      {mixOpen && (
+        <div className="po-card">
+          <div className="po-card-h"><b>混音导出成片</b>
+            <span className="po-hint">按段顺序把采纳成片串接后混入：逐句配音（按配音时间点延后叠加）+ 生效的配乐 + 环境音；输出 MP4 到项目素材。软字幕是 MP4 内可开关的字幕轨（不烧录画面，不依赖字体）。</span>
+          </div>
+          <div className="po-row">
+            <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.only_accepted} onChange={e => setMix(m => ({ ...m, only_accepted: e.target.checked }))} /> 仅已通过审核的段</label>
+            <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.keep_original} onChange={e => setMix(m => ({ ...m, keep_original: e.target.checked }))} /> 保留原声（有配音/配乐/环境音时压低）</label>
+            <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.embed_subtitles} onChange={e => setMix(m => ({ ...m, embed_subtitles: e.target.checked }))} /> 嵌入软字幕轨</label>
+          </div>
+          <div className="po-row">
+            <span className="po-label" style={{ minWidth: 0 }}>原声</span>
+            <input className="po-inp" style={{ width: 64 }} type="number" step="0.05" min="0" max="2" value={mix.orig_volume} onChange={e => setMix(m => ({ ...m, orig_volume: e.target.value }))} title="无新增音频时不受影响" />
+            <span className="po-label" style={{ minWidth: 0 }}>配音</span>
+            <input className="po-inp" style={{ width: 64 }} type="number" step="0.05" min="0" max="2" value={mix.voice_volume} onChange={e => setMix(m => ({ ...m, voice_volume: e.target.value }))} />
+            <span className="po-label" style={{ minWidth: 0 }}>配乐</span>
+            <input className="po-inp" style={{ width: 64 }} type="number" step="0.05" min="0" max="2" value={mix.music_volume} onChange={e => setMix(m => ({ ...m, music_volume: e.target.value }))} />
+            <span className="po-label" style={{ minWidth: 0 }}>环境音</span>
+            <input className="po-inp" style={{ width: 64 }} type="number" step="0.05" min="0" max="2" value={mix.ambience_volume} onChange={e => setMix(m => ({ ...m, ambience_volume: e.target.value }))} />
+          </div>
+          <div className="po-row">
+            <button className="po-btn primary" disabled={!!genBusy || !!busy} onClick={runMix}>{genBusy === 'mix' ? '混音中…' : '开始混音导出'}</button>
+            <button className="po-btn" onClick={() => setMixOpen(false)}>取消</button>
+            <span className="po-hint">当前素材：有字幕 {stats.sub} 段 · 配乐 {stats.mus} 段 · 环境音 {stats.amb} 段 · 已配音 {stats.vc} 句</span>
+          </div>
+        </div>
+      )}
 
       <div className="po-tlbar">
         <span className="po-hint">时间轴</span>

@@ -303,6 +303,16 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
     } catch (e) { toast(e.message || '串接失败') }
     finally { setBusy('') }
   }
+  const doMix = async () => {
+    if (!cur || !cur.id) return
+    if (busy) return
+    setBusy('mix')
+    try {
+      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/post/mix`, { embed_subtitles: true })
+      toast(`已提交混音导出：${r.count} 段${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${r.voices ? ` · 配音 ${r.voices} 句` : ''}，到「任务中心」看进度，完成后成片会出现在项目素材`)
+    } catch (e) { toast(e.message || '混音提交失败') }
+    finally { setBusy('') }
+  }
   const exportSrt = async () => {
     if (!cur || !cur.id) return
     try {
@@ -373,6 +383,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
       <div className="scr-tabhead"><b>审片与交付</b>
         <div className="scr-quick">
           <button className="sbx-btn primary" disabled={busy === 'concat' || !myShots.length} onClick={() => doConcat(true)} title="按段顺序把已通过审核且已采用成片的视频串接成一个 MP4（完成后在项目素材/素材库查看）">{busy === 'concat' ? '提交中…' : '串接本集（仅已通过段）'}</button>
+          <button className="sbx-btn primary" disabled={busy === 'mix' || !myShots.length} onClick={doMix} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4（内嵌可开关的软字幕轨）">{busy === 'mix' ? '提交中…' : '混音导出（配音/配乐/环境音）'}</button>
           <button className="sbx-btn" disabled={busy === 'concat' || !myShots.length} onClick={() => doConcat(false)} title="不要求审核通过，只要有已采用成片就串接">串接本集（全部已采用）</button>
           <button className="sbx-btn" onClick={exportSrt} title="按分镜台词与分镜时长估算时间轴，导出 SRT 字幕">导出字幕 SRT</button>
           <button className="sbx-btn" onClick={() => exportLedger('txt')}>导出台账 TXT</button>
