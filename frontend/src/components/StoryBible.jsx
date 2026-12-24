@@ -6,8 +6,9 @@ import '../storyBible.css'
 /* 短剧工作室 · 故事档案 / 连续性台账 / 续卷交接（素材/方案只读，不改其他模块数据） */
 const SUBS = [
   ['people', '人物'], ['relations', '关系'], ['rules', '世界规则'], ['places', '地点·道具'],
-  ['threads', '伏笔'], ['knows', '所知'], ['events', '事件'], ['check', '连续性体检'], ['handoff', '续卷交接'],
+  ['threads', '伏笔'], ['knows', '所知'], ['events', '事件'], ['check', '连续性体检'], ['impact', '变更影响'], ['handoff', '续卷交接'],
 ]
+const BIBLE_KIND_LABEL = { people: '人物', relations: '关系', worldRules: '世界规则', locations: '地点', props: '道具', threads: '伏笔', knows: '知情', events: '事件' }
 const EMPTY = { people: [], relations: [], worldRules: [], locations: [], props: [], threads: [], knows: [], events: [] }
 const clone = (o) => JSON.parse(JSON.stringify(o || EMPTY))
 const nid = () => 'r_' + Math.random().toString(36).slice(2, 10)
@@ -35,6 +36,13 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
   const [handoffEngine, setHandoffEngine] = useState('')
   const [note, setNote] = useState('')
   const [actualEnding, setActualEnding] = useState('')
+  const [impact, setImpact] = useState(null)
+  const [hist, setHist] = useState([])
+  const [impactBusy, setImpactBusy] = useState('')
+  const [skipLocked, setSkipLocked] = useState(true)
+  const [diff, setDiff] = useState(null)
+  const [diffFrom, setDiffFrom] = useState('prev')
+  const [diffBusy, setDiffBusy] = useState(false)
 
   const live = useMemo(() => {
     const b = bible || EMPTY
@@ -61,6 +69,12 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
         setNote(h.story?.note || ''); setActualEnding(h.story?.actualEnding || '')
       } else { setHandoffText(''); setHandoffEngine(''); setNote(''); setActualEnding('') }
       setIssues(null); setCheckStats(null); setDirty(false)
+      setDiff(null); setDiffFrom('prev')
+      try {
+        const im = await get(`/api/projects/${encodeURIComponent(pid)}/bible/impact`)
+        setImpact((im && im.impact) || null)
+        setHist((im && im.history) || [])
+      } catch (e) {}
     } catch (e) { setErr('读取故事档案失败：' + (e.message || e)) }
     finally { setBusy('') }
   }
@@ -80,7 +94,11 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
       const r = await post(`/api/projects/${encodeURIComponent(pid)}/bible`, bible)
       setBible({ ...clone(EMPTY), ...(r.bible || {}) })
       setDirty(false)
-      if (!silent) toast('已保存故事档案')
+      if (r.impact) setImpact(r.impact)
+      if (!silent) {
+        const nch = (r.changes || []).length
+        toast(r.impact ? `已保存故事档案：改动 ${nch} 项，可能影响 ${r.impact.affected_count || 0} 段提示词（到「变更影响」查看）` : (nch ? '已保存故事档案' : '已保存（内容无变更）'))
+      }
       return true
     } catch (e) { setErr('保存失败：' + (e.message || e)); return false }
     finally { setBusy('') }
@@ -96,9 +114,10 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
       const r = await post(`/api/projects/${encodeURIComponent(pid)}/bible/scan`, { use_llm: !!useLlm })
       setBible({ ...clone(EMPTY), ...(r.bible || {}) })
       setDirty(false)
+      if (r.impact) setImpact(r.impact)
       const labels = { people: '人物', relations: '关系', worldRules: '规则', locations: '地点', props: '道具', threads: '伏笔', knows: '所知', events: '事件' }
       const bits = Object.entries(r.added || {}).filter(([, v]) => v).map(([k, v]) => (labels[k] || k) + ' +' + v)
-      toast((useLlm ? 'AI 已通读剧本并合并档案' : '快速扫描完成') + (bits.length ? '：' + bits.join('、') : '（没有新增条目）'))
+      toast((useLlm ? 'AI 已通读剧本并合并档案' : '快速扫描完成') + (bits.length ? '：' + bits.join('、') : '（没有新增条目）') + (r.impact ? `，可能影响 ${r.impact.affected_count || 0} 段提示词` : ''))
       if (reload) reload()
     } catch (e) { setErr((useLlm ? 'AI 抽取失败：' : '扫描失败：') + (e.message || e)) }
     setBusy('')
@@ -161,6 +180,83 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
     if (setTab) setTab('script')
   }
 
+  /* ---------- 变更影响 / 历史差异 ---------- */
+  const loadImpact = async () => {
+    if (!pid) return
+    try {
+      const r = await get(`/api/projects/${encodeURIComponent(pid)}/bible/impact`)
+      setImpact((r && r.impact) || null)
+      setHist((r && r.history) || [])
+    } catch (e) { /* 只读失败不打断页面 */ }
+  }
+  const runDiff = async (from) => {
+    if (!pid) return
+    setDiffBusy(true); setErr('')
+    try {
+      const r = await get(`/api/projects/${encodeURIComponent(pid)}/bible/diff?from=${encodeURIComponent(from || 'prev')}`)
+      setDiff(r || null)
+      if (r && Array.isArray(r.history)) setHist(r.history)
+    } catch (e) { setErr('差异对比失败：' + (e.message || e)) }
+    finally { setDiffBusy(false) }
+  }
+  const recomputeImpact = async () => {
+    if (busy) return
+    setImpactBusy('re'); setErr('')
+    try {
+      await ensureSaved()
+      const r = await post(`/api/projects/${encodeURIComponent(pid)}/bible/impact`, {})
+      setImpact((r && r.impact) || null)
+      setDiff(null)
+      if (r && r.note && !r.impact) toast(r.note)
+      await loadImpact()
+      if (reload) reload()
+    } catch (e) { setErr('重新分析失败：' + (e.message || e)) }
+    finally { setImpactBusy('') }
+  }
+  const applyImpact = async () => {
+    if (!impact || impactBusy) return
+    setImpactBusy('apply'); setErr('')
+    try {
+      const r = await post(`/api/projects/${encodeURIComponent(pid)}/bible/impact/apply`, { skip_locked: !!skipLocked })
+      setImpact((r && r.impact) || impact)
+      const bits = ['已标记 ' + (r.marked || 0) + ' 段提示词待更新']
+      if (r.skipped_locked) bits.push('跳过 ' + r.skipped_locked + ' 段已锁稿')
+      if (r.skipped_no_prompt) bits.push(r.skipped_no_prompt + ' 段暂无提示词')
+      toast(bits.join('，'))
+      if (reload) reload()
+    } catch (e) { setErr('标记失败：' + (e.message || e)) }
+    finally { setImpactBusy('') }
+  }
+  const dismissImpact = async () => {
+    if (!pid || impactBusy) return
+    setImpactBusy('dismiss'); setErr('')
+    try {
+      await post(`/api/projects/${encodeURIComponent(pid)}/bible/impact/dismiss`, {})
+      setImpact(null)
+      toast('已关闭本次变更提醒（已标记的待更新状态不受影响）')
+      if (reload) reload()
+    } catch (e) { setErr('关闭提醒失败：' + (e.message || e)) }
+    finally { setImpactBusy('') }
+  }
+  const openImpactShot = (x) => {
+    const sc = (list || []).find(s => s.id === x.script_id)
+    if (x.segment_id) {
+      try { localStorage.setItem('aistudio_dd_seg', x.segment_id) } catch (e) {}
+      if (sc && open) open(sc)
+      if (setTab) setTab('director')
+      return
+    }
+    if (sc && open) { open(sc); if (setTab) setTab('director'); return }
+    gotoEpisode(x.episode || 1, x.script_id)
+  }
+  const jumpSub = (k) => {
+    setSub(k)
+    if (k === 'impact') {
+      loadImpact()
+      if (!diff) runDiff(diffFrom || 'prev')
+    }
+  }
+
   return (
     <div className="bbl-wrap">
       <div className="bbl-top">
@@ -189,8 +285,9 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
 
       <div className="bbl-subs">
         {SUBS.map(([k, lb]) => (
-          <button key={k} className={'bbl-sub' + (sub === k ? ' on' : '')} onClick={() => setSub(k)}>
+          <button key={k} className={'bbl-sub' + (sub === k ? ' on' : '')} onClick={() => jumpSub(k)}>
             {lb}{k === 'check' && checkStats ? <i>{checkStats.warn || 0}</i> : null}
+            {k === 'impact' && impact && impact.unmarked > 0 ? <i>{impact.unmarked}</i> : null}
           </button>
         ))}
       </div>
@@ -382,6 +479,115 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
                 </div>
               </>
             )}
+          </div>
+        )}
+
+        {sub === 'impact' && (
+          <div className="bbl-impact">
+            <div className="bbl-sec">
+              <div className="bbl-sec-head">
+                <b>变更影响（提示词复核提醒）</b>
+                <span>故事档案改动后，按人物 / 别名 / 关系 / 地点道具 / 伏笔 / 事件关键词与集数，匹配出可能受影响的段落；可一键标记提示词「待更新」</span>
+                <span className="bbl-flex" />
+                <button className="sbx-btn" disabled={!!busy || impactBusy === 're'} onClick={recomputeImpact}>{impactBusy === 're' ? '分析中…' : '重新分析'}</button>
+              </div>
+              {!impact ? (
+                <div className="bbl-empty">还没有档案变更影响记录。修改并保存故事档案（或点「重新分析」）后，这里会列出可能受影响的段落。</div>
+              ) : (
+                <>
+                  <div className="bbl-imp-stats">
+                    <span className="bbl-stat">变更 <b>{(impact.changes || []).length}</b> 项</span>
+                    <span className="bbl-stat">受影响 <b>{impact.affected_count || 0}</b> 段</span>
+                    <span className="bbl-stat">有提示词 <b>{impact.with_prompt || 0}</b> 段</span>
+                    <span className="bbl-stat">已锁稿 <b>{impact.locked || 0}</b> 段</span>
+                    <span className="bbl-stat warn">未标记 <b>{impact.unmarked || 0}</b> 段</span>
+                    {impact.global ? <span className="bbl-stat warn">世界规则变更 · 全剧生效</span> : null}
+                    <span className="bbl-flex" />
+                    {impact.applied_at ? <span className="bbl-hint">上次标记：{fmtDate(impact.applied_at)}（{(impact.applied || []).length} 段）</span> : null}
+                  </div>
+                  <div className="bbl-imp-ops">
+                    <label className="bbl-hint bbl-imp-chk">
+                      <input type="checkbox" checked={skipLocked} onChange={e => setSkipLocked(e.target.checked)} /> 跳过已锁稿的段（不自动标记，仍列在这里供人工复核）
+                    </label>
+                    <button className="sbx-btn primary" disabled={!!impactBusy || !(impact.unmarked > 0)} onClick={applyImpact}>{impactBusy === 'apply' ? '标记中…' : '把未标记的段标为「提示词待更新」'}</button>
+                    <button className="sbx-btn" disabled={!!impactBusy} onClick={dismissImpact} title="清除本次变更提醒（不影响已标记的待更新状态）">关闭提醒</button>
+                  </div>
+                  <div className="bbl-imp-sub"><b>本次变更（{(impact.changes || []).length}）</b><span className="bbl-hint">改动明细；软字幕 / 提示词生成等下游环节会重新读取故事档案</span></div>
+                  <div className="bbl-imp-changes">
+                    {(impact.changes || []).map((ch, i) => (
+                      <div className="bbl-imp-ch" key={i}>
+                        <span className={'bbl-op ' + (ch.op || 'changed')}>{ch.op === 'added' ? '＋新增' : ch.op === 'removed' ? '－移除' : '～修改'}</span>
+                        <b className="bbl-imp-label">{ch.label}</b>
+                        <span className="bbl-imp-text">{ch.text}</span>
+                      </div>
+                    ))}
+                    {!(impact.changes || []).length && <div className="bbl-empty">没有变更明细</div>}
+                  </div>
+                  <div className="bbl-imp-sub"><b>受影响段落（{impact.affected_count || 0}）</b><span className="bbl-hint">按集 / 段顺序；已带「已标记待更新」的段可以直接去导演台重新生成提示词</span></div>
+                  <div className="bbl-scroll bbl-imp-list">
+                    {(impact.affected || []).map(x => (
+                      <div className="bbl-imp-row" key={x.shot_id}>
+                        <span className="bbl-imp-ep">第{x.episode || '?'}集 · 段{x.idx}</span>
+                        <b className="bbl-imp-title">{x.title || '未命名'}</b>
+                        <div className="bbl-imp-tags">
+                          {(x.reasons || []).map((rs, i) => <span key={i} className="bbl-imp-reason">{rs}</span>)}
+                          {x.has_prompt ? <span className="bbl-tag ok">有提示词 {x.prompt_chars} 字</span> : <span className="bbl-tag">无提示词</span>}
+                          {x.locked ? <span className="bbl-tag warn">已锁稿</span> : null}
+                          {x.chosen ? <span className="bbl-tag">已成片</span> : null}
+                          {x.stale_by_bible ? <span className="bbl-tag warn">已标记待更新</span> : null}
+                          {x.video_stale && x.video_stale.indexOf('故事档案') >= 0 ? <span className="bbl-tag warn">成片需复核</span> : null}
+                        </div>
+                        {x.prompt_stale && !x.stale_by_bible ? <span className="bbl-hint">现有提醒：{x.prompt_stale}</span> : null}
+                        <button className="sbx-btn" onClick={() => openImpactShot(x)}>{x.segment_id ? '打开该段 →' : ('去第' + (x.episode || 1) + '集 →')}</button>
+                      </div>
+                    ))}
+                    {!(impact.affected || []).length && <div className="bbl-empty">没有受影响的段落</div>}
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="bbl-sec">
+              <div className="bbl-sec-head"><b>历史版本差异对比</b><span>每次保存有改动时自动留快照（最多 10 个）；可对比任意两版或与当前档案</span></div>
+              <div className="bbl-imp-ops">
+                <span className="bbl-hint">从</span>
+                <select value={diffFrom} onChange={e => { const v = e.target.value; setDiffFrom(v); runDiff(v) }}>
+                  <option value="prev">上一版（默认）</option>
+                  {(hist || []).filter(x => x && x.rev !== undefined).map(x => (
+                    <option key={x.rev} value={String(x.rev)}>第 {x.rev} 版 · {fmtDate(x.at) || '基线'}{x.by ? ' · ' + x.by : ''}{x.changes_count ? ' · ' + x.changes_count + ' 项' : ''}</option>
+                  ))}
+                </select>
+                <span className="bbl-hint">→ 当前</span>
+                <button className="sbx-btn" disabled={diffBusy} onClick={() => runDiff(diffFrom)}>{diffBusy ? '对比中…' : '刷新对比'}</button>
+                {diff && diff.note ? <span className="bbl-hint">{diff.note}</span> : null}
+                {diff && diff.total !== undefined && !diff.note ? <span className="bbl-hint">共 {diff.total} 项变更（{diff.from?.label || '—'} → {diff.to?.label || '当前'}）</span> : null}
+              </div>
+              {diff && (diff.changes || []).length ? (
+                <div className="bbl-diff-list">
+                  {(diff.changes || []).map((ch, i) => (
+                    <div className="bbl-diff-item" key={i}>
+                      <div className="bbl-diff-h">
+                        <span className={'bbl-op ' + (ch.op || 'changed')}>{ch.op === 'added' ? '＋新增' : ch.op === 'removed' ? '－移除' : '～修改'}</span>
+                        <b>{ch.label}</b>
+                        {ch.kind ? <span className="bbl-tag">{BIBLE_KIND_LABEL[ch.kind] || ch.kind}</span> : null}
+                      </div>
+                      {ch.op === 'changed' && (ch.fields || []).length ? (
+                        <div className="bbl-diff-fields">
+                          {(ch.fields || []).map((f, j) => (
+                            <div className="bbl-diff-f" key={j}>
+                              <span className="bbl-diff-fk">{f.label}</span>
+                              <span className="bbl-diff-old">{f.old}</span>
+                              <span className="bbl-diff-arrow">→</span>
+                              <span className="bbl-diff-new">{f.new}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <div className="bbl-diff-text">{ch.text}</div>}
+                    </div>
+                  ))}
+                </div>
+              ) : (!diffBusy && diff && !diff.note ? <div className="bbl-empty">两版之间没有差异</div> : null)}
+            </div>
           </div>
         )}
 

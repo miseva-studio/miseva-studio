@@ -38,6 +38,7 @@ RULES = [
     {"id": "continuity_people", "group": "bible", "name": "人物连续性问题", "desc": "未登记角色、已退场人物后续集仍出现等", "level": "warn", "tab": "bible"},
     {"id": "continuity_scene", "group": "bible", "name": "场次衔接问题", "desc": "场景时间跳变未标注过渡、地点未登记等", "level": "info", "tab": "bible"},
     {"id": "continuity_thread", "group": "bible", "name": "伏笔超期未回收", "desc": "埋设的伏笔超过阈值集数仍未回收", "level": "warn", "tab": "bible"},
+    {"id": "bible_impact_pending", "group": "bible", "name": "档案变更未同步", "desc": "故事档案改动后，可能有段落的提示词需要复核（尚未标记待更新）", "level": "info", "tab": "bible"},
 ]
 _RMAP = {r["id"]: r for r in RULES}
 
@@ -237,6 +238,21 @@ def _run_project(p, cfg, add):
                 continue
             sc = smap.get(it.get("script_id") or "")
             add(rule, lv, pid, pname, msg, hint, script=sc)
+
+        if on("bible_impact_pending"):
+            try:
+                imp = db.get_setting("bible_impact_" + pid, None) or {}
+                affected = imp.get("affected") if isinstance(imp, dict) else None
+                if isinstance(affected, list) and affected:
+                    stale_now = {r["id"]: str(r.get("prompt_stale") or "") for r in (db.query("SELECT id, prompt_stale FROM shots WHERE project_id=?", (pid,)) or [])}
+                    un = [x for x in affected if str(x.get("shot_id")) in stale_now and "故事档案" not in stale_now[str(x.get("shot_id"))] and bool(x.get("has_prompt", True))]
+                    if un:
+                        sc = smap.get(un[0].get("script_id") or "")
+                        add("bible_impact_pending", "info", pid, pname,
+                            "故事档案最近一次变更可能影响 %d 段提示词（尚未标记待更新）" % len(un),
+                            "到「故事档案 → 变更影响」查看受影响段落并一键标记待更新", script=sc)
+            except Exception:
+                pass
 
 
 def run_all(project_id=None, auto=False):

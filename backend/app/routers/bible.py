@@ -147,6 +147,401 @@ def _save(pid, bible):
     return bible
 
 
+# ---------------- 档案变更差异 / 影响范围（改动后提示哪些段提示词需复核） ----------------
+BIBLE_KINDS = ("people", "relations", "worldRules", "locations", "props", "threads", "knows", "events")
+BIBLE_KIND_LABEL = {"people": "人物", "relations": "关系", "worldRules": "世界规则", "locations": "地点", "props": "道具", "threads": "伏笔", "knows": "知情", "events": "事件"}
+_DIFF_FIELDS = {
+    "people": ("name", "role", "aliases", "identity", "state", "note"),
+    "relations": ("a", "b", "type", "note"),
+    "worldRules": ("text", "pinned"),
+    "locations": ("name", "note"),
+    "props": ("name", "note"),
+    "threads": ("title", "state", "episode", "note"),
+    "knows": ("who", "kind", "topic", "episode"),
+    "events": ("episode", "text", "major"),
+}
+_FIELD_LABEL = {
+    "name": "名称", "role": "定位", "aliases": "别名", "identity": "身份", "state": "当前状态", "note": "备注",
+    "a": "一方", "b": "另一方", "type": "关系类型", "text": "内容", "pinned": "置顶", "title": "标题",
+    "episode": "集数", "who": "人物", "kind": "知情类型", "topic": "知情内容", "major": "关键",
+}
+HIST_KEY = "bible_hist_"
+IMPACT_KEY = "bible_impact_"
+
+
+def _now_ms():
+    return int(time.time() * 1000)
+
+
+def _short(v, n=80):
+    return str(v or "").strip().replace("\n", " ")[:n]
+
+
+def _item_label(kind, item):
+    item = item if isinstance(item, dict) else {}
+    if kind == "people":
+        return "人物「%s」" % (_short(item.get("name") or "未命名", 16))
+    if kind == "relations":
+        return "关系「%s × %s」" % (_short(item.get("a") or "?", 12), _short(item.get("b") or "?", 12))
+    if kind == "worldRules":
+        return "世界规则「%s」" % _short(item.get("text") or "未命名", 16)
+    if kind in ("locations", "props"):
+        return "%s「%s」" % (BIBLE_KIND_LABEL[kind], _short(item.get("name") or "未命名", 16))
+    if kind == "threads":
+        return "伏笔「%s」" % _short(item.get("title") or "未命名", 16)
+    if kind == "knows":
+        return "知情「%s → %s」" % (_short(item.get("who") or "?", 10), _short(item.get("topic") or "未命名", 14))
+    if kind == "events":
+        ep = _int(item.get("episode"), 0, 999)
+        return "事件「%s%s」" % (("第%d集·" % ep) if ep else "", _short(item.get("text") or "未命名", 16))
+    return BIBLE_KIND_LABEL.get(kind, kind)
+
+
+def _item_text(kind, item):
+    item = item if isinstance(item, dict) else {}
+    if kind == "people":
+        bits = [x for x in (item.get("role"), item.get("state"), item.get("identity")) if x]
+        return _short(" · ".join(bits) or item.get("name") or "", 90)
+    if kind == "relations":
+        return _short(" · ".join([x for x in (item.get("type"), item.get("note")) if x]) or "", 90)
+    if kind == "worldRules":
+        return _short(item.get("text") or "", 90)
+    if kind in ("locations", "props"):
+        return _short(item.get("note") or item.get("name") or "", 90)
+    if kind == "threads":
+        st = "已回收" if item.get("state") == "closed" else "未回收"
+        return _short(st + (" · " + str(item.get("note")) if item.get("note") else ""), 90)
+    if kind == "knows":
+        return _short("%s 知道：%s" % (item.get("who") or "?", item.get("topic") or ""), 90)
+    if kind == "events":
+        ep = _int(item.get("episode"), 0, 999)
+        return _short(("第%d集 · " % ep if ep else "") + str(item.get("text") or ""), 90)
+    return ""
+
+
+def _natural_key(kind, item):
+    item = item if isinstance(item, dict) else {}
+    if kind == "people":
+        return _norm(item.get("name"))
+    if kind == "relations":
+        return _norm(item.get("a")) + "|" + _norm(item.get("b")) + "|" + _norm(item.get("type"))
+    if kind == "worldRules":
+        return _norm(item.get("text"))
+    if kind in ("locations", "props"):
+        return _norm(item.get("name"))
+    if kind == "threads":
+        return _norm(item.get("title"))
+    if kind == "knows":
+        return _norm(item.get("who")) + "|" + _norm(item.get("topic")) + "|" + str(item.get("episode") or "")
+    if kind == "events":
+        return str(item.get("episode") or "") + "|" + _norm(item.get("text"))
+    return ""
+
+
+def _vis_val(field, v):
+    if isinstance(v, bool):
+        return "是" if v else "否"
+    if field == "episode":
+        n = _int(v, 0, 999)
+        return ("第%d集" % n) if n else "未标"
+    s = str(v if v is not None else "").strip()
+    return s if s else "（空）"
+
+
+def _diff_pair(kind, o, n, changes):
+    fl = []
+    for f in _DIFF_FIELDS.get(kind, ()):
+        ov, nv = o.get(f), n.get(f)
+        if isinstance(ov, bool) or isinstance(nv, bool):
+            if bool(ov) != bool(nv):
+                fl.append({"field": f, "label": _FIELD_LABEL.get(f, f), "old": _vis_val(f, ov), "new": _vis_val(f, nv)})
+        elif str(ov if ov is not None else "").strip() != str(nv if nv is not None else "").strip():
+            fl.append({"field": f, "label": _FIELD_LABEL.get(f, f), "old": _short(_vis_val(f, ov), 160), "new": _short(_vis_val(f, nv), 160)})
+    if fl:
+        changes.append({
+            "kind": kind, "op": "changed", "id": n.get("id") or o.get("id") or "",
+            "label": _item_label(kind, n), "text": _short("；".join("%s：%s → %s" % (x["label"], x["old"], x["new"]) for x in fl), 200),
+            "fields": fl, "_old": o, "_new": n,
+        })
+
+
+def diff_bibles(old, new):
+    """逐项对比两份故事档案（先按 id、再按自然键配对），返回 added/removed/changed 列表。"""
+    old = old if isinstance(old, dict) else {}
+    new = new if isinstance(new, dict) else {}
+    changes = []
+    for kind in BIBLE_KINDS:
+        olist = old.get(kind) if isinstance(old.get(kind), list) else []
+        nlist = new.get(kind) if isinstance(new.get(kind), list) else []
+        used_o, used_n = set(), set()
+        n_by_id = {str(x.get("id")): j for j, x in enumerate(nlist) if isinstance(x, dict) and x.get("id")}
+        for i, o in enumerate(olist):
+            if not isinstance(o, dict) or not o.get("id"):
+                continue
+            j = n_by_id.get(str(o.get("id")))
+            if j is not None and j not in used_n:
+                used_o.add(i); used_n.add(j)
+                _diff_pair(kind, o, nlist[j], changes)
+        n_by_key = {}
+        for j, x in enumerate(nlist):
+            if j in used_n or not isinstance(x, dict):
+                continue
+            k = _natural_key(kind, x)
+            if k:
+                n_by_key.setdefault(k, []).append(j)
+        for i, o in enumerate(olist):
+            if i in used_o or not isinstance(o, dict):
+                continue
+            k = _natural_key(kind, o)
+            if k and n_by_key.get(k):
+                j = n_by_key[k].pop(0)
+                used_o.add(i); used_n.add(j)
+                _diff_pair(kind, o, nlist[j], changes)
+        for i, o in enumerate(olist):
+            if i in used_o or not isinstance(o, dict):
+                continue
+            changes.append({"kind": kind, "op": "removed", "id": o.get("id") or "", "label": _item_label(kind, o), "text": _item_text(kind, o), "fields": [], "_old": o})
+        for j, x in enumerate(nlist):
+            if j in used_n or not isinstance(x, dict):
+                continue
+            changes.append({"kind": kind, "op": "added", "id": x.get("id") or "", "label": _item_label(kind, x), "text": _item_text(kind, x), "fields": [], "_new": x})
+    return changes
+
+
+def _strip_changes(changes):
+    return [{k: v for k, v in (c or {}).items() if not str(k).startswith("_")} for c in (changes or [])]
+
+
+_TOK_SPLIT = re.compile(r"[\s,，、;；。.!！?？:：/／|｜()（）【】\[\]「」“”\"'·•\-—]+")
+
+
+def _tokens(text, maxn=4):
+    out = []
+    for t in _TOK_SPLIT.split(str(text or "")):
+        t = t.strip()
+        if len(t) >= 2 and t not in out:
+            out.append(t)
+        if len(out) >= maxn:
+            break
+    return out
+
+
+def _alias_list(aliases):
+    return [x.strip() for x in re.split(r"[,，、/;；|\s]+", str(aliases or "")) if len(x.strip()) >= 2]
+
+
+def _change_match(ch):
+    """把一条变更换成（简短原因, 匹配关键词, 是否全剧生效, 限定集数）。"""
+    ch = ch if isinstance(ch, dict) else {}
+    kind, op = ch.get("kind"), ch.get("op")
+    o = ch.get("_old") if isinstance(ch.get("_old"), dict) else {}
+    n = ch.get("_new") if isinstance(ch.get("_new"), dict) else {}
+    label = ch.get("label") or BIBLE_KIND_LABEL.get(kind, kind or "")
+    op_txt = {"added": "已新增", "removed": "已移除", "changed": "已变更"}.get(op, "已变更")
+    if kind == "worldRules":
+        return ("世界规则%s（全剧生效）" % op_txt, [], True, 0)
+    if kind == "people":
+        kws = []
+        for nm in (o.get("name"), n.get("name")):
+            nm = str(nm or "").strip()
+            if len(nm) >= 2 and nm not in kws:
+                kws.append(nm)
+        for a in _alias_list(o.get("aliases")) + _alias_list(n.get("aliases")):
+            if a.lower() not in [k.lower() for k in kws]:
+                kws.append(a)
+        extra = ""
+        if op == "changed":
+            fl = "、".join(x.get("label") or "" for x in (ch.get("fields") or [])[:3])
+            extra = "（%s）" % fl if fl else ""
+        return (label + op_txt + extra, kws, False, 0)
+    if kind == "relations":
+        kws = []
+        for v in (o.get("a"), o.get("b"), n.get("a"), n.get("b")):
+            v = str(v or "").strip()
+            if len(v) >= 2 and v not in kws:
+                kws.append(v)
+        return (label + op_txt, kws, False, 0)
+    if kind in ("locations", "props"):
+        kws = []
+        for v in (o.get("name"), n.get("name")):
+            v = str(v or "").strip()
+            if len(v) >= 2 and v not in kws:
+                kws.append(v)
+        return (label + op_txt, kws, False, 0)
+    if kind == "threads":
+        kws = _tokens(o.get("title"), 4) + _tokens(n.get("title"), 4)
+        ep = _int(n.get("episode") or o.get("episode"), 0, 999)
+        st_chg = any(x.get("field") == "state" for x in (ch.get("fields") or []))
+        reason = label + op_txt + ("（状态变更）" if st_chg else "")
+        return (reason, kws, False, ep if st_chg else 0)
+    if kind == "knows":
+        kws = []
+        for v in (o.get("who"), n.get("who")):
+            v = str(v or "").strip()
+            if len(v) >= 2 and v not in kws:
+                kws.append(v)
+        for v in _tokens(o.get("topic"), 2) + _tokens(n.get("topic"), 2):
+            if v not in kws:
+                kws.append(v)
+        return (label + op_txt, kws, False, 0)
+    if kind == "events":
+        ep = _int(n.get("episode") or o.get("episode"), 0, 999)
+        kws = [] if ep else (_tokens(n.get("text"), 2) + _tokens(o.get("text"), 2))
+        return (("第%d集事件%s" % (ep, op_txt)) if ep else ("事件" + op_txt), kws, False, ep) if ep else ("事件" + op_txt, kws, False, 0)
+    return (label + op_txt, [], False, 0)
+
+
+def _shot_text(sh):
+    return " ".join(str(sh.get(k) or "") for k in ("title", "scene", "description", "dialogue", "prompt", "prompt_cn")).lower()
+
+
+def _impact_of(pid, changes):
+    eps = _episodes(pid)
+    ep_order = {e["id"]: e["n"] for e in eps}
+    titles = {e["id"]: e["title"] for e in eps}
+    rows = db.query("SELECT * FROM shots WHERE project_id=?", (pid,)) or []
+    rows.sort(key=lambda r: (ep_order.get(r.get("script_id"), 999), int(r.get("idx") or 0), str(r.get("id"))))
+    specs = []
+    for ch in changes or []:
+        reason, kws, is_global, ep_only = _change_match(ch)
+        specs.append((reason, [str(k).lower() for k in kws if len(str(k)) >= 2], bool(is_global), int(ep_only or 0)))
+    affected = []
+    global_flag = False
+    for r in rows:
+        sepid = ep_order.get(r.get("script_id"), 0)
+        text = _shot_text(r)
+        reasons, matched = [], []
+        for i, (reason, kws, is_global, ep_only) in enumerate(specs):
+            hit = False
+            if is_global:
+                hit = True
+                global_flag = True
+            elif ep_only and sepid == ep_only:
+                hit = True
+            elif kws:
+                for kw in kws:
+                    if kw in text:
+                        hit = True
+                        break
+            if hit:
+                if reason not in reasons:
+                    reasons.append(reason)
+                matched.append(i)
+        if not reasons:
+            continue
+        prompt = str(r.get("prompt") or "")
+        affected.append({
+            "shot_id": r.get("id"), "segment_id": r.get("segment_id") or "", "script_id": r.get("script_id") or "",
+            "episode": sepid, "script_title": titles.get(r.get("script_id"), ""),
+            "idx": int(r.get("idx") or 0), "title": r.get("title") or "",
+            "reasons": reasons[:8], "matched": matched[:12],
+            "has_prompt": bool(prompt.strip()), "prompt_chars": len(prompt.strip()),
+            "locked": bool(r.get("prompt_locked")),
+            "prompt_stale": str(r.get("prompt_stale") or ""),
+            "video_stale": str(r.get("video_stale") or ""),
+        })
+        if len(affected) >= 500:
+            break
+    return {"affected": affected, "total_shots": len(rows), "affected_count": len(affected),
+            "with_prompt": len([x for x in affected if x["has_prompt"]]),
+            "locked": len([x for x in affected if x["locked"]]), "global": global_flag}
+
+
+def _hist(pid):
+    h = db.get_setting(HIST_KEY + pid, [])
+    return h if isinstance(h, list) else []
+
+
+def _ensure_baseline(pid):
+    hist = _hist(pid)
+    if hist:
+        return hist
+    cur = _load(pid)
+    if any(cur.get(k) for k in BIBLE_KINDS):
+        item = {"rev": 0, "at": _now_ms(), "by": "baseline", "note": "基线快照", "summary": _stats(cur), "changes": [], "bible": cur}
+        db.set_setting(HIST_KEY + pid, [item])
+        return [item]
+    return hist
+
+
+def _light_hist(hist):
+    out = []
+    for it in hist or []:
+        chs = it.get("changes") or []
+        out.append({"rev": it.get("rev") if it.get("rev") is not None else 0, "at": it.get("at") or 0,
+                    "by": it.get("by") or "", "note": it.get("note") or "",
+                    "summary": it.get("summary") or _stats(it.get("bible") or {}),
+                    "changes_count": len(chs),
+                    "changes": [{"kind": c.get("kind"), "op": c.get("op"), "label": c.get("label"), "text": c.get("text")} for c in chs][:40]})
+    return out
+
+
+def _store_impact(pid, changes, imp, by="save"):
+    stored = {"at": _now_ms(), "rev": (_hist(pid)[-1].get("rev") if _hist(pid) else None), "by": by,
+              "changes": _strip_changes(changes), "affected": imp.get("affected") or [],
+              "total_shots": imp.get("total_shots") or 0, "global": bool(imp.get("global")),
+              "applied_at": 0, "applied": []}
+    db.set_setting(IMPACT_KEY + pid, stored)
+    return stored
+
+
+def _record_change(pid, old, new, by="save", note=""):
+    changes = diff_bibles(old, new)
+    if not changes:
+        return {"changes": [], "impact": None, "rev": None}
+    hist = _hist(pid)
+    if not hist and any(old.get(k) for k in BIBLE_KINDS):
+        hist = [{"rev": 0, "at": 0, "by": "baseline", "note": "修改前基线", "summary": _stats(old), "changes": [], "bible": old}]
+    prev_rev = int(hist[-1].get("rev") or 0) if hist else 0
+    rev = prev_rev + 1
+    hist.append({"rev": rev, "at": _now_ms(), "by": by, "note": _short(note, 60), "summary": _stats(new), "changes": _strip_changes(changes), "bible": new})
+    hist = hist[-10:]
+    db.set_setting(HIST_KEY + pid, hist)
+    imp = _impact_of(pid, changes)
+    stored = _store_impact(pid, changes, imp, by=by)
+    stored["rev"] = rev
+    db.set_setting(IMPACT_KEY + pid, stored)
+    return {"changes": _strip_changes(changes), "impact": stored, "rev": rev}
+
+
+def _enrich_impact(pid, stored):
+    if not isinstance(stored, dict) or not stored:
+        return None
+    ids = [x.get("shot_id") for x in (stored.get("affected") or []) if x.get("shot_id")]
+    rows = {}
+    if ids:
+        try:
+            q = "SELECT id, prompt, prompt_locked, prompt_stale, video_stale, params FROM shots WHERE id IN (%s)" % ",".join("?" * len(ids))
+            for r in db.query(q, tuple(ids)) or []:
+                rows[r["id"]] = r
+        except Exception:
+            rows = {}
+    aff = []
+    for x in stored.get("affected") or []:
+        y = dict(x)
+        r = rows.get(x.get("shot_id"))
+        if r is None:
+            y["exists"] = False
+        else:
+            y["exists"] = True
+            prompt = str(r.get("prompt") or "")
+            y["has_prompt"] = bool(prompt.strip())
+            y["prompt_chars"] = len(prompt.strip())
+            y["locked"] = bool(r.get("prompt_locked"))
+            y["prompt_stale"] = str(r.get("prompt_stale") or "")
+            y["video_stale"] = str(r.get("video_stale") or "")
+            y["stale_by_bible"] = "故事档案" in y["prompt_stale"]
+            y["chosen"] = bool((db.jload(r.get("params"), {}) or {}).get("chosenTakeId"))
+        aff.append(y)
+    out = {k: stored.get(k) for k in ("at", "rev", "by", "changes", "total_shots", "global", "applied_at", "applied")}
+    out["affected"] = aff
+    out["affected_count"] = len(aff)
+    out["with_prompt"] = len([x for x in aff if x.get("has_prompt")])
+    out["locked"] = len([x for x in aff if x.get("locked")])
+    out["unmarked"] = len([x for x in aff if x.get("has_prompt") and not x.get("stale_by_bible")])
+    return out
+
+
 def _episodes(pid):
     from .scripts import _order_scripts
     rows = db.query("SELECT id, title, content, created_at, updated_at FROM scripts WHERE project_id=? ORDER BY created_at, rowid", (pid,)) or []
@@ -244,8 +639,146 @@ async def save_bible(pid: str, req: Request):
     _project(pid)
     body = await req.json()
     body = body if isinstance(body, dict) else {}
+    old = _load(pid)
     b = _save(pid, body)
-    return {"ok": True, "bible": b, "stats": _stats(b)}
+    rec = _record_change(pid, old, b, by="save", note=str(body.get("_note") or ""))
+    return {"ok": True, "bible": b, "stats": _stats(b), "rev": rec.get("rev"), "changes": rec.get("changes") or [],
+            "impact": _enrich_impact(pid, rec.get("impact")) if rec.get("impact") else None}
+
+
+# ---------------- 变更历史 / 差异 / 影响范围 / 一键标记待更新 ----------------
+@router.get("/api/projects/{pid}/bible/history")
+def bible_history(pid: str):
+    _project(pid)
+    hist = _ensure_baseline(pid)
+    return {"ok": True, "items": _light_hist(hist), "current_rev": hist[-1].get("rev") if hist else 0, "stats": _stats(_load(pid))}
+
+
+@router.get("/api/projects/{pid}/bible/diff")
+def bible_diff(pid: str, from_: str = Query("", alias="from"), to: str = Query("current")):
+    _project(pid)
+    hist = _ensure_baseline(pid)
+    cur = _load(pid)
+
+    def _by_rev(ref):
+        try:
+            rv = int(ref)
+        except Exception:
+            raise HTTPException(400, "版本号无效")
+        it = next((x for x in hist if int(x.get("rev") or 0) == rv), None)
+        if not it:
+            raise HTTPException(404, "找不到这个历史版本")
+        return it.get("bible") or {}, {"rev": it.get("rev") or 0, "at": it.get("at") or 0, "label": "第 %s 版" % it.get("rev")}
+
+    if str(to or "") in ("", "current", "now"):
+        to_b = cur
+        to_meta = {"rev": "current", "at": _now_ms(), "label": "当前"}
+    else:
+        to_b, to_meta = _by_rev(to)
+    if str(from_ or "") in ("", "prev", "previous"):
+        if len(hist) >= 2:
+            it = hist[-2]
+            from_b, from_meta = it.get("bible") or {}, {"rev": it.get("rev") or 0, "at": it.get("at") or 0, "label": "第 %s 版" % it.get("rev")}
+        else:
+            return {"ok": True, "from": None, "to": to_meta, "changes": [], "total": 0,
+                    "counts": {"added": 0, "removed": 0, "changed": 0}, "note": "还没有上一版快照；保存一次修改后即可对比", "history": _light_hist(hist)}
+    else:
+        from_b, from_meta = _by_rev(from_)
+    changes = diff_bibles(from_b, to_b)
+    counts = {"added": 0, "removed": 0, "changed": 0}
+    for c in changes:
+        counts[c["op"]] = counts.get(c["op"], 0) + 1
+    return {"ok": True, "from": from_meta, "to": to_meta, "changes": _strip_changes(changes), "total": len(changes),
+            "counts": counts, "history": _light_hist(hist)}
+
+
+@router.get("/api/projects/{pid}/bible/impact")
+def bible_impact_get(pid: str):
+    _project(pid)
+    hist = _ensure_baseline(pid)
+    stored = db.get_setting(IMPACT_KEY + pid, None)
+    return {"ok": True, "impact": _enrich_impact(pid, stored), "history": _light_hist(hist)}
+
+
+@router.post("/api/projects/{pid}/bible/impact")
+async def bible_impact_recompute(pid: str, req: Request):
+    """按当前档案与上一版快照重新计算变更影响（不改档案本身）。"""
+    _project(pid)
+    hist = _ensure_baseline(pid)
+    cur = _load(pid)
+    if len(hist) >= 2:
+        prev = hist[-2].get("bible") or {}
+    elif hist and hist[-1].get("rev") == 0 and hist[-1].get("by") == "baseline":
+        prev = {k: [] for k in BIBLE_KINDS}
+    else:
+        prev = {k: [] for k in BIBLE_KINDS}
+    changes = diff_bibles(prev, cur)
+    if not changes:
+        return {"ok": True, "changes": [], "impact": None, "note": "当前档案与上一版一致，没有新的变更"}
+    imp = _impact_of(pid, changes)
+    stored = _store_impact(pid, changes, imp, by="manual")
+    return {"ok": True, "changes": _strip_changes(changes), "impact": _enrich_impact(pid, stored)}
+
+
+@router.post("/api/projects/{pid}/bible/impact/apply")
+async def bible_impact_apply(pid: str, req: Request):
+    """把受影响的段落标记为「提示词待更新」（走既有 prompt_stale / video_stale 字段与提醒）。"""
+    from .. import stale
+    _project(pid)
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    stored = db.get_setting(IMPACT_KEY + pid, None)
+    if not isinstance(stored, dict) or not stored.get("affected"):
+        raise HTTPException(400, "还没有可应用的档案变更影响，请先在故事档案里保存修改或点「重新分析」")
+    ids = body.get("shot_ids") if isinstance(body.get("shot_ids"), list) else None
+    id_set = {str(x) for x in ids} if ids is not None else None
+    skip_locked = bool(body.get("skip_locked"))
+    marked, skipped_locked, skipped_no_prompt, missing = [], 0, 0, 0
+    for x in stored.get("affected") or []:
+        sid = str(x.get("shot_id") or "")
+        if not sid:
+            continue
+        if id_set is not None and sid not in id_set:
+            continue
+        sh = db.one("SELECT id, prompt, prompt_locked FROM shots WHERE id=?", (sid,))
+        if not sh:
+            missing += 1
+            continue
+        if skip_locked and sh.get("prompt_locked"):
+            skipped_locked += 1
+            continue
+        if not str(sh.get("prompt") or "").strip():
+            skipped_no_prompt += 1
+            continue
+        reasons = x.get("reasons") or []
+        reason = ("故事档案已变更（%s），请复核提示词" % "；".join(reasons[:2]))[:118]
+        stale.mark_prompt_stale(sid, reason)
+        try:
+            if stale.has_takes(sid):
+                stale.mark_video_stale(sid, "故事档案已变更，现有视频需复核")
+        except Exception:
+            pass
+        marked.append(sid)
+    applied = list(stored.get("applied") or [])
+    for sid in marked:
+        if sid not in applied:
+            applied.append(sid)
+    stored["applied"] = applied[:500]
+    stored["applied_at"] = _now_ms()
+    stored["last_marked"] = marked
+    db.set_setting(IMPACT_KEY + pid, stored)
+    return {"ok": True, "marked": len(marked), "marked_ids": marked, "skipped_locked": skipped_locked,
+            "skipped_no_prompt": skipped_no_prompt, "missing": missing, "impact": _enrich_impact(pid, stored)}
+
+
+@router.post("/api/projects/{pid}/bible/impact/dismiss")
+async def bible_impact_dismiss(pid: str, req: Request):
+    _project(pid)
+    db.execute("DELETE FROM settings WHERE key=?", (IMPACT_KEY + pid,))
+    return {"ok": True}
 
 
 # ---------------- 扫描 / AI 抽取 ----------------
@@ -536,8 +1069,12 @@ async def scan_bible(pid: str, req: Request):
     else:
         merged, counts = _scan_rule(pid, existing)
         engine = "rule"
+    old = existing
     saved = _save(pid, merged)
-    return {"ok": True, "engine": engine, "bible": saved, "stats": _stats(saved), "added": counts}
+    rec = _record_change(pid, old, saved, by=engine, note="扫描补充" if engine == "rule" else "AI 抽取合并")
+    return {"ok": True, "engine": engine, "bible": saved, "stats": _stats(saved), "added": counts,
+            "rev": rec.get("rev"), "changes": rec.get("changes") or [],
+            "impact": _enrich_impact(pid, rec.get("impact")) if rec.get("impact") else None}
 
 
 # ---------------- 连续性体检（规则，本地） ----------------
