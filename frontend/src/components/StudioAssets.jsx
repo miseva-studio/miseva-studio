@@ -305,7 +305,7 @@ export default function StudioAssets({ pid, cur, shots, assets, reload, setTab }
             </button>
             <button className="sta-btn" disabled={!failedList.length} onClick={retryFailed}>重试失败项{failedList.length ? `（${failedList.length}）` : ''}</button>
             <span className="sta-ratio">场景图 16:9 · 跟随项目</span>
-            <button className="sta-btn" onClick={() => setTab && setTab('director')}>进入导演台按段生成 →</button>
+            <button className="sta-btn" onClick={() => { try { localStorage.setItem('aistudio_step_assets_ack_' + pid, '1') } catch (e) {} if (setTab) setTab('director') }}>进入导演台按段生成 →</button>
           </div>
         </div>
         <div className="sta-subbar">

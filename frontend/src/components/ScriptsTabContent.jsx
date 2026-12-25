@@ -954,6 +954,41 @@ export default function ScriptsTabContent(P) {
   const [shotsOpen, setShotsOpen] = useState(false)
   useEffect(() => { setShotsOpen(false) }, [cur && cur.id])
 
+  /* 步骤完成度（用于逐级门控）：创作方案已保存 / 故事档案有内容 / 项目分工已派单 / 后期已做设置 */
+  const [stepInfo, setStepInfo] = useState({ planSaved: false, bibleDone: false, teamDone: false, postDone: false })
+  useEffect(() => {
+    let alive = true
+    const loadStepInfo = async () => {
+      if (!pid) return
+      const out = { planSaved: false, bibleDone: false, teamDone: false, postDone: false }
+      try {
+        const pl = await get(`/api/projects/${encodeURIComponent(pid)}/plan`)
+        const INTERNAL = ['version', 'versions', 'epOverrides', 'skillSettings', 'epSkillSettings']
+        out.planSaved = !!(pl && typeof pl === 'object' && Object.keys(pl).some(k => !INTERNAL.includes(k) && pl[k] !== '' && pl[k] !== null && pl[k] !== undefined))
+      } catch (e) {}
+      try {
+        const b = await get(`/api/projects/${encodeURIComponent(pid)}/bible`)
+        const bb = (b && b.bible) || {}
+        out.bibleDone = ['people', 'relations', 'worldRules', 'locations', 'props', 'threads', 'knows', 'events'].some(k => Array.isArray(bb[k]) && bb[k].length > 0)
+      } catch (e) {}
+      try {
+        const t = await get(`/api/projects/${encodeURIComponent(pid)}/team`)
+        const tasks = (t && t.tasks) || []
+        out.teamDone = tasks.length > 0
+      } catch (e) {}
+      try {
+        if (cur && cur.id) {
+          const pv = await get(`/api/scripts/${encodeURIComponent(cur.id)}/post`)
+          const sh = (pv && pv.shots) || []
+          out.postDone = sh.some(s => (Number(s.voiced_count) || 0) > 0 || s.music_on || s.ambience_on || (s.subtitle_mode && s.subtitle_mode !== 'auto'))
+        }
+      } catch (e) {}
+      if (alive) setStepInfo(out)
+    }
+    loadStepInfo()
+    return () => { alive = false }
+  }, [pid, tab, cur && cur.id])
+
   /* 当前集数：按剧本在列表中的顺序（第 N 集），不手改；新建/空剧本只有一条时自然为第 1 集 */
   const epIdx = (list || []).findIndex(x => x && cur && x.id === cur.id)
   const epNo = epIdx >= 0 ? epIdx + 1 : 1
@@ -965,14 +1000,38 @@ export default function ScriptsTabContent(P) {
   const curSeams = curSegments.slice(1)
   const seamDone = hasSegments && (curSeams.length === 0 || !!linkConfirmed)
   const hasShots = !!(cur && myShots.length > 0)
-  const gate = (need, jumpKey, jumpName) => (
+  const gate = (need, jumpKey, jumpName, tip) => (
     <div className="scr-gate">
       <div className="scr-gate-ic">⚑</div>
       <div className="scr-gate-t">请先完成「{need}」</div>
-      <div className="scr-gate-d">完成「{need}」后才能进入后面步骤</div>
+      <div className="scr-gate-d">{tip || `完成「${need}」后才能进入后面步骤`}</div>
       <button className="sbx-btn primary" onClick={() => setTab(jumpKey)}>点击跳转到「{jumpName}」 →</button>
     </div>
   )
+
+  /* ---------- 逐级门控：每个页签需先完成上一步，否则显示提示 ---------- */
+  const assetsAck = (() => { try { return localStorage.getItem('aistudio_step_assets_ack_' + pid) === '1' } catch (e) { return false } })()
+  const assetsDone = (assets || []).length > 0 || assetsAck
+  const promptsDone = myShots.length > 0 && myShots.every(s => String(s.prompt || '').trim())
+  const stepChecks = {
+    script: { ok: hasScript, need: '上传 / 编写剧本', key: 'script', name: '剧本', tip: '到「剧本」页上传、新建或编写本集剧本内容' },
+    plan: { ok: !!stepInfo.planSaved, need: '创作方案', key: 'plan', name: '创作方案', tip: '到「创作方案」修改任意一项（自动保存）或点「存为新版本」' },
+    bible: { ok: !!stepInfo.bibleDone, need: '故事档案', key: 'bible', name: '故事档案', tip: '到「故事档案」添加内容，可点「快速扫描」自动识别人物' },
+    seg: { ok: hasSegments, need: '一键解析剧本（生成段落）', key: 'overview', name: '概览', tip: '在「概览」或「剧本」里点「一键解析剧本」' },
+    seam: { ok: seamDone, need: '镜头衔接（确认衔接）', key: 'links', name: '镜头衔接', tip: '到「镜头衔接」确认本集各段衔接方式' },
+    shots: { ok: hasShots, need: '生成分镜', key: 'overview', name: '概览', tip: '一键解析剧本后会自动生成分镜' },
+    assets: { ok: assetsDone, need: '素材', key: 'assets', name: '素材', tip: '到「素材」提取/添加素材，或点「进入导演台按段生成 →」标记完成' },
+    prompts: { ok: promptsDone, need: '导演台（生成提示词）', key: 'director', name: '导演台', tip: '到「导演台」为本集全部分镜生成或填写提示词' },
+    team: { ok: !!stepInfo.teamDone, need: '项目分工', key: 'team', name: '项目分工', tip: '到「项目分工」创建并派单至少一个任务' },
+    post: { ok: !!stepInfo.postDone, need: '后期工作台', key: 'post', name: '后期工作台', tip: '到「后期工作台」完成字幕/配音/配乐/混音任一设置并保存' },
+  }
+  const gateChain = (keys) => {
+    for (const k of keys) {
+      const g = stepChecks[k]
+      if (g && !g.ok) return gate(g.need, g.key, g.name, g.tip)
+    }
+    return null
+  }
 
   /* 本集分镜列表（原「生成分镜」页签，已并入剧本页折叠区） */
   const renderShotList = () => (
@@ -992,7 +1051,6 @@ export default function ScriptsTabContent(P) {
 
   const renderTab = () => {
     if (tab === 'overview') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
       return (
         <div className="scr-tabpane">
           <div className="scr-flow">
@@ -1082,8 +1140,8 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'links') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
-      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
+      const g = gateChain(['script', 'plan', 'bible', 'seg'])
+      if (g) return g
       return (
         <div className="scr-tabpane dd-links-pane">
           <LinkPreviewModal
@@ -1106,10 +1164,8 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'assets') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
-      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
-      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
-      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots'])
+      if (g) return g
       return (
         <div className="scr-tabpane scr-assetpane">
           <StudioAssets pid={pid} cur={cur} shots={myShots} assets={assets} reload={loadProjectData} setTab={setTab} />
@@ -1117,10 +1173,8 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'team') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
-      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
-      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
-      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets', 'prompts'])
+      if (g) return g
       return (
         <div className="scr-tabpane">
           <TeamWorkbench pid={pid} cur={cur} shots={myShots || []} pad2={pad2} setTab={setTab} reload={loadProjectData} />
@@ -1128,10 +1182,8 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'director') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
-      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
-      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
-      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets'])
+      if (g) return g
       return (
         <div className="scr-tabpane dd-tabpane">
           <DirectorDesk pid={pid} cur={cur} shots={myShots || []} assets={assets || []} scripts={list || []} open={open} reload={loadProjectData} setTab={setTab} />
@@ -1139,10 +1191,8 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'post') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
-      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
-      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
-      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets', 'prompts', 'team'])
+      if (g) return g
       return (
         <div className="scr-tabpane po-pane-host">
           <PostWorkbench pid={pid} cur={cur} shots={myShots || []} assets={assets || []} pad2={pad2} setTab={setTab} reload={loadProjectData} />
@@ -1150,13 +1200,13 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'deliver') {
-      if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
-      if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
-      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
-      if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
+      const g = gateChain(['script', 'plan', 'bible', 'seg', 'seam', 'shots', 'assets', 'prompts', 'team', 'post'])
+      if (g) return g
       return <DeliverBoard myShots={myShots} assets={assets} pad2={pad2} exportShots={exportShots} setTab={setTab} cur={cur} reload={loadProjectData} pid={pid} />
     }
     if (tab === 'plan') {
+      const g = gateChain(['script'])
+      if (g) return g
       return (
         <div className="scr-tabpane scr-planpane">
           <PlanHub pid={pid} project={project} cur={cur} list={list || []} myShots={myShots || []} title={title} content={content} plan={plan} save={save} setTab={setTab} reload={loadProjectData} now={now} />
@@ -1164,6 +1214,8 @@ export default function ScriptsTabContent(P) {
       )
     }
     if (tab === 'bible') {
+      const g = gateChain(['script', 'plan'])
+      if (g) return g
       return (
         <div className="scr-tabpane bbl-pane">
           <StoryBible pid={pid} project={project} cur={cur} list={list || []} plan={plan} assets={assets || []} pad2={pad2} setTab={setTab} reload={loadProjectData} open={open} />
