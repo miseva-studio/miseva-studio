@@ -66,11 +66,20 @@ export default function Knowledge() {
   const active = bases.find(b => b.id === activeId) || null
   const folderId = crumbs.length ? crumbs[crumbs.length - 1].id : ''
 
+  const kbFromHash = () => {
+    try {
+      const qs = (location.hash.split('?')[1] || '')
+      const m = qs.match(/(?:^|&)kb=([^&]+)/)
+      return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : ''
+    } catch (e) { return '' }
+  }
   const loadBases = async (keep) => {
     try {
       const list = await get('/api/kb')
       setBases(list || [])
-      const id = keep || activeId || ((list || [])[0] || {}).id || ''
+      const want = keep || kbFromHash()
+      const hit = want && (list || []).some(b => b && b.id === want) ? want : ''
+      const id = hit || activeId || ((list || [])[0] || {}).id || ''
       setActiveId(id)
       if (!keep) setCrumbs([])
       return id

@@ -3,19 +3,19 @@ import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNode, cvShotNode, cvMergeNodes } from '../canvasStore.js'
 
-/* 项目内视图：默认顺序与命名对齐参考（概览 → 剧本 → 素材 → 项目分工 → 导演台 → 交付 → 创作方案）；
-   故事档案 / 镜头衔接 / 后期工作台为 Miseva 扩展项；页签顺序可在页面「⇅ 排序」里调整（存本机） */
+/* 项目内视图：默认按创作流程排序（概览 → 剧本 → 创作方案 → 故事档案 → 镜头衔接 → 素材 → 导演台 → 项目分工 → 后期工作台 → 交付）；
+   页签顺序可在页面「⇅ 排序」里调整（存本机） */
 export const SCRIPTS_TABS = [
   ['overview', '概览'],
   ['script', '剧本'],
+  ['plan', '创作方案'],
   ['bible', '故事档案'],
   ['links', '镜头衔接'],
   ['assets', '素材'],
-  ['team', '项目分工'],
   ['director', '导演台'],
+  ['team', '项目分工'],
   ['post', '后期工作台'],
   ['deliver', '交付'],
-  ['plan', '创作方案'],
 ]
 export const SCRIPTS_TAB_DEFAULT = SCRIPTS_TABS.map(t => t[0])
 
@@ -100,6 +100,8 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     setSegments([]); setLinkMap({}); setLinkConfirmed(false)
     setTab('script'); setFlow({ uploaded: '', parsed: false, shots: 0, done: 0 })
     load()
+    /* 切换项目 / 离开本页前，把当前集未保存的编辑静默写回，避免丢失 */
+    return () => { flushCurrent(true) }
   }, [pid])
   useEffect(() => {
     const m = new URLSearchParams(query || '').get('tab')
@@ -125,7 +127,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   }, [])
 
   /* 切换分集前把当前集未保存的标题/正文写回，避免切换丢失编辑 */
-  const flushCurrent = () => {
+  const flushCurrent = (silent) => {
     const c = curRef.current
     if (!c || c.__draft || !c.id) return
     const d = dirtyRef.current || {}
@@ -134,6 +136,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     if (!ct.trim()) return
     if (t === (c.title || '') && ct === (c.content || '')) return
     patch('/api/scripts/' + c.id, { title: t, content: ct }).then(() => {
+      if (silent) return
       setList(prev => (prev || []).map(x => x.id === c.id ? { ...x, title: t, content: ct } : x))
       if (now) now()
     }).catch(() => {})

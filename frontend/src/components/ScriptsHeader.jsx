@@ -31,18 +31,18 @@ export default function ScriptsHeader(P) {
           {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           <option value="__new__">＋ 新建项目…</option>
         </select>
-        <select className="scr-select" value={cur ? cur.id : ''} onChange={e => { const s = list.find(x => x.id === e.target.value); if (s) open(s) }}>
+        <select className="scr-select" value={cur ? cur.id : ''} disabled={!list.length} title={!list.length ? '当前项目还没有剧本，请在「剧本」页上传或新建' : '切换当前集'} onChange={e => { const s = list.find(x => x.id === e.target.value); if (s) open(s) }}>
           {!list.length && <option value="">暂无剧本</option>}
           {list.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
         </select>
         {kbInfo ? (
-          <span className="scr-kb-chip" title={'项目联动项目库：' + kbInfo.name + '（' + (kbInfo.docs || 0) + ' 篇文档，改动自动同步）'}>
-            📚 <span className="scr-kb-name">{kbInfo.name}</span>
-          </span>
+          <a className="scr-kb-chip" href={'#/knowledge?kb=' + encodeURIComponent(kbInfo.id || '')} title={'项目联动项目库：' + kbInfo.name + '（' + (kbInfo.docs || 0) + ' 篇文档，改动自动同步）· 点击打开项目库'}>
+            📚 项目库 · <span className="scr-kb-name">{kbInfo.name}</span>
+          </a>
         ) : (
-          <span className="scr-kb-chip none" title="当前项目还没有关联项目库">📚 未关联项目库</span>
+          <a className="scr-kb-chip none" href="#/knowledge" title="当前项目还没有关联项目库，点击打开项目库">📚 未关联项目库</a>
         )}
-        <button className="sbx-btn" title="打开当前项目的项目系统" onClick={() => { location.hash = '#/project?mod=' + (tab === 'director' || tab === 'deliver' ? 'storyboard' : tab === 'assets' ? 'assets' : 'script') }}>项目系统 →</button>
+        <button className="sbx-btn" title="打开当前项目的项目系统" onClick={() => { location.hash = '#/project?mod=' + (tab === 'director' || tab === 'deliver' ? 'storyboard' : tab === 'assets' ? 'assets' : tab === 'links' ? 'segments' : 'script') }}>项目系统 →</button>
       </div>
       <button className={'sbx-btn scr-fs-btn' + (fs ? ' on' : '')} onClick={onToggleFs} title={fs ? '关闭全屏（Esc）' : '开启全屏'} aria-label={fs ? '关闭全屏' : '开启全屏'}>
         <span className="scr-fs-tx">{fs ? '关闭全屏' : '开启全屏'}</span>

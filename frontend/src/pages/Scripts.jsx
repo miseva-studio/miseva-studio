@@ -10,7 +10,7 @@ import '../tabOrder.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
 const loadOrderFor = (pid) => loadTabOrder('scripts', pid, SCRIPTS_TAB_DEFAULT)
-const SCRIPTS_ORDER_TIP = '默认对齐参考：概览 → 剧本 → 素材 → 项目分工 → 导演台 → 交付 → 创作方案（故事档案 / 镜头衔接 / 后期工作台为扩展项）。顺序按项目分别保存在当前浏览器，不影响其他项目与其它人；可导出配置同步到别的浏览器。'
+const SCRIPTS_ORDER_TIP = '默认按创作流程排序：概览 → 剧本 → 创作方案 → 故事档案 → 镜头衔接 → 素材 → 导演台 → 项目分工 → 后期工作台 → 交付。顺序按项目分别保存在当前浏览器，不影响其他项目与其它人；可导出配置同步到别的浏览器。'
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
   const studio = useScriptsStudio({ pid, now, query, settings })

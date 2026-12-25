@@ -1102,6 +1102,7 @@ export default function ScriptsTabContent(P) {
     if (tab === 'team') {
       if (!hasScript) return gate('上传 / 编写剧本', 'script', '剧本')
       if (!hasSegments) return gate('一键解析剧本（生成段落）', 'overview', '概览')
+      if (!seamDone) return gate('镜头衔接（确认衔接）', 'links', '镜头衔接')
       if (!hasShots) return gate('生成分镜（一键解析剧本）', 'overview', '概览')
       return (
         <div className="scr-tabpane">
