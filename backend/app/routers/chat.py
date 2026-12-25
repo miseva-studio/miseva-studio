@@ -126,7 +126,7 @@ async def chat_suggest(req: Request):
     _ov_pid, _ov_model = (b.get("provider_id") or ""), (b.get("model") or "")
     if _ov_pid and _ov_model:
         try:
-            _p2, _m2 = llm.resolve_llm(_ov_pid, _ov_model)
+            _p2, _m2 = llm.resolve_agent_llm(_ov_pid, _ov_model)
             if _p2 and _m2:
                 provider, model = _p2, _m2
         except Exception:
@@ -230,7 +230,17 @@ def _agent_llm():
     pp = (db.get_setting("purposes", {}) or {}).get("agent") or {}
     if not pp.get("provider_id"):
         return None, None
-    return llm.resolve_llm(pp.get("provider_id"), pp.get("model"))
+    return llm.resolve_agent_llm(pp.get("provider_id"), pp.get("model"))
+
+
+def _agent_missing_msg():
+    pp = (db.get_setting("purposes", {}) or {}).get("agent") or {}
+    pid = pp.get("provider_id") or ""
+    if pid:
+        p = llm.get_provider(pid)
+        if p and llm.is_local_url(p.get("base_url")):
+            return "AGENT 模式只能使用 API 模型，不能使用本机模型：请到「接口配置 → AGENT 模式通用接口」改选 API 服务商。"
+    return "还没有设置 AGENT 模式通用接口：请到「接口配置 → AGENT 模式通用接口」选择并保存 API 服务商，所有 Agent / 助手统一且只能调用 API 模型。"
 
 
 _STOP_TERMS = {"一个", "一下", "帮我", "我想", "怎么", "这个", "那个", "什么", "可以", "请帮", "给我", "如何", "是否", "进行", "需要", "不要", "你能", "能否"}
@@ -913,7 +923,7 @@ async def chat(req: Request):
     _ov_pid, _ov_model = (b.get("provider_id") or ""), (b.get("model") or "")
     if _ov_pid and _ov_model:
         try:
-            _p2, _m2 = llm.resolve_llm(_ov_pid, _ov_model)
+            _p2, _m2 = llm.resolve_agent_llm(_ov_pid, _ov_model)
             if _p2 and _m2:
                 provider, model = _p2, _m2
         except Exception:
@@ -933,18 +943,18 @@ async def chat(req: Request):
         history.append({"role": _m.get("role"), "content": _c})
         _hacc += len(_c)
     history.reverse()
-    bk_p, bk_model, bk_usable = llm.backup_model()
+    bk_p, bk_model, bk_usable = llm.backup_model(agent_only=True)
 
     async def gen():
         yield sse("start", {"conversation_id": cid})
         if not provider or not model:
-            msg = "还没有设置 AGENT 模式通用接口：请到「接口配置 → AGENT 模式通用接口」选择并保存 AGENT 模式通用接口，所有 Agent / 助手统一且只能调用此接口。"
+            msg = _agent_missing_msg()
             if db.one("SELECT id FROM conversations WHERE id=?", (cid,)):
                 _t = int(time.time() * 1000)
                 db.execute("INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES(?,?,?,?,?)",
                            (db.uid(), cid, "assistant", msg, _t))
                 db.execute("UPDATE conversations SET last_at=? WHERE id=?", (_t, cid))
-            _llm_fail(_tid_chat, "未配置 AGENT 模式通用接口")
+            _llm_fail(_tid_chat, "未配置可用的 AGENT 模式通用接口（仅支持 API 模型）")
             yield sse("error", {"message": msg})
             yield sse("done", {"conversation_id": cid})
             return

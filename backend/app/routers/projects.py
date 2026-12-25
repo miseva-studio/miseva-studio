@@ -5,7 +5,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, kb_sync, plan_store, writing_spec
+from .. import config as cfg, db, kb_sync, llm, plan_store, writing_spec
 from ..rules import _rule_catalog, _rules
 
 ASSET_DIR = cfg.ASSET_DIR
@@ -40,6 +40,18 @@ async def set_settings(key: str, req: Request):
     b = await req.json()
     cur = db.get_setting(key, {}) or {}
     cur.update(b)
+    if key == "purposes":
+        ag = cur.get("agent") if isinstance(cur.get("agent"), dict) else None
+        if ag and ag.get("provider_id"):
+            p = llm.get_provider(ag.get("provider_id"))
+            if not p:
+                raise HTTPException(400, "AGENT 模式通用接口指向的服务商不存在，请重新选择 API 服务商")
+            if (p.get("kind") or "llm") != "llm":
+                raise HTTPException(400, "AGENT 模式通用接口只能选择文本大模型 API 服务商")
+            if llm.is_local_url(p.get("base_url")):
+                raise HTTPException(400, "AGENT 模式只能使用 API 模型，不能使用本机模型，请选择 API 服务商")
+            if not str(ag.get("model") or "").strip():
+                raise HTTPException(400, "请为 AGENT 模式通用接口选择模型")
     db.set_setting(key, cur)
     return cur
 

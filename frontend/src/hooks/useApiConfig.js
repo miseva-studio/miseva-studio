@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { get, post } from '../api.js'
+import { isLocalProvider } from '../providerUtil.js'
 
 /* 接口配置页的数据与状态：服务商 / 系统状态 / 工作流 / 各项设置副本 / 规则 / 自检 */
 export default function useApiConfig({ settings, reloadSettings }) {
@@ -96,8 +97,10 @@ export default function useApiConfig({ settings, reloadSettings }) {
       const ac = s.purposes?.agent || {}
       const al = s.active_llm || {}
       const ps = s.purposes?.script || {}
+      const acP = providers.find(p => p.id === ac.provider_id)
+      const acApi = !!(ac.provider_id && ac.model && acP && !isLocalProvider(acP))
       const items = [
-        { t: 'AGENT 模式通用接口', ok: !!ac.provider_id, v: ac.provider_id ? `${pname(ac.provider_id)} · ${ac.model || ''}` : '未配置（所有 Agent 不可用）' },
+        { t: 'AGENT 模式通用接口', ok: acApi, v: ac.provider_id ? `${pname(ac.provider_id)} · ${ac.model || ''}${acP && isLocalProvider(acP) ? '（本机模型不可用于 AGENT，请改选 API 服务商）' : ''}` : '未配置（所有 Agent 不可用）' },
         { t: '默认写作接口', ok: !!al.provider_id, v: al.provider_id ? `${pname(al.provider_id)} · ${al.model || ''}` : '未配置' },
         { t: '剧本写作与拆段', ok: !!(ps.provider_id || al.provider_id), v: ps.provider_id ? `${pname(ps.provider_id)} · ${ps.model || ''}` : '跟随默认写作接口' },
         { t: '分集规则', ok: true, v: `按标题分集${rulesSel.split_headings !== false ? '开启' : '关闭'} · 去重${rulesSel.dedupe !== false ? '开启' : '关闭'}` },
@@ -112,9 +115,16 @@ export default function useApiConfig({ settings, reloadSettings }) {
   }
 
   const saveSetting = async (key, val, text) => {
-    await post('/api/settings/' + key, val)
-    await reloadSettings()
-    if (text) { setMsg(text); setTimeout(() => setMsg(''), 2500) }
+    try {
+      await post('/api/settings/' + key, val)
+      await reloadSettings()
+      if (text) { setMsg(text); setTimeout(() => setMsg(''), 2500) }
+      return true
+    } catch (e) {
+      setMsg('保存失败：' + (e.message || e))
+      try { await reloadSettings() } catch (_) {}
+      return false
+    }
   }
 
   const activeLlm = settings?.active_llm || {}

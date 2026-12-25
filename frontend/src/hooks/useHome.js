@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { uiPrompt } from '../ui.js'
 import { DEFAULT_SKILLS, TYPES, calcSize, secsFor, VIDEO_WFS } from '../homeConstants.js'
+import { apiLlmProviders, isApiProvider } from '../providerUtil.js'
 
 /* 首页：创作输入 / 类型与配置 / 参考图与主体 @ / 技能 / 提交生成 / 作品流数据 */
 export default function useHome({ pid, settings, ensureProject, now }) {
@@ -222,12 +223,12 @@ export default function useHome({ pid, settings, ensureProject, now }) {
   })()
   const videoAll = [...videoLocal, ...videoApi]
   const llmOptions = []
-  providers.filter(p => (!p.kind || p.kind === 'llm') && (p.test_ok || p.api_key)).forEach(p => {
+  apiLlmProviders(providers).filter(p => (p.test_ok || p.api_key)).forEach(p => {
     (p.models || []).forEach(m => llmOptions.push({ provider_id: p.id, provider_name: p.name, model: m }))
   })
   const agentCfg = settings?.purposes?.agent || {}
   const agentProv = providers.find(p => p.id === agentCfg.provider_id)
-  const curAgent = agentCfg.provider_id && agentCfg.model ? { provider_id: agentCfg.provider_id, provider_name: agentProv?.name || '', model: agentCfg.model } : null
+  const curAgent = agentCfg.provider_id && agentCfg.model && isApiProvider(agentProv) ? { provider_id: agentCfg.provider_id, provider_name: agentProv?.name || '', model: agentCfg.model } : null
   const pickAgentModel = (o) => {
     setAgentModel(o)
     try { if (o) localStorage.setItem('aistudio_agent_model', JSON.stringify(o)); else localStorage.removeItem('aistudio_agent_model') } catch (e) {}

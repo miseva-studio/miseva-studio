@@ -50,7 +50,7 @@ export default function ApiConfigOverview(P) {
             <span>{localAi && localAi.ok ? (localAi.vision_loaded ? '运行中 · 显存 ' + localAi.vram_gb + 'GB' : '已就绪（空闲或 ComfyUI 出图时自动让出显存，首次调用约几秒加载）') : '服务未启动'}</span>
           </div>
         </div>
-        <div className="hint" style={{ marginTop: 6 }}>已自动注册到「模型服务商与密钥」：可在写作与分镜 / AGENT 模式里选择「本机写作 · Qwen3-4B」「本机识图 · Qwen3-VL-4B」或「Qwen4 写作脑（本机受管）」。空闲或 ComfyUI 出图时自动释放显存。</div>
+        <div className="hint" style={{ marginTop: 6 }}>已自动注册到「模型服务商与密钥」：可在写作与分镜里选择「本机写作 · Qwen3-4B」「本机识图 · Qwen3-VL-4B」或「Qwen4 写作脑（本机受管）」；AGENT 模式只能使用 API 模型，不能选择本机模型。空闲或 ComfyUI 出图时自动释放显存。</div>
         <div className="ac-actions"><button className="btn" onClick={async () => { try { await post('/api/local-ai/unload', {}) } catch (e) {} const r = await get('/api/local-ai/status'); setLocalAi(r) }}>释放本机模型显存</button></div>
       </div>
 

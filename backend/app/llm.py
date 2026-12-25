@@ -1,6 +1,7 @@
-import json, re
+import ipaddress, json, re
+from urllib.parse import urlparse
 import httpx
-from . import db
+from . import config as cfg, db
 
 
 class ToolUnsupported(RuntimeError):
@@ -42,6 +43,57 @@ def resolve_llm(provider_id=None, model=None):
     if not p:
         return None, None
     m = model or (active.get("model") if pid == active.get("provider_id") else "") or (p["models"][0] if p["models"] else "")
+    return p, m
+
+
+def _loopback_host(h) -> bool:
+    h = str(h or "").strip("[]").lower()
+    if h in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+        return ip.is_loopback or ip.is_unspecified
+    except Exception:
+        return False
+
+
+def is_local_url(url) -> bool:
+    """是否为本机 Local AI（默认 6010）的本地模型接口（本机写作 Qwen3-4B / 本机识图 / Qwen4 写作脑）。
+    这些本地模型禁止用于 AGENT 模式；其它接口（API 服务商 / 自定义地址）不受影响。"""
+    u = str(url or "").strip().lower()
+    if not u:
+        return False
+    try:
+        pr = urlparse(u)
+        h = (pr.hostname or "").lower()
+        port = pr.port
+    except Exception:
+        h, port = "", None
+    if not h:
+        h = "127.0.0.1" if "127.0.0.1" in u else ("localhost" if "localhost" in u else "")
+        m = re.search(r":(\d+)", u)
+        port = int(m.group(1)) if m else None
+    if not _loopback_host(h):
+        return False
+    try:
+        lp = int(cfg.LOCAL_AI_PORT)
+    except Exception:
+        lp = 6010
+    return port is not None and int(port) == lp
+
+
+def is_api_provider(p) -> bool:
+    """是否为 API（远程）服务商：非本机、非回环地址且填写了接口地址。"""
+    return bool(p and str(p.get("base_url") or "").strip() and not is_local_url(p.get("base_url")))
+
+
+def resolve_agent_llm(provider_id=None, model=None):
+    """AGENT 模式专用解析：只能使用 API 模型，本机模型一律返回 (None, None)。"""
+    p, m = resolve_llm(provider_id, model)
+    if not p or not m:
+        return None, None
+    if not is_api_provider(p):
+        return None, None
     return p, m
 
 
@@ -216,9 +268,12 @@ async def test_provider(provider):
         return r.status_code, r.text[:200]
 
 
-def backup_model():
-    """统一读取备用接口配置，返回 (provider, model, usable)。"""
+def backup_model(agent_only=False):
+    """统一读取备用接口配置，返回 (provider, model, usable)。agent_only=True 时本机备用接口不可用于 AGENT。"""
     bk = db.get_setting("backup_llm", {}) or {}
     p = get_provider(bk.get("provider_id")) if bk.get("provider_id") else None
     model = (bk.get("model") or (p["models"][0] if p and p.get("models") else "")) if p else ""
-    return p, model, bool(bk.get("enabled") and p and model)
+    usable = bool(bk.get("enabled") and p and model)
+    if usable and agent_only and not is_api_provider(p):
+        usable = False
+    return p, model, usable

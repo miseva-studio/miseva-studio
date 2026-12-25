@@ -1,9 +1,14 @@
 import React from 'react'
 import ProviderManager from './ProviderManager.jsx'
+import { isApiProvider, isLocalProvider, apiLlmProviders } from '../providerUtil.js'
 
-/* 接口配置 · 02 AGENT 模式通用接口 */
+/* 接口配置 · 02 AGENT 模式通用接口（只能使用 API 模型，不得使用本机模型） */
 export default function ApiConfigAgent(P) {
   const { agentSel, setAgentSel, modelOpts, msg, providers, reloadProviders, reloadSettings, saveSetting, setMsg, setSub, settings } = P
+  const curProv = (providers || []).find(p => p.id === agentSel.provider_id)
+  const valid = !!(agentSel.provider_id && agentSel.model && isApiProvider(curProv))
+  const apiProvs = apiLlmProviders(providers)
+  const legacyLocal = !!(agentSel.provider_id && curProv && isLocalProvider(curProv))
   return (
     <>
       <div className="ac-section">
@@ -11,14 +16,16 @@ export default function ApiConfigAgent(P) {
           <div>
             <div className="hint">AGENT 模式通用接口（全局唯一）</div>
             <div className="ac-def-name">
-              {agentSel.provider_id && agentSel.model
-                ? `${providers.find(p => p.id === agentSel.provider_id)?.name || '未知服务商'} · ${agentSel.model}`
+              {valid
+                ? `${curProv?.name || '未知服务商'} · ${agentSel.model}`
                 : '未设置 AGENT 模式通用接口'}
             </div>
             <div className="ac-tags">
-              <span className={'ac-status ' + (agentSel.provider_id && agentSel.model ? 'ok' : 'bad')}>{agentSel.provider_id && agentSel.model ? '● 已配置' : '● 未配置（所有 Agent 不可用）'}</span>
+              <span className={'ac-status ' + (valid ? 'ok' : 'bad')}>{valid ? '● 已配置' : '● 未配置（所有 Agent 不可用）'}</span>
               <span>作用范围：首页 Agent、AI 对话、创作画布、项目系统短剧助手、短剧工作室剧本医生、分镜视频助手</span>
+              <span>仅支持 API 模型（不能使用本机模型）</span>
             </div>
+            {legacyLocal && <div className="hint" style={{ color: '#f59e0b', marginTop: 6 }}>当前保存的是本机模型「{curProv.name}」，AGENT 模式已禁用本机模型，请改选 API 服务商。</div>}
           </div>
           <div className="row-gap" style={{ marginTop: 0 }}>
             <button className="btn" onClick={() => { reloadProviders(); setMsg('服务商列表已刷新') }}>刷新服务商</button>
@@ -39,7 +46,7 @@ export default function ApiConfigAgent(P) {
                 setAgentSel(v); saveSetting('purposes', { ...(settings?.purposes || {}), agent: v }, v.provider_id ? 'AGENT 模式通用接口已更新' : 'AGENT 模式通用接口已清空（Agent 将不可用）')
               }}>
                 <option value="">未设置（Agent 不可用）</option>
-                {providers.filter(p => p.kind !== 'image').map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {apiProvs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
           </div>
@@ -57,7 +64,7 @@ export default function ApiConfigAgent(P) {
           </div>
         </div>
         <div className="hint" style={{ marginTop: 10 }}>
-          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口；未设置时这些功能不可用。需要新接口请先到「模型服务商与密钥」添加。<br />
+          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口，且只能使用 API 模型（本机模型不可用于 AGENT）；未设置时这些功能不可用。需要新接口请先到「模型服务商与密钥」添加 API 服务商。<br />
           分镜拆解（一键解析剧本）不属于 Agent 模式，仍使用「写作与分镜 → 分镜拆解」设置。
         </div>
         {msg && <div className="ac-msg">{msg}</div>}

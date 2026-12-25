@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../api.js'
 import { Arrow, FEATURES, SKILLS, compress } from '../canvasConstants.jsx'
+import { apiLlmProviders, isApiProvider } from '../providerUtil.js'
 
 /* 画布首页（未打开画布时）：输入框 / 参考图 / 模型菜单 / 画布列表 */
 export default function useCanvasHome({ settings, pid, canvases, active, setActive, newCanvas, delCanvas, renameCanvas }) {
@@ -41,12 +42,12 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
   }, [text, refs])
 
   const llmOptions = []
-  providers.filter(p => (!p.kind || p.kind === 'llm') && (p.test_ok || p.api_key)).forEach(p => {
+  apiLlmProviders(providers).filter(p => (p.test_ok || p.api_key)).forEach(p => {
     (p.models || []).forEach(m => llmOptions.push({ provider_id: p.id, provider_name: p.name, model: m }))
   })
   const agentCfg = settings?.purposes?.agent || {}
   const agentProv = providers.find(p => p.id === agentCfg.provider_id)
-  const curAgent = agentCfg.provider_id && agentCfg.model ? { provider_id: agentCfg.provider_id, provider_name: agentProv?.name || '', model: agentCfg.model } : null
+  const curAgent = agentCfg.provider_id && agentCfg.model && isApiProvider(agentProv) ? { provider_id: agentCfg.provider_id, provider_name: agentProv?.name || '', model: agentCfg.model } : null
   const pickModel = (o) => {
     setAgentModel(o)
     try { if (o) localStorage.setItem('aistudio_agent_model', JSON.stringify(o)); else localStorage.removeItem('aistudio_agent_model') } catch (e) {}

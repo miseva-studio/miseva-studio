@@ -113,12 +113,12 @@ export default function CanvasHome(P) {
                 </div>
                 <div className="cvs-tools-right">
                   <div className="cvs-pop-wrap">
-                    <button className="cvs-model" onClick={() => setMenu(menu === 'model' ? null : 'model')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」">
+                    <button className="cvs-model" onClick={() => setMenu(menu === 'model' ? null : 'model')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）">
                       <span className="cvs-model-dot" /> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span>
                     </button>
                     {menu === 'model' && (
                       <div className="cvs-menu right">
-                        <div className="cvs-menu-t">AGENT 模式通用接口</div>
+                        <div className="cvs-menu-t">AGENT 模式通用接口（仅 API）</div>
                         {curAgent ? (
                           <div className="cvs-mi active">{curAgent.model} · {curAgent.provider_name}<span>✓</span></div>
                         ) : <div className="cvs-mi dim">未设置 AGENT 模式通用接口</div>}

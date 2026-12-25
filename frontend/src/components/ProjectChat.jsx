@@ -1,8 +1,10 @@
 import React from 'react'
 import { useAutoGrow } from '../autoGrow.js'
+import { apiLlmProviders } from '../providerUtil.js'
 
 export default function ProjectChat(P) {
   const { AGENT_SKILLS, QUICK_CARDS, addDocFiles, addImgFiles, assets, boxRef, docRef, err, imgRef, input, kindLabel, localRef, modelName, msgs, newChat, onPickLocal, openLib, openModelMenu, pickCard, pickModel, pickOpen, provs, refs, removeRef, selModel, send, sending, setInput, setPickOpen, settings, taRef } = P
+  const apiProvs = apiLlmProviders(provs)
   useAutoGrow(taRef, input)
   return (
     <>
@@ -90,7 +92,7 @@ export default function ProjectChat(P) {
                   <b>默认 · AGENT 接口</b>
                   <span>{settings?.purposes?.agent?.provider_id ? (settings.purposes.agent.model || '已配置') : '未配置 AGENT 接口'}</span>
                 </button>
-                {provs.filter(p => p.enabled !== 0 && p.kind !== 'image' && p.kind !== 'video' && p.kind !== 'audio' && (p.models || []).length).map(p => (p.models || []).map(m => {
+                {apiProvs.map(p => (p.models || []).map(m => {
                   const on = selModel && selModel.provider_id === p.id && selModel.model === m
                   return (
                     <button key={p.id + ':' + m} className={'psys-pop-i mdl' + (on ? ' active' : '')} onClick={() => pickModel(p, m)}>
@@ -98,9 +100,9 @@ export default function ProjectChat(P) {
                     </button>
                   )
                 }))}
-                {!provs.length && <div className="psys-pop-empty">读取模型列表…</div>}
+                {!apiProvs.length && <div className="psys-pop-empty">{provs.length ? '暂无可用 API 文本模型（本机模型不可用于 AGENT）' : '读取模型列表…'}</div>}
               </div>
-              <div className="psys-pop-foot">只影响本机之后的对话，不改全局 AGENT 接口设置</div>
+              <div className="psys-pop-foot">只影响本项目之后的对话（仅 API 模型），不改全局 AGENT 接口设置</div>
             </div>
           )}
             {refs.length > 0 && (

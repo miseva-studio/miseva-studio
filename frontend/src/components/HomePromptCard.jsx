@@ -252,7 +252,7 @@ export default function HomePromptCard(P) {
         <div className="spacer" />
         {type === 'agent' && (
           <div className="am-wrap" ref={modelRef}>
-            <span className={'opt am-chip' + (modelOpen ? ' accent' : '')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」" onClick={() => setModelOpen(v => !v)}>
+            <span className={'opt am-chip' + (modelOpen ? ' accent' : '')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）" onClick={() => setModelOpen(v => !v)}>
               <span className="am-ic">✦</span> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span>
             </span>
             {modelOpen && (
@@ -266,7 +266,7 @@ export default function HomePromptCard(P) {
                     <span className="am-check">✓</span>
                   </div>
                 ) : <div className="am-empty">还没有设置 AGENT 模式通用接口，Agent 模式暂不可用。</div>}
-                <div className="am-foot">所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此接口</div>
+                <div className="am-foot">所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此 API 接口（不能使用本机模型）</div>
                 <button className="btn small primary" style={{ margin: '8px 10px' }} onClick={() => { setModelOpen(false); nav('settings') }}>去接口配置设置 →</button>
               </div>
             )}

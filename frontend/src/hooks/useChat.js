@@ -154,8 +154,10 @@ export default function useChat({ pid, settings, expertId, kbId }) {
     await loadConvs()
   }
 
+  /* AGENT 统一走「接口配置 → AGENT 模式通用接口」（仅 API 模型）；不再使用旧的本机模型覆盖 */
   const agentOv = () => {
-    try { const o = JSON.parse(localStorage.getItem('aistudio_agent_model') || 'null'); return o && o.provider_id ? { provider_id: o.provider_id, model: o.model } : {} } catch (e) { return {} }
+    try { localStorage.removeItem('aistudio_agent_model') } catch (e) {}
+    return {}
   }
 
   /* 对话页的「专家 / 项目库」选择：随请求一起发给后端 */

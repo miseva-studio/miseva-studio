@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, streamChat } from '../api.js'
+import { apiLlmProviders, isLocalProvider } from '../providerUtil.js'
 
 /* 右侧短剧助手：对话 / 附件（图片·文档） / 模型切换 / 素材库选择 */
 export default function useProjectChat({ pid, settings, assets, catOf, kindLabel }) {
@@ -16,7 +17,13 @@ export default function useProjectChat({ pid, settings, assets, catOf, kindLabel
   const docRef = useRef(null)
   const localRef = useRef(null)
   const [provs, setProvs] = useState([])
-  const [selModel, setSelModel] = useState(() => { try { return JSON.parse(localStorage.getItem('aistudio_psys_model') || 'null') } catch (e) { return null } })
+  const [selModel, setSelModel] = useState(() => {
+    try {
+      const o = JSON.parse(localStorage.getItem('aistudio_psys_model') || 'null')
+      if (o && isLocalProvider(o)) { localStorage.removeItem('aistudio_psys_model'); return null }
+      return o
+    } catch (e) { return null }
+  })
   const [libOpen, setLibOpen] = useState(false)
   const [libScope, setLibScope] = useState('lib')
   const [libTab, setLibTab] = useState('image')
@@ -172,10 +179,21 @@ export default function useProjectChat({ pid, settings, assets, catOf, kindLabel
     if (pickOpen === 'model') { setPickOpen(''); return }
     const forPid = pid
     setPickOpen('model')
-    try { const r = await get('/api/providers') || []; if (pidRef.current === forPid) setProvs(r) } catch (e) { if (pidRef.current === forPid) setProvs([]) }
+    try {
+      const r = await get('/api/providers') || []
+      if (pidRef.current !== forPid) return
+      const list = apiLlmProviders(r)
+      setProvs(list)
+      // AGENT 只能使用 API 模型：清掉旧缓存里的本机模型选择
+      const cur = selModel
+      if (cur && cur.provider_id && !list.some(p => p.id === cur.provider_id)) {
+        setSelModel(null)
+        try { localStorage.removeItem('aistudio_psys_model') } catch (e) {}
+      }
+    } catch (e) { if (pidRef.current === forPid) setProvs([]) }
   }
   const pickModel = (p, m) => {
-    const v = p && m ? { provider_id: p.id, provider_name: p.name, model: m } : null
+    const v = p && m ? { provider_id: p.id, provider_name: p.name, model: m, base_url: p.base_url || '' } : null
     setSelModel(v)
     try { if (v) localStorage.setItem('aistudio_psys_model', JSON.stringify(v)); else localStorage.removeItem('aistudio_psys_model') } catch (e) {}
     setPickOpen('')

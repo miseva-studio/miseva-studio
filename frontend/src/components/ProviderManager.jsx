@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react'
 import { get, post, del } from '../api.js'
 import { uiConfirm, uiPrompt, uiAlert } from '../ui.js'
+import { isLocalProvider, isApiProvider } from '../providerUtil.js'
+
+export { isLocalProvider, isApiProvider } from '../providerUtil.js'
 
 export const PRESETS = [
   { key: 'autodl', name: 'AutoDL', base_url: 'https://www.autodl.art/api/v1', model: 'MiniMax-M2.5' },
@@ -24,7 +27,6 @@ const kindOf = (p) => (p && p.kind) || 'llm'
 const isPlaceholder = (key) => key === 'custom' || key === 'credit-video'
 const KIND_TAG = { video: '视频', image: '图片', audio: '音频' }
 const EMPTY_FORM = { id: '', name: '', kind: 'llm', base_url: '', api_key: '', model: '', models: [], thinking: '' }
-export const isLocalProvider = (p) => !!(p && ((p.base_url || '').includes('127.0.0.1:6010') || (p.base_url || '').includes('localhost:6010')))
 
 export const PURPOSES = [
   ['script', '剧本写作与拆段'],
@@ -48,6 +50,8 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
       return { ...p, saved }
     })
     for (const p of providers) {
+      // AGENT 模式只能使用 API 模型：列表中过滤本机服务商
+      if (mode === 'agent' && isLocalProvider(p)) continue
       if (!PRESETS.some(x => (x.kind || 'llm') === (p.kind || 'llm') && (((x.base_url && !x.base_url.includes('{')) && p.base_url === x.base_url) || (!isPlaceholder(x.key) && p.name === x.name)))) {
         out.push({ key: 'saved-' + p.id, name: p.name, base_url: p.base_url, kind: p.kind || 'llm', saved: p })
       }
@@ -74,6 +78,7 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
   const save = async (makeActive) => {
     if (!form.base_url) { setMsg('请填写接口地址'); return }
     if ((form.base_url || '').includes('{WorkspaceId}')) { setMsg('请把接口地址里的 {WorkspaceId} 替换为阿里云百炼业务空间 ID'); return }
+    if ((mode === 'agent' || makeActive === 'agent') && !isApiProvider(form)) { setMsg('AGENT 模式只能使用 API 模型，不能使用本机模型，请填写 API 接口地址'); return }
     const name = form.name.trim() || form.base_url
     const models = Array.from(new Set([form.model, ...(form.models || [])].map(s => (s || '').trim()).filter(Boolean)))
     setBusy('save')
