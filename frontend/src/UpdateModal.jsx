@@ -18,7 +18,7 @@ const cmpVer = (a, b) => {
   }
   return 0
 }
-const SRC_LABEL = { public: 'AutoDL 公共文件', 'ghproxy.net': 'ghproxy.net 镜像', 'gh-proxy.com': 'gh-proxy.com 镜像', github: 'GitHub 直连', direct: '直连', remote: '在线清单' }
+const SRC_LABEL = { public: '公共文件', 'ghproxy.net': '加速线路 1', 'gh-proxy.com': '加速线路 2', github: '官方直连', direct: '直连', remote: '在线清单' }
 const srcLabel = (s) => SRC_LABEL[s] || s || '未知源'
 
 export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
@@ -107,8 +107,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
     setBusy('apply'); setMsg('正在探测更新源并下载升级包…')
     try {
       const r = await post('/api/update/apply', {})
-      const ds = r && r.download_source ? `（下载源：${srcLabel(r.download_source)}）` : ''
-      setMsg('升级完成' + ds + '，服务正在重启…')
+      setMsg('升级完成，服务正在重启…')
       await sleep(1800)
       for (let i = 0; i < 90; i++) {
         await sleep(1000)
@@ -214,8 +213,8 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
                 <div className="upd-b-title">
                   {hasUpd ? '有可用更新' : (upd && upd.error ? '无法检查更新' : '已是最新版本')}
                 </div>
-                <div className="upd-b-sub" title={hasUpd ? `升级包已就绪 · v${upd.latest}${upd.source ? ' · 源 ' + srcLabel(upd.source) : ''}` : (upd && upd.error ? upd.error : `当前 v${cur}，暂无可用更新`)}>
-                  {hasUpd ? `升级包已就绪 · v${upd.latest}${upd.source ? ' · 源 ' + srcLabel(upd.source) : ''}` : (upd && upd.error ? upd.error : `当前 v${cur}，暂无可用更新`)}
+                <div className="upd-b-sub" title={hasUpd ? `升级包已就绪 · v${upd.latest}` : (upd && upd.error ? upd.error : `当前 v${cur}，暂无可用更新`)}>
+                  {hasUpd ? `升级包已就绪 · v${upd.latest}` : (upd && upd.error ? upd.error : `当前 v${cur}，暂无可用更新`)}
                 </div>
               </div>
               <div className="upd-actions">
@@ -244,7 +243,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
                     </div>
                   ))}
                 </div>
-                <div className="upd-src-tip">并行探测 公共文件目录 / 镜像 / 直连；以官方直连清单的版本号与 sha256 为权威，镜像清单只有完全一致时才采用并自动选最快下载源（不一致的镜像会被忽略并标记）；升级包逐源校验 sha256，不匹配自动换下一个源。</div>
+                <div className="upd-src-tip">并行探测 公共文件 / 加速线路 / 官方直连；以官方直连清单的版本号与 sha256 为权威，线路清单完全一致时才采用并自动选最快下载；升级包逐线路校验 sha256，不匹配自动换下一条。</div>
               </div>
             )}
 
