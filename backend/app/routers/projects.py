@@ -272,8 +272,8 @@ async def restore_project_plan(pid: str, req: Request):
 
 @router.delete("/api/projects/{pid}")
 def delete_project(pid: str, confirm_name: str = ""):
-    """彻底删除项目：必须输入完整项目名称确认；联动删除关联知识库、
-    项目及知识库的全部会话与消息、剧本/分镜/素材（含文件）、画布、任务。"""
+    """彻底删除项目：必须输入完整项目名称确认；联动删除关联项目库、
+    项目及项目库的全部会话与消息、剧本/分镜/素材（含文件）、画布、任务。"""
     p = db.one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
         raise HTTPException(404, "项目不存在")

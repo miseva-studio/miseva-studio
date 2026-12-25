@@ -4031,7 +4031,7 @@ body.light .jm-done-spin { border-color: rgba(59, 130, 246, .2); border-top-colo
 body.light .jm-done-tick { color: #16a34a; }
 body.light .jm-sugg button { color: #94a3b8; }
 body.light .jm-act { color: #94a3b8; }
-/* ===== 知识库页面（浅色卡片式，由图样式） ===== */
+/* ===== 项目库页面（浅色卡片式，由图样式） ===== */
 .kb-page { min-height: 100%; padding: 22px 28px 26px; background: #f3f5f8; color: #1f2430; box-sizing: border-box; font-size: 13px; display: flex; flex-direction: column; }
 .kb-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 16px; }
 .kb-head h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; color: #151a24; }
@@ -4184,7 +4184,7 @@ body.light .jm-act { color: #94a3b8; }
   .kb-side { width: 220px; }
   .kb-hint { display: none; }
 }
-/* 知识库：深色模式（默认暗色主题） */
+/* 项目库：深色模式（默认暗色主题） */
 body:not(.light) .kb-page { background: #0d1016; color: #e2e8f4; }
 body:not(.light) .kb-head h1 { color: #f2f6fd; }
 body:not(.light) .kb-head p { color: #8b95aa; }
@@ -4265,7 +4265,7 @@ body:not(.light) .kb-new-opts button:hover { background: #232b3a; }
 body:not(.light) .kb-new-opts button.on { background: rgba(240, 86, 122, .18); color: #ff8fa8; }
 body:not(.light) .kb-drawer-foot { border-top-color: #1f2634; }
 body:not(.light) .kb-mask { background: rgba(2, 5, 10, .66); }
-/* 知识库预览弹框（中间弹窗，区别于编辑抽屉） */
+/* 项目库预览弹框（中间弹窗，区别于编辑抽屉） */
 .kb-pv-mask { position: fixed; inset: 0; background: rgba(15, 20, 32, .5); z-index: 10001; }
 .kb-pv-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1120px, 92vw); height: min(760px, 86vh); background: #fff; color: #1f2430; border-radius: 16px; z-index: 10002; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 30px 90px rgba(10, 18, 40, .35); }
 .kb-pv-box.full { width: 100vw; height: 100vh; border-radius: 0; }
@@ -4783,7 +4783,7 @@ body:not(.light) .sk-check { color: #b7c1d4; }
 }
 
 
-/* ===================== AI 对话页 · 专家 / 知识库选择器 ===================== */
+/* ===================== AI 对话页 · 专家 / 项目库选择器 ===================== */
 .pk-chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; max-width: 230px; }
 .pk-ic { font-size: 12px; line-height: 1; }
 .pk-tx { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4808,7 +4808,7 @@ body.light .pk-name { color: #1c2333; }
 body.light .pk-sub { color: #8a95a8; }
 
 
-/* ===================== 项目 ↔ 知识库联动 / 历史版本 / 对话存入知识库 ===================== */
+/* ===================== 项目 ↔ 项目库联动 / 历史版本 / 对话存入项目库 ===================== */
 .kb-src { font-size: 10px; line-height: 1.5; padding: 1px 6px; border-radius: 4px; background: #eef4ff; color: #3f72d8; flex: none; white-space: nowrap; margin-left: 4px; }
 .kb-item-sub .kb-src { margin-left: 0; }
 .kb-src.src-chat, .kb-src.src-chat-append, .kb-src.src-chat-replace { background: #fdeef2; color: #e8466c; }
@@ -4857,7 +4857,7 @@ body:not(.light) .kb-hist-ops button:hover:not(:disabled) { border-color: #3a466
 body:not(.light) .kb-hist-ops button.pink { background: rgba(240, 86, 122, .12); border-color: rgba(240, 86, 122, .45); color: #ff8fa8; }
 body:not(.light) .kb-hist-ops button.pink:hover:not(:disabled) { background: rgba(240, 86, 122, .2); border-color: #f0567a; }
 body:not(.light) .kb-hist-content { background: #0f131b; border-color: #222b3b; color: #c9d3e4; }
-/* 对话存入知识库弹窗 */
+/* 对话存入项目库弹窗 */
 .skb-mask { position: fixed; inset: 0; background: rgba(2, 5, 10, .6); z-index: 10040; }
 .skb-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 580px; max-width: 94vw; max-height: 88vh; display: flex; flex-direction: column; background: #12161e; color: #e2e8f4; border: 1px solid #232b3b; border-radius: 14px; z-index: 10041; box-shadow: 0 30px 90px rgba(0, 0, 0, .6); overflow: hidden; }
 .skb-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 10px; flex: none; }

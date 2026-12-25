@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { get, post } from '../api.js'
 import { toast } from '../ui.js'
 
-/* 对话 → 知识库：把助手回复存入知识库（新建 / 追加 / 替换），支持选知识库、文件夹或已有文档 */
+/* 对话 → 项目库：把助手回复存入项目库（新建 / 追加 / 替换），支持选项目库、文件夹或已有文档 */
 export default function SaveKbModal({ content, title, defaultKbId, onClose, onSaved }) {
   const [kbs, setKbs] = useState([])
   const [kbId, setKbId] = useState('')
@@ -21,7 +21,7 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
         setKbs(list)
         const prefer = list.find(k => k.id === defaultKbId) || list[0]
         if (prefer) setKbId(prefer.id)
-      } catch (e) { toast('知识库加载失败') }
+      } catch (e) { toast('项目库加载失败') }
     })()
   }, [])
 
@@ -63,7 +63,7 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
       }
       const r = await post('/api/chat/save-to-kb', body)
       if (r && r.ok) {
-        const verb = mode === 'new' ? '已存入知识库：' : (mode === 'append' ? '已追加到文档：' : '已替换文档：')
+        const verb = mode === 'new' ? '已存入项目库：' : (mode === 'append' ? '已追加到文档：' : '已替换文档：')
         toast(verb + (r.name || '') + (r.synced_script ? '（项目剧本已同步更新）' : ''))
         if (onSaved) onSaved(r)
         onClose()
@@ -75,16 +75,16 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
   return (
     <>
       <div className="skb-mask" onClick={() => { if (!busy) onClose() }} />
-      <div className="skb-box" role="dialog" aria-label="存入知识库">
+      <div className="skb-box" role="dialog" aria-label="存入项目库">
         <div className="skb-head">
-          <span className="skb-title">📚 存入知识库</span>
+          <span className="skb-title">📚 存入项目库</span>
           <button className="skb-x" title="关闭" onClick={() => { if (!busy) onClose() }}>×</button>
         </div>
         <div className="skb-body">
           <div className="skb-fld">
-            <label>目标知识库</label>
+            <label>目标项目库</label>
             <select className="skb-sel" value={kbId} onChange={e => setKbId(e.target.value)}>
-              {!kbs.length && <option value="">还没有知识库，请先去「知识库」创建</option>}
+              {!kbs.length && <option value="">还没有项目库，请先去「项目库」创建</option>}
               {kbs.map(k => <option key={k.id} value={k.id}>{k.name}（{k.docs || 0} 个文档）</option>)}
             </select>
           </div>
@@ -121,7 +121,7 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
               {mode === 'append' && <div className="skb-hint">会在所选文档末尾追加本次内容，并标注“来自对话补充”的时间来源；原文档不会丢失。</div>}
               {mode === 'replace' && (
                 <div className="skb-hint">
-                  会用本次内容覆盖所选文档，覆盖前的内容会保存为历史版本（可在知识库预览 → 历史版本里回滚）。
+                  会用本次内容覆盖所选文档，覆盖前的内容会保存为历史版本（可在项目库预览 → 历史版本里回滚）。
                   {curDoc && curDoc.script_id ? <b> 该文档由项目剧本同步而来，保存后会同步更新项目里的剧本。</b> : null}
                 </div>
               )}
@@ -134,7 +134,7 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
         </div>
         <div className="skb-foot">
           <button className="skb-btn ghost" disabled={busy} onClick={onClose}>取消</button>
-          <button className="skb-btn pink" disabled={!canSave} onClick={submit}>{busy ? '保存中…' : '存入知识库'}</button>
+          <button className="skb-btn pink" disabled={!canSave} onClick={submit}>{busy ? '保存中…' : '存入项目库'}</button>
         </div>
       </div>
     </>

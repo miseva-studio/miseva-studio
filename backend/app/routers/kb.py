@@ -1,4 +1,4 @@
-"""知识库路由：知识库 / 文件夹 / 文档（上传、编辑、下载、重索引）。"""
+"""项目库路由：项目库 / 文件夹 / 文档（上传、编辑、下载、重索引）。"""
 import base64
 import io
 import json
@@ -85,7 +85,7 @@ def _decode_upload(name, data_str):
     return text, size
 
 
-# ---------------- 知识库 ----------------
+# ---------------- 项目库 ----------------
 @router.get("/api/kb")
 def list_kb():
     rows = db.query(
@@ -97,7 +97,7 @@ def list_kb():
 @router.post("/api/kb")
 async def create_kb(req: Request):
     b = await req.json()
-    name = (b.get("name") or "").strip() or "未命名知识库"
+    name = (b.get("name") or "").strip() or "未命名项目库"
     t = int(db.now())
     kid = db.uid()
     db.execute(
@@ -112,7 +112,7 @@ async def update_kb(kid: str, req: Request):
     b = await req.json()
     old = db.one("SELECT * FROM kb_bases WHERE id=?", (kid,))
     if not old:
-        raise HTTPException(404, "知识库不存在")
+        raise HTTPException(404, "项目库不存在")
     name = (b.get("name", old.get("name")) or old.get("name")).strip()[:80]
     desc = b.get("description", old.get("description") or "")
     enabled = int(b.get("enabled", old.get("enabled") or 0) or 0)
@@ -122,7 +122,7 @@ async def update_kb(kid: str, req: Request):
 
 @router.post("/api/kb/{kid}/bind")
 async def bind_kb_project(kid: str, req: Request):
-    """将知识库关联到项目（一个项目只允许一个关联知识库），默认同时同步项目内容。"""
+    """将项目库关联到项目（一个项目只允许一个关联项目库），默认同时同步项目内容。"""
     b = {}
     try:
         b = await req.json()
@@ -131,7 +131,7 @@ async def bind_kb_project(kid: str, req: Request):
     pid = (b.get("project_id") or "").strip()
     kb = db.one("SELECT * FROM kb_bases WHERE id=?", (kid,))
     if not kb:
-        raise HTTPException(404, "知识库不存在")
+        raise HTTPException(404, "项目库不存在")
     p = db.one("SELECT * FROM projects WHERE id=?", (pid,))
     if not p:
         raise HTTPException(404, "项目不存在")
@@ -139,7 +139,7 @@ async def bind_kb_project(kid: str, req: Request):
         return {"ok": True, "already": True, "kb_id": kid, "project_id": pid}
     other = db.one("SELECT * FROM kb_bases WHERE project_id=? AND id<>?", (pid, kid))
     if other:
-        raise HTTPException(400, f"该项目已有关联知识库「{other.get('name') or ''}」，请先解除后再关联")
+        raise HTTPException(400, f"该项目已有关联项目库「{other.get('name') or ''}」，请先解除后再关联")
     t = int(db.now())
     db.execute("UPDATE kb_bases SET project_id=?, updated_at=? WHERE id=?", (pid, t, kid))
     synced = False
@@ -154,10 +154,10 @@ async def bind_kb_project(kid: str, req: Request):
 
 @router.post("/api/kb/{kid}/unbind")
 def unbind_kb_project(kid: str):
-    """解除知识库与项目的关联：停止双向同步，文档保留在知识库。"""
+    """解除项目库与项目的关联：停止双向同步，文档保留在项目库。"""
     kb = db.one("SELECT * FROM kb_bases WHERE id=?", (kid,))
     if not kb:
-        raise HTTPException(404, "知识库不存在")
+        raise HTTPException(404, "项目库不存在")
     t = int(db.now())
     db.execute("UPDATE kb_bases SET project_id='', updated_at=? WHERE id=?", (t, kid))
     db.execute("UPDATE kb_docs SET project_id='', script_id='' WHERE kb_id=?", (kid,))
@@ -166,13 +166,13 @@ def unbind_kb_project(kid: str):
 
 @router.delete("/api/kb/{kid}")
 def delete_kb(kid: str, confirm_name: str = ""):
-    """彻底删除知识库：必须输入完整名称确认；联动删除该知识库的全部会话与消息，
+    """彻底删除项目库：必须输入完整名称确认；联动删除该项目库的全部会话与消息，
     若绑定了项目则连同项目及其全部数据一起级联删除。"""
     kb = db.one("SELECT * FROM kb_bases WHERE id=?", (kid,))
     if not kb:
-        raise HTTPException(404, "知识库不存在")
+        raise HTTPException(404, "项目库不存在")
     if (confirm_name or "").strip() != (kb.get("name") or "").strip():
-        raise HTTPException(400, "请输入完整知识库名称以确认删除")
+        raise HTTPException(400, "请输入完整项目库名称以确认删除")
     r = kb_sync.cascade_delete_kb(kid)
     return {"ok": True, "deleted_kb_id": kid, "deleted_project_ids": r.get("project_ids") or []}
 
@@ -193,7 +193,7 @@ def kb_tree(kid: str):
     """整库树：所有文件夹 + 所有文档（带 folder 名称/路径），供选择器使用。"""
     kb = db.one("SELECT * FROM kb_bases WHERE id=?", (kid,))
     if not kb:
-        raise HTTPException(404, "知识库不存在")
+        raise HTTPException(404, "项目库不存在")
     folders = db.query("SELECT * FROM kb_folders WHERE kb_id=? ORDER BY created_at", (kid,)) or []
     docs = db.query(
         "SELECT id,folder_id,name,ext,size,chunks,kind,source,script_id,project_id,updated_at FROM kb_docs WHERE kb_id=? ORDER BY created_at DESC",
@@ -423,7 +423,7 @@ async def doc_rollback(did: str, req: Request):
     return {"ok": True, "doc": new_doc, "synced_script": synced}
 
 
-# ---------------- 对话写入知识库（新建 / 追加 / 替换，带版本） ----------------
+# ---------------- 对话写入项目库（新建 / 追加 / 替换，带版本） ----------------
 _ARCHIVE_FOLDERS = {"script": "剧本", "storyboard": "分镜", "novel": "小说", "outline": "大纲", "setting": "设定", "asset": "素材", "note": "笔记"}
 _KIND_LABELS = {"script": "剧本", "storyboard": "分镜", "novel": "小说", "outline": "大纲", "setting": "设定", "asset": "素材", "note": "笔记", "chat": "对话整理"}
 
@@ -486,7 +486,7 @@ _SINGLE_RE = re.compile(r"第\s*(\d{1,3}|[一二三四五六七八九十百零�
 
 
 def _series_from_kb(name):
-    """从知识库名推导剧名：去掉「测试剧本·」「测试小说·」等前缀。"""
+    """从项目库名推导剧名：去掉「测试剧本·」「测试小说·」等前缀。"""
     nm = (name or "").strip()
     if not nm:
         return ""
@@ -660,7 +660,7 @@ def _parse_storyboard_rows(text):
 
 
 def _push_archive_to_project(kb, kind, ep, ep_title, body):
-    """归档到项目联动知识库时同步写入项目：剧本/小说→scripts，分镜→shots。返回同步摘要或 None。"""
+    """归档到项目联动项目库时同步写入项目：剧本/小说→scripts，分镜→shots。返回同步摘要或 None。"""
     pid = (kb.get("project_id") or "").strip() if kb else ""
     if not pid or kind not in ("script", "storyboard", "novel") or ep <= 0:
         return None
@@ -722,7 +722,7 @@ async def chat_save_to_kb(req: Request):
     kid = (b.get("kb_id") or "").strip()
     kb = db.one("SELECT * FROM kb_bases WHERE id=?", (kid,))
     if not kb:
-        raise HTTPException(404, "请选择知识库")
+        raise HTTPException(404, "请选择项目库")
     mode = b.get("mode") or "new"
     content = (b.get("content") or "").strip()
     if not content:
@@ -927,7 +927,7 @@ async def chat_save_to_kb(req: Request):
     return {"ok": True, "doc_id": did, "kb_id": kid, "name": name, "mode": ("replace" if replaced else "new"), "updated": replaced, "replaced": replaced, "synced_script": synced, "kind": kind, "kind_label": archive["kind_label"], "folder": folder_name, "folder_id": folder_id, "episode": archive.get("episode", 0), "project_sync": ps, "archive": archive}
 
 
-# ---------------- 手动全量同步项目到知识库 ----------------
+# ---------------- 手动全量同步项目到项目库 ----------------
 @router.post("/api/projects/{pid}/kb-sync")
 def sync_project_kb(pid: str):
     kid = kb_sync.sync_project(pid)

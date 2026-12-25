@@ -221,7 +221,7 @@ def init():
             c.execute("UPDATE conversations SET last_at = COALESCE((SELECT MAX(created_at) FROM messages WHERE conversation_id=conversations.id), created_at*1000) WHERE COALESCE(last_at,0)=0")
         except Exception:
             pass
-        # 旧会话 kb_id 一次性回填（只执行一次，避免把以后“不使用知识库”的新会话误归到项目库）
+        # 旧会话 kb_id 一次性回填（只执行一次，避免把以后“不使用项目库”的新会话误归到项目库）
         try:
             _done = c.execute("SELECT value FROM settings WHERE key='mig_conv_kb_v1'").fetchone()
             if not _done:

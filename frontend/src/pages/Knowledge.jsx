@@ -111,16 +111,16 @@ export default function Knowledge() {
   const refresh = async () => { await loadBases(activeId); await loadItems(activeId, folderId) }
 
   const createKb = async () => {
-    const name = ((await uiPrompt('知识库名称', '新知识库')) || '').trim()
+    const name = ((await uiPrompt('项目库名称', '新项目库')) || '').trim()
     if (!name) return
     try {
       const k = await post('/api/kb', { name })
       await loadBases(k.id)
       setActiveId(k.id); setCrumbs([])
-      toast('已创建知识库')
+      toast('已创建项目库')
     } catch (e) { toast('创建失败：' + e.message) }
   }
-  /* 从聊天页「知识库」下拉空态跳转过来：#/knowledge?new=1 直接弹出创建知识库 */
+  /* 从聊天页「项目库」下拉空态跳转过来：#/knowledge?new=1 直接弹出创建项目库 */
   useEffect(() => {
     const qs = location.hash.split('?')[1] || ''
     if (/(?:^|&)new=1(?:&|$)/.test(qs)) {
@@ -130,7 +130,7 @@ export default function Knowledge() {
   }, [])
   const renameKb = async (b) => {
     setMenuId('')
-    const name = ((await uiPrompt('重命名知识库', b.name || '')) || '').trim()
+    const name = ((await uiPrompt('重命名项目库', b.name || '')) || '').trim()
     if (!name || name === b.name) return
     await patch('/api/kb/' + encodeURIComponent(b.id), { name }); loadBases(activeId)
   }
@@ -138,7 +138,7 @@ export default function Knowledge() {
     setMenuId('')
     try {
       await post('/api/projects/' + encodeURIComponent(b.project_id) + '/kb-sync', {})
-      toast('已同步项目内容到知识库')
+      toast('已同步项目内容到项目库')
       await loadBases(activeId)
       if (activeId === b.id) await loadItems(activeId, folderId)
     } catch (e) { toast('同步失败：' + e.message) }
@@ -164,7 +164,7 @@ export default function Knowledge() {
   }
   const unbindKb = async (b) => {
     setMenuId('')
-    const ok = await uiConfirm(`确定解除知识库「${b.name}」与项目的关联吗？解除后不再自动同步，文档保留在知识库。`, '解除关联')
+    const ok = await uiConfirm(`确定解除项目库「${b.name}」与项目的关联吗？解除后不再自动同步，文档保留在项目库。`, '解除关联')
     if (!ok) return
     try {
       await post('/api/kb/' + encodeURIComponent(b.id) + '/unbind', {})
@@ -205,7 +205,7 @@ export default function Knowledge() {
     loadProjects()
     try { window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
     setBusy(false)
-    toast(`已彻底删除知识库「${wasName}」` + (hadProj ? '及关联项目' : ''))
+    toast(`已彻底删除项目库「${wasName}」` + (hadProj ? '及关联项目' : ''))
   }
 
   const enterFolder = (f) => { setCrumbs(c => [...c, { id: f.id, name: f.name }]); loadItems(activeId, f.id) }
@@ -214,7 +214,7 @@ export default function Knowledge() {
     const c = crumbs.slice(0, idx + 1); setCrumbs(c); loadItems(activeId, c[c.length - 1].id)
   }
   const newFolder = async () => {
-    if (!activeId) return toast('请先创建知识库')
+    if (!activeId) return toast('请先创建项目库')
     const name = ((await uiPrompt('文件夹名称', '新建文件夹')) || '').trim()
     if (!name) return
     await post(`/api/kb/${encodeURIComponent(activeId)}/folders`, { name, parent_id: folderId }); loadItems(activeId, folderId)
@@ -230,7 +230,7 @@ export default function Knowledge() {
     await del('/api/kb/folders/' + encodeURIComponent(f.id)); loadItems(activeId, folderId)
   }
   const newFile = () => {
-    if (!activeId) return toast('请先创建知识库')
+    if (!activeId) return toast('请先创建项目库')
     setNewOpen(true)
     setDrawer({ mode: 'create', name: '', ext: 'md', content: '', fmtOpen: false })
   }
@@ -252,7 +252,7 @@ export default function Knowledge() {
     const files = [...(e.target.files || [])]
     e.target.value = ''
     if (!files.length) return
-    if (!activeId) return toast('请先创建知识库')
+    if (!activeId) return toast('请先创建项目库')
     setBusy(true)
     for (const f of files) {
       try {
@@ -323,20 +323,20 @@ export default function Knowledge() {
     <div className="kb-page">
       <div className="kb-head">
         <div>
-          <h1>知识库</h1>
+          <h1>项目库</h1>
           <p>上传文档建立索引，在对话中检索引用，也可共享给同实例用户</p>
         </div>
         <div className="kb-setting-wrap" onMouseEnter={enterSet} onMouseLeave={leaveSet}>
-          <button className="kb-btn kb-btn-ghost" onClick={() => setSettingsOpen(v => !v)}>⚙ 知识库设置</button>
+          <button className="kb-btn kb-btn-ghost" onClick={() => setSettingsOpen(v => !v)}>⚙ 项目库设置</button>
           {settingsOpen && (
             <div className="kb-settings" onClick={e => e.stopPropagation()}>
-              <div className="kb-settings-t">知识库设置</div>
+              <div className="kb-settings-t">项目库设置</div>
               {active ? (
                 <>
                   <div className="kb-settings-row">{active.name}</div>
-                  <button className="kb-btn kb-btn-ghost" onClick={() => { setSettingsOpen(false); renameKb(active) }}>重命名知识库</button>
+                  <button className="kb-btn kb-btn-ghost" onClick={() => { setSettingsOpen(false); renameKb(active) }}>重命名项目库</button>
                 </>
-              ) : <div className="kb-settings-row">还没有知识库</div>}
+              ) : <div className="kb-settings-row">还没有项目库</div>}
             </div>
           )}
         </div>
@@ -345,10 +345,10 @@ export default function Knowledge() {
       <div className="kb-card">
         <aside className="kb-side">
             <div className="kb-side-head">
-              <span>知识库</span>
+              <span>项目库</span>
               <button className="kb-refresh" title="刷新" onClick={refresh}><IcRefresh /></button>
             </div>
-            <button className="kb-create" onClick={createKb}>＋ 创建知识库</button>
+            <button className="kb-create" onClick={createKb}>＋ 创建项目库</button>
             <div className="kb-bases">
               {bases.map(b => (
                 <div key={b.id} className={'kb-base' + (b.id === activeId ? ' active' : '')} onClick={() => { setActiveId(b.id); setMenuId('') }}>
@@ -379,7 +379,7 @@ export default function Knowledge() {
                   )}
                 </div>
               ))}
-              {!bases.length && <div className="kb-empty-side">还没有知识库<br />点击上方「创建知识库」开始</div>}
+              {!bases.length && <div className="kb-empty-side">还没有项目库<br />点击上方「创建项目库」开始</div>}
             </div>
         </aside>
 
@@ -397,7 +397,7 @@ export default function Knowledge() {
                     </React.Fragment>
                   ))}
                 </>
-              ) : <span className="kb-crumb muted">请选择或创建知识库</span>}
+              ) : <span className="kb-crumb muted">请选择或创建项目库</span>}
             </div>
             <div className="kb-actions">
               <div className="kb-viewtoggle">
@@ -416,8 +416,8 @@ export default function Knowledge() {
           </div>
 
           <div className="kb-list">
-            {!active && <div className="kb-empty">先创建或选择一个知识库</div>}
-            {active && !total && <div className="kb-empty">这个{crumbFolder(crumbs) ? '文件夹' : '知识库'}还是空的，点右上「上传文档」或「新建文件」开始</div>}
+            {!active && <div className="kb-empty">先创建或选择一个项目库</div>}
+            {active && !total && <div className="kb-empty">这个{crumbFolder(crumbs) ? '文件夹' : '项目库'}还是空的，点右上「上传文档」或「新建文件」开始</div>}
 
             {active && view === 'card' && (
               <div className="kb-grid">
@@ -508,14 +508,14 @@ export default function Knowledge() {
         <>
           <div className="kb-mask" onClick={() => { if (!busy) setLinkKb(null) }} />
           <div className="kb-link-box" role="dialog" aria-label="关联项目">
-            <div className="kb-link-h"><span>关联知识库「{linkKb.name}」到项目</span><button className="kb-link-x" onClick={() => { if (!busy) setLinkKb(null) }}>×</button></div>
+            <div className="kb-link-h"><span>关联项目库「{linkKb.name}」到项目</span><button className="kb-link-x" onClick={() => { if (!busy) setLinkKb(null) }}>×</button></div>
             <div className="kb-link-body">
               {projects.length ? (
                 <>
                   <select className="kb-link-sel" value={linkPid} onChange={e => setLinkPid(e.target.value)}>
                     {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
-                  <div className="kb-link-tip">关联后：项目 ↔ 知识库恢复自动同步，并立即把项目现有剧本 / 分镜 / 素材同步进本知识库；一个项目只能关联一个知识库。</div>
+                  <div className="kb-link-tip">关联后：项目 ↔ 项目库恢复自动同步，并立即把项目现有剧本 / 分镜 / 素材同步进本项目库；一个项目只能关联一个项目库。</div>
                 </>
               ) : <div className="kb-link-tip">还没有项目，请先去「项目」新建。</div>}
             </div>
@@ -530,11 +530,11 @@ export default function Knowledge() {
       {delKb && (
         <div className="delproj-mask" onClick={() => { if (!busy) setDelKb(null) }}>
           <div className="delproj-modal" onClick={e => e.stopPropagation()}>
-            <div className="delproj-title">删除知识库</div>
+            <div className="delproj-title">删除项目库</div>
             <div className="delproj-desc">
-              即将彻底删除知识库「<b>{delKb.name}</b>」：文件夹、文档及历史版本，以及该知识库的全部会话记录与消息将一并清除
+              即将彻底删除项目库「<b>{delKb.name}</b>」：文件夹、文档及历史版本，以及该项目库的全部会话记录与消息将一并清除
               {delKb.project_id ? <>；同时联动删除关联项目「<b>{(projects.find(p => p.id === delKb.project_id) || {}).name || '关联项目'}</b>」及其剧本 / 分镜 / 素材文件 / 画布 / 任务与会话</> : null}
-              。删除后不可恢复，请输入完整知识库名称以确认：
+              。删除后不可恢复，请输入完整项目库名称以确认：
             </div>
             <input className="delproj-input" autoFocus value={delKbName} onChange={e => setDelKbName(e.target.value)} placeholder={delKb.name}
               onKeyDown={e => { if (e.key === 'Enter' && delKbName.trim() === (delKb.name || '').trim()) confirmDelKb() }} />

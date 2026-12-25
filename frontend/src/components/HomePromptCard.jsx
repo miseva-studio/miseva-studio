@@ -177,17 +177,17 @@ export default function HomePromptCard(P) {
                 <span className="pk-sep" />
                 <div className="ct-wrap">
                   <span className={'opt pk-chip' + (curKb ? ' accent' : '') + (pop === 'kb' ? ' open' : '')}
-                    title="选择知识库：对话时检索并引用该知识库内容"
+                    title="选择项目库：对话时检索并引用该项目库内容"
                     onClick={() => { setMenuOpen(false); setPop(pop === 'kb' ? null : 'kb'); if (pk.refreshKbs) pk.refreshKbs() }}>
                     <span className="pk-ic">📚</span>
-                    <span className="pk-tx">{curKb ? curKb.name : '知识库'}</span> <span className="ct-caret">▾</span>
+                    <span className="pk-tx">{curKb ? curKb.name : '项目库'}</span> <span className="ct-caret">▾</span>
                   </span>
                   {pop === 'kb' && (
                     <div className="ct-menu pk-menu">
-                      <div className="ct-title">选择知识库（对话中检索引用）</div>
+                      <div className="ct-title">选择项目库（对话中检索引用）</div>
                       <div className={'pk-item' + (!curKb ? ' active' : '')} onClick={() => { pk.pickKb(''); setPop(null) }}>
                         <span className="pk-ava">✦</span>
-                        <span className="pk-main"><span className="pk-name">不使用知识库</span><span className="pk-sub">不引用知识库内容</span></span>
+                        <span className="pk-main"><span className="pk-name">不使用项目库</span><span className="pk-sub">不引用项目库内容</span></span>
                         {!curKb && <span className="ct-tic">✓</span>}
                       </div>
                       {(pk.kbs || []).map(k => (
@@ -202,8 +202,8 @@ export default function HomePromptCard(P) {
                       ))}
                       {!(pk.kbs || []).length && (
                         <div className="agent-pop-empty col">
-                          <span>还没有知识库</span>
-                          <button className="agent-pop-go" onClick={() => { setPop(null); location.hash = '#/knowledge?new=1' }}>＋ 去创建知识库 →</button>
+                          <span>还没有项目库</span>
+                          <button className="agent-pop-go" onClick={() => { setPop(null); location.hash = '#/knowledge?new=1' }}>＋ 去创建项目库 →</button>
                         </div>
                       )}
                     </div>

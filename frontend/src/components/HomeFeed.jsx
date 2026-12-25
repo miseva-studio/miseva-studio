@@ -152,7 +152,7 @@ export default function HomeFeed(P) {
     stopFlip()
     const label = p.kind === 'novel' ? '删除小说' : '删除剧本'
     const pname = p.name || '未命名项目'
-    const ok = await uiTypeConfirm(`确定彻底${label}「${pname}」吗？关联知识库（文档 / 文件夹 / 历史版本）、剧本 / 分镜 / 素材文件 / 画布 / 任务，以及该项目和关联知识库的全部会话记录与消息将一并删除，不可恢复。`, pname, label)
+    const ok = await uiTypeConfirm(`确定彻底${label}「${pname}」吗？关联项目库（文档 / 文件夹 / 历史版本）、剧本 / 分镜 / 素材文件 / 画布 / 任务，以及该项目和关联项目库的全部会话记录与消息将一并删除，不可恢复。`, pname, label)
     if (!ok) return
     try {
       const r = await del(`/api/projects/${encodeURIComponent(p.id)}?confirm_name=${encodeURIComponent(pname)}`)

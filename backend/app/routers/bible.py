@@ -1,7 +1,7 @@
 """故事档案 / 连续性台账 / 续卷交接 + 剧本版本差异对比。
 
 存储：settings `bible_<pid>`（JSON，可编辑）、`handoff_<pid>`（续卷交接单）。
-原则：不改表结构、不写素材库/知识库/画布；`/api/scripts/{sid}/diff` 只读 script_history 与当前正文。
+原则：不改表结构、不写素材库/项目库/画布；`/api/scripts/{sid}/diff` 只读 script_history 与当前正文。
 """
 import difflib
 import json

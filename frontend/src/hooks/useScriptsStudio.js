@@ -202,7 +202,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   }
 
   const create = async () => {
-    // fix-F7: 新建只建本地草稿，点「保存」时才落库（避免 0 字空壳 + 知识库空壳 .md）
+    // fix-F7: 新建只建本地草稿，点「保存」时才落库（避免 0 字空壳 + 项目库空壳 .md）
     const no = (list || []).length + 1
     const draft = { id: 'draft-' + Date.now(), title: `第${no}集`, content: '', __draft: true }
     setList(prev => [...(prev || []), draft])

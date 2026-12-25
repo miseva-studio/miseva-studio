@@ -1482,7 +1482,7 @@ body:has(.page.cxe) .side-mask { display: none !important; }
 .cvs-work-aud i { font-style: normal; font-size: 26px; }
 .cvs-work-aud span { font-size: 11.5px; color: rgba(255, 255, 255, .72); max-width: 88%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* 聊天/首页 Agent 模式：专家 / 知识库下拉空态 + 跳转创建按钮 */
+/* 聊天/首页 Agent 模式：专家 / 项目库下拉空态 + 跳转创建按钮 */
 .agent-pop-empty.col { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; }
 .agent-pop-go { height: 32px; padding: 0 12px; border-radius: 9px; border: 1px dashed rgba(124, 140, 255, .45); background: rgba(124, 140, 255, .12); color: #cfd6ff; font-size: 12.5px; cursor: pointer; font-family: inherit; text-align: center; }
 .agent-pop-go:hover { background: rgba(124, 140, 255, .26); border-style: solid; color: #fff; }

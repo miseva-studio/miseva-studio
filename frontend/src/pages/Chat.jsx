@@ -28,7 +28,7 @@ export default function Chat(P) {
   const loadKbs = async () => {
     try {
       const raw = (await get('/api/kb')) || []
-      // 当前项目联动的知识库排前面，其余保持原顺序
+      // 当前项目联动的项目库排前面，其余保持原顺序
       const list = raw.slice().sort((a, b) => {
         const ap = (a.project_id && a.project_id === pid) ? 0 : 1
         const bp = (b.project_id && b.project_id === pid) ? 0 : 1
@@ -36,7 +36,7 @@ export default function Chat(P) {
       })
       setKbs(list)
       setKbId(id => {
-        // 知识库与项目解耦：可自由选择任意知识库，只清理已不存在的库
+        // 项目库与项目解耦：可自由选择任意项目库，只清理已不存在的库
         const cur = list.find(k => k.id === id)
         if (id && !cur) { writeLs('aistudio_chat_kb', ''); return '' }
         return id
@@ -49,7 +49,7 @@ export default function Chat(P) {
   const pickKb = (id) => {
     const v = id || ''
     if (v !== kbId) {
-      toast(v ? '已切换知识库，后续对话将不再使用切换前的上下文' : '已关闭知识库，后续对话将不再使用切换前的上下文')
+      toast(v ? '已切换项目库，后续对话将不再使用切换前的上下文' : '已关闭项目库，后续对话将不再使用切换前的上下文')
     }
     setKbId(v); writeLs('aistudio_chat_kb', v)
   }

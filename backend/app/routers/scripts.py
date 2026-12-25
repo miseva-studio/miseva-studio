@@ -134,7 +134,7 @@ def get_script(sid: str):
 @router.post("/api/projects/{pid}/scripts")
 async def create_script(pid: str, req: Request):
     b = await req.json()
-    # fix-F7: 空内容不允许保存（旧行为会落一条 0 字剧本 → 知识库里多出一份 0 字节空壳 .md）
+    # fix-F7: 空内容不允许保存（旧行为会落一条 0 字剧本 → 项目库里多出一份 0 字节空壳 .md）
     if not str(b.get("content") or "").strip():
         raise HTTPException(400, "内容为空，不能保存")
     sid = db.uid()

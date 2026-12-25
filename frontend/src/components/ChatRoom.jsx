@@ -522,7 +522,7 @@ export default function ChatRoom(P) {
     stickRef.current = true
     send(t, undefined, [])
   }
-  /* 归档到当前挂载的知识库：按类型自动归入对应文件夹并按标题命名 */
+  /* 归档到当前挂载的项目库：按类型自动归入对应文件夹并按标题命名 */
   const triggerArcWarn = (mkey, msg) => {
     setArcOpen('')
     setArcWarn(w => ({ ...w, [mkey]: String(msg) }))
@@ -532,7 +532,7 @@ export default function ChatRoom(P) {
       delete arcWarnTimers.current[mkey]
     }, 5000)
   }
-  /* 归档顺序校验：按类型分别统计知识库现有集数（含卷文档实际段落） */
+  /* 归档顺序校验：按类型分别统计项目库现有集数（含卷文档实际段落） */
   const kbHaveByKind = async () => {
     const by = { script: new Set(), storyboard: new Set(), novel: new Set(), all: new Set() }
     if (!pickedKb) return by
@@ -632,7 +632,7 @@ export default function ChatRoom(P) {
     // 非剧本/分镜/小说/大纲 的普通回答不允许归档
     if (!det && !isUpdate) {
       triggerArcWarn(mkey, '该内容不支持归档')
-      toast('该回复不是剧本、分镜、小说或大纲/设定，不能存入知识库')
+      toast('该回复不是剧本、分镜、小说或大纲/设定，不能存入项目库')
       return
     }
     // 类型校验：内容实际类型与所选归档类型不符（或已按另一类型存入）则拦截
@@ -644,7 +644,7 @@ export default function ChatRoom(P) {
     const miss = isUpdate ? 0 : await missingEpisodeFor(m, k.id)
     if (miss) { triggerArcWarn(mkey, '请先存入第' + miss + '集'); return }
     if (isUpdate) {
-      const okUpd = await uiConfirm('该内容已存入过知识库「' + pickedKb.name + '」' + (curArc.doc_name ? '：' + curArc.doc_name : '') + '。本次存入会更新原文件内容（自动保留历史版本），是否更新？', '是', '否')
+      const okUpd = await uiConfirm('该内容已存入过项目库「' + pickedKb.name + '」' + (curArc.doc_name ? '：' + curArc.doc_name : '') + '。本次存入会更新原文件内容（自动保留历史版本），是否更新？', '是', '否')
       if (!okUpd) return
     }
     setArcBusy(mkey)
@@ -677,7 +677,7 @@ export default function ChatRoom(P) {
     if (!valid.length) { triggerArcWarn(mkey, '没有可归档内容'); return }
     const curArcAll = getArchivedFor(m, mkey)
     if (curArcAll && curArcAll.multi) {
-      const okUpd = await uiConfirm('该回复已存入过知识库「' + pickedKb.name + '」' + (curArcAll.doc_name ? '：' + curArcAll.doc_name : '') + '。本次一键存档会更新原文件内容（自动保留历史版本），是否更新？', '是', '否')
+      const okUpd = await uiConfirm('该回复已存入过项目库「' + pickedKb.name + '」' + (curArcAll.doc_name ? '：' + curArcAll.doc_name : '') + '。本次一键存档会更新原文件内容（自动保留历史版本），是否更新？', '是', '否')
       if (!okUpd) return
     }
     const sigOf = (p) => p.kind + '|' + (p.ep || 0) + '|' + String(p.text || '').length + '|' + String(p.text || '').slice(0, 32)
@@ -876,10 +876,10 @@ export default function ChatRoom(P) {
                         )}
                         {type === 'agent' && pickedKb && canArchive && String(bodyText || '').trim().length >= 20 && (
                           <button className={'jm-act jm-arc-toggle' + (arcOpen === mkey ? ' on' : '') + (archived ? ' done' : '') + (arcWarn[mkey] ? ' warn' : '')}
-                            title={arcWarn[mkey] ? (arcWarn[mkey] + '，请按内容类型与顺序归档') : (archived ? ('已存入知识库' + (archived.doc_name ? '：' + archived.doc_name : '') + '（再次打开可更新）') : ('存入知识库「' + pickedKb.name + '」'))}
+                            title={arcWarn[mkey] ? (arcWarn[mkey] + '，请按内容类型与顺序归档') : (archived ? ('已存入项目库' + (archived.doc_name ? '：' + archived.doc_name : '') + '（再次打开可更新）') : ('存入项目库「' + pickedKb.name + '」'))}
                             disabled={busyAll}
                             onClick={() => toggleArcPanel(m, mkey)}>
-                            <span className="jm-arc-toggle-ic">{archived ? '🔄' : '📥'}</span><span>{arcWarn[mkey] ? arcWarn[mkey] : (archived ? '已存入知识库 · 更新' : '存入知识库')}</span>
+                            <span className="jm-arc-toggle-ic">{archived ? '🔄' : '📥'}</span><span>{arcWarn[mkey] ? arcWarn[mkey] : (archived ? '已存入项目库 · 更新' : '存入项目库')}</span>
                           </button>
                         )}
                         <button className={'jm-act' + (quote && quote.content === String(m.content || '').trim() ? ' on' : '')} title="引用" onClick={() => startQuote(m)}><IcQuote /></button>
@@ -891,7 +891,7 @@ export default function ChatRoom(P) {
                     {arcOpen === mkey && !(m._stream) && pickedKb && canArchive && (
                       <div className={'jm-archive' + (archived ? ' is-archived' : '')}>
                         <div className="jm-archive-h">
-                          <span className="jm-archive-title">{archived ? '🔄 已存入知识库 · 更新已有内容' : '📥 存入知识库'}「{pickedKb.name}」</span>
+                          <span className="jm-archive-title">{archived ? '🔄 已存入项目库 · 更新已有内容' : '📥 存入项目库'}「{pickedKb.name}」</span>
                           {archived
                             ? <span className="jm-archive-ok">✓ {archived.multi ? '已全部存入' : '已存入为' + (archived.kind_label || '')}{archived.doc_name ? '：' + archived.doc_name : ''} · 再次点击下方按钮将更新原内容（自动保存历史版本）</span>
                             : <span className="jm-archive-tip">{arcBusy === mkey ? '正在归档…' : (arcPartial[mkey] ? '已成功 ' + Object.keys(arcPartial[mkey]).length + ' 篇，再点「一键存档」继续剩余 ' + Math.max(0, parts.length - Object.keys(arcPartial[mkey]).length) + ' 篇' : '按类型归档 · 每 50 集自动合为一卷')}</span>}
@@ -902,13 +902,13 @@ export default function ChatRoom(P) {
                               <button className={'jm-arc-btn one' + (archived && archived.multi ? ' done upd' : '')}
                                 disabled={busyAll || !!arcBusy}
                                 onClick={() => archiveAllParts(m, parts, mkey)}
-                                title={archived && archived.multi ? '这条回复已存入过知识库，点击将按段落更新已存内容（自动保存历史版本）' : ('本条回复包含 ' + parts.length + ' 种内容，点击按段落自动拆分归档（' + parts.map(p => ((ARCHIVE_KINDS.find(x => x.id === p.kind) || {}).label || p.kind) + (p.ep ? '·第' + p.ep + '集' : '')).join(' + ') + '）')}>
+                                title={archived && archived.multi ? '这条回复已存入过项目库，点击将按段落更新已存内容（自动保存历史版本）' : ('本条回复包含 ' + parts.length + ' 种内容，点击按段落自动拆分归档（' + parts.map(p => ((ARCHIVE_KINDS.find(x => x.id === p.kind) || {}).label || p.kind) + (p.ep ? '·第' + p.ep + '集' : '')).join(' + ') + '）')}>
                                 <span className="jm-arc-ic">{archived && archived.multi ? '🔄' : '⚡'}</span>
                                 <span>{archived && archived.multi ? '更新已存内容' : '一键存档'}</span>
                                 {archived && archived.multi ? <i>已存入</i> : null}
                               </button>
                               {ARCHIVE_KINDS.map(k => (
-                                <button key={k.id} className="jm-arc-btn off" disabled title={archived && archived.multi ? '已存入知识库，请用「更新已存内容」按段落更新' : '本条回复包含多种内容，请用「一键存档」'}>
+                                <button key={k.id} className="jm-arc-btn off" disabled title={archived && archived.multi ? '已存入项目库，请用「更新已存内容」按段落更新' : '本条回复包含多种内容，请用「一键存档」'}>
                                   <span className="jm-arc-ic">{k.icon}</span>
                                   <span>{k.label}</span>
                                 </button>
@@ -924,7 +924,7 @@ export default function ChatRoom(P) {
                                   className={'jm-arc-btn' + (mine ? ' done upd' : '') + ((recK === k.id && !archived) ? ' rec' : '') + ((wrong || (!!archived && !mine)) ? ' off' : '')}
                                   disabled={busyAll || !!arcBusy || locked}
                                   onClick={() => archiveMsg(m, k, mkey)}
-                                  title={mine ? ('已存入知识库（' + (archived.doc_name || k.label) + '），点击将更新原内容并保存历史版本') : (wrong ? ('类型不符合：该内容应归档为「' + ((ARCHIVE_KINDS.find(x => x.id === recK) || {}).label || '') + '」') : (archived ? ('已存入为' + (archived.kind_label || '其他类型') + '，不能改存为其他类型') : ('归档为' + k.label)))}>
+                                  title={mine ? ('已存入项目库（' + (archived.doc_name || k.label) + '），点击将更新原内容并保存历史版本') : (wrong ? ('类型不符合：该内容应归档为「' + ((ARCHIVE_KINDS.find(x => x.id === recK) || {}).label || '') + '」') : (archived ? ('已存入为' + (archived.kind_label || '其他类型') + '，不能改存为其他类型') : ('归档为' + k.label)))}>
                                   <span className="jm-arc-ic">{k.icon}</span>
                                   <span>{mine ? '更新' + k.label : k.label}</span>
                                   {mine ? <i>已存入</i> : (recK === k.id && !archived ? <i>推荐</i> : null)}
@@ -932,7 +932,7 @@ export default function ChatRoom(P) {
                               )
                             })
                           )}
-                          <button className="jm-arc-btn more" disabled={busyAll} onClick={() => openSaveKb(m)} title="自定义知识库/文件名/文件夹，或追加替换已有文档">更多归档…</button>
+                          <button className="jm-arc-btn more" disabled={busyAll} onClick={() => openSaveKb(m)} title="自定义项目库/文件名/文件夹，或追加替换已有文档">更多归档…</button>
                         </div>
                       </div>
                     )}

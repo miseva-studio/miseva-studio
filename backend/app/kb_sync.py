@@ -1,10 +1,10 @@
-"""项目 ↔ 知识库联动。
+"""项目 ↔ 项目库联动。
 
-- 每个项目自动拥有一个同名知识库（kb_bases.project_id）。
-- 剧本/小说（scripts）→ 知识库「剧本」/「小说」文件夹下的同名 .md（按项目类别自动判断）。
+- 每个项目自动拥有一个同名项目库（kb_bases.project_id）。
+- 剧本/小说（scripts）→ 项目库「剧本」/「小说」文件夹下的同名 .md（按项目类别自动判断）。
 - 分镜（shots）→「分镜」文件夹下 `<剧本名>-分镜.md`。
 - 素材（assets）→「素材」文件夹下 `素材清单.md`。
-- 知识库文档内容变更（编辑 / 对话存入 / 回滚）若关联了项目剧本，则回写 scripts 表。
+- 项目库文档内容变更（编辑 / 对话存入 / 回滚）若关联了项目剧本，则回写 scripts 表。
 - 文档每次变更前保存旧版本（kb_doc_versions，每文档保留最近 20 条）。
 """
 import os
@@ -171,9 +171,9 @@ def detect_kind(pid, name=""):
     return "script"
 
 
-# ---------------- 知识库 / 文件夹 ----------------
+# ---------------- 项目库 / 文件夹 ----------------
 def ensure_project_kb(pid, name=None):
-    """获取（或创建）项目的同名知识库 id。"""
+    """获取（或创建）项目的同名项目库 id。"""
     pid = (pid or "").strip()
     if not pid:
         return ""
@@ -184,7 +184,7 @@ def ensure_project_kb(pid, name=None):
     same = db.one("SELECT * FROM kb_bases WHERE name=? AND COALESCE(project_id,'')='' ORDER BY created_at LIMIT 1", (nm,))
     t = _now()
     if same:
-        # 已有同名且未绑定的知识库：直接关联，不重复创建
+        # 已有同名且未绑定的项目库：直接关联，不重复创建
         db.execute("UPDATE kb_bases SET project_id=?, updated_at=? WHERE id=?", (pid, t, same["id"]))
         return same["id"]
     kid = db.uid()
@@ -277,16 +277,16 @@ def _upsert_doc(kb_id, folder_id, name, content, project_id="", script_id="", ki
     return did, True
 
 
-# ---------------- 项目 → 知识库 ----------------
+# ---------------- 项目 → 项目库 ----------------
 def sync_script(script_id):
-    """把项目中的一个剧本/小说同步到同名知识库（剧本/小说 文件夹）。"""
+    """把项目中的一个剧本/小说同步到同名项目库（剧本/小说 文件夹）。"""
     s = db.one("SELECT * FROM scripts WHERE id=?", (script_id,))
     if not s:
         return
     pid = s.get("project_id") or ""
     if not pid:
         return
-    # fix-F7: 剧本内容为空 → 不往知识库同步（否则生成 0 字节空壳 .md）；若历史遗留则清掉
+    # fix-F7: 剧本内容为空 → 不往项目库同步（否则生成 0 字节空壳 .md）；若历史遗留则清掉
     if not str(s.get("content") or "").strip():
         try:
             delete_script_docs(script_id)
@@ -355,7 +355,7 @@ def _storyboard_md(script, shots):
 
 
 def sync_storyboard(pid, script_id=None):
-    """把项目的分镜同步到知识库「分镜」文件夹（每个剧本一份分镜表 md）。"""
+    """把项目的分镜同步到项目库「分镜」文件夹（每个剧本一份分镜表 md）。"""
     pid = (pid or "").strip()
     if not pid or not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
         return
@@ -414,7 +414,7 @@ def _ts(v):
 
 
 def sync_assets(pid):
-    """把项目素材汇总为知识库「素材」文件夹下的 素材清单.md。"""
+    """把项目素材汇总为项目库「素材」文件夹下的 素材清单.md。"""
     pid = (pid or "").strip()
     if not pid or not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
         return
@@ -449,9 +449,9 @@ def sync_assets(pid):
         db.execute("UPDATE kb_bases SET updated_at=? WHERE id=?", (_now(), kb_id))
 
 
-# ---------------- 知识库 → 项目 ----------------
+# ---------------- 项目库 → 项目 ----------------
 def sync_doc_to_project(doc):
-    """知识库文档（关联项目剧本）内容/名称变更后回写 scripts 表。返回是否有回写。"""
+    """项目库文档（关联项目剧本）内容/名称变更后回写 scripts 表。返回是否有回写。"""
     if not doc:
         return False
     sid = (doc.get("script_id") or "").strip()
@@ -500,7 +500,7 @@ def on_project_updated(pid, old_name, new_name):
 
 
 def _conv_ids_for(pids=(), kbs=()):
-    """收集项目 / 知识库名下的全部会话 id。"""
+    """收集项目 / 项目库名下的全部会话 id。"""
     ids = set()
     for pid in [p for p in pids if p]:
         for r in db.query("SELECT id FROM conversations WHERE project_id=?", (pid,)) or []:
@@ -519,7 +519,7 @@ def _purge_orphan_messages():
 
 
 def delete_kb_data(kid):
-    """仅删除知识库自身数据（文档 / 文件夹 / 历史版本），不处理会话与项目。"""
+    """仅删除项目库自身数据（文档 / 文件夹 / 历史版本），不处理会话与项目。"""
     for d in db.query("SELECT id FROM kb_docs WHERE kb_id=?", (kid,)) or []:
         try:
             db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
@@ -539,9 +539,9 @@ def delete_kb_data(kid):
 
 def cascade_delete_project(pid):
     """彻底删除项目及全部关联数据：
-    关联知识库（文档/文件夹/版本）、项目与关联知识库的会话和消息、
+    关联项目库（文档/文件夹/版本）、项目与关联项目库的会话和消息、
     剧本/分镜/段落/历史、素材行与文件、画布与快照、任务、项目相关设置。
-    返回被删除的知识库 id 列表。
+    返回被删除的项目库 id 列表。
     """
     pid = (pid or "").strip()
     if not pid:
@@ -612,7 +612,7 @@ def cascade_delete_project(pid):
 
 
 def cascade_delete_kb(kid):
-    """彻底删除知识库；若绑定了项目则连同项目一起级联删除。
+    """彻底删除项目库；若绑定了项目则连同项目一起级联删除。
     返回 {"ok", "project_ids"}。
     """
     kid = (kid or "").strip()
@@ -652,7 +652,7 @@ def on_project_deleted(pid, delete_text=True):
 
 
 def sync_project(pid):
-    """全量同步一个项目到知识库（建库 + 剧本/小说 + 分镜 + 素材），返回知识库 id。"""
+    """全量同步一个项目到项目库（建库 + 剧本/小说 + 分镜 + 素材），返回项目库 id。"""
     pid = (pid or "").strip()
     if not pid or not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
         return ""

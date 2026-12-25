@@ -52,7 +52,7 @@ const DEF_PARAMS = {
   seedMode: '固定', seed: '', seedRolled: false, unetFile: '', clipFile: '', turboFile: '', turboStrength: 1,
   extraLora: '', extraLoraStrength: 0.8, upscaleModel: '', upscale: false,
   finalScale: '', lowresScale: '', lowresSteps: '', pass2Steps: '', refImageSize: '', loraSets: {},
-  /* 以下只存 shots.params，不改表结构/素材库/知识库，不影响其他菜单与画布 */
+  /* 以下只存 shots.params，不改表结构/素材库/项目库，不影响其他菜单与画布 */
   review: 'pending', reviewAt: 0, actionChoice: 'auto', seamMode: '', durationMode: '自动', styleAnchor: '', lockedPrompt: '', notes: '',
 }
 const ACTION_CHOICES = [['auto', '按段自动判断'], ['R1', 'R1 写实克制'], ['R2', 'R2 商业高燃'], ['R3', 'R3 玄幻大招'], ['none', '不加动作指导']]
@@ -1598,9 +1598,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const archiveSegments = async () => {
     if (!segList.length) return toast('当前集还没有段落')
-    const ok = await uiConfirm(`将本集 ${segList.length} 个段落存档到项目知识库？存档后可在知识库查看与回溯。`, '存档')
+    const ok = await uiConfirm(`将本集 ${segList.length} 个段落存档到项目项目库？存档后可在项目库查看与回溯。`, '存档')
     if (!ok) return
-    try { await post(`/api/projects/${encodeURIComponent(pid)}/kb-sync`, {}); toast('已存档到项目知识库') }
+    try { await post(`/api/projects/${encodeURIComponent(pid)}/kb-sync`, {}); toast('已存档到项目项目库') }
     catch (e) { toast('存档失败：' + (e.message || e)) }
   }
   const focusPrompt = () => {

@@ -507,7 +507,7 @@ export default function App() {
             <div className="snav-group-t">全局素材库</div>
             <div className="snav-group-b">
               {link('assets', '素材库', '🗂')}
-              {link('knowledge', '知识库', '📚')}
+              {link('knowledge', '项目库', '📚')}
             </div>
           </div>
 
@@ -727,7 +727,7 @@ export default function App() {
             <div className="delproj-modal" onClick={e => e.stopPropagation()}>
               <div className="delproj-title">删除项目</div>
               <div className="delproj-desc">
-                即将彻底删除项目「<b>{delProj.name}</b>」，并联动清除：关联知识库（文档 / 文件夹 / 历史版本）、该项目及关联知识库的全部会话记录与消息、剧本 / 分镜 / 素材文件 / 画布 / 任务。删除后不可恢复。<br />请输入完整项目名称以确认：
+                即将彻底删除项目「<b>{delProj.name}</b>」，并联动清除：关联项目库（文档 / 文件夹 / 历史版本）、该项目及关联项目库的全部会话记录与消息、剧本 / 分镜 / 素材文件 / 画布 / 任务。删除后不可恢复。<br />请输入完整项目名称以确认：
               </div>
               <input className="delproj-input" autoFocus value={delName} onChange={e => setDelName(e.target.value)} placeholder={delProj.name}
                 onKeyDown={e => { if (e.key === 'Enter' && delName.trim() === delProj.name) confirmDelProj() }} />

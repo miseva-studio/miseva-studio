@@ -80,7 +80,7 @@ export default function useChat({ pid, settings, expertId, kbId }) {
         convCursorRef.current = r.next_cursor || null
         setConvHasMore(!!r.has_more)
         if (kbChanged) {
-          // 首次进入 / 切换知识库：对话栏切到该知识库的对话，并自动进入最近一条
+          // 首次进入 / 切换项目库：对话栏切到该项目库的对话，并自动进入最近一条
           const top = r.items[0]
           if (top) setCid(top.id)
           else { setCid(''); setMsgs([]); setMsgHasMore(false) }
@@ -158,7 +158,7 @@ export default function useChat({ pid, settings, expertId, kbId }) {
     try { const o = JSON.parse(localStorage.getItem('aistudio_agent_model') || 'null'); return o && o.provider_id ? { provider_id: o.provider_id, model: o.model } : {} } catch (e) { return {} }
   }
 
-  /* 对话页的「专家 / 知识库」选择：随请求一起发给后端 */
+  /* 对话页的「专家 / 项目库」选择：随请求一起发给后端 */
   const pickRef = useRef({ expertId: expertId || '', kbId: kbId || '' })
   pickRef.current = { expertId: expertId || '', kbId: kbId || '' }
   const pickOv = () => {

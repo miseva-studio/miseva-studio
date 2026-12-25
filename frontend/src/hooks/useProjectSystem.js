@@ -142,7 +142,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
 
   /* ---------------- 操作 ---------------- */
   const createScript = async () => {
-    // fix-F7: 新建只建本地草稿，写入内容后点「保存」才落库（旧逻辑直接 POST 空剧本 → 0 字空壳 + 知识库空壳 .md）
+    // fix-F7: 新建只建本地草稿，写入内容后点「保存」才落库（旧逻辑直接 POST 空剧本 → 0 字空壳 + 项目库空壳 .md）
     const draft = { id: 'draft-' + Date.now(), title: '第' + (scripts.filter(s => !s.__draft).length + 1) + '集', content: '', __draft: true, created_at: Date.now() / 1000 }
     setScripts(prev => [...(prev || []), draft])
     setContentMap(mp => ({ ...mp, [draft.id]: '' }))

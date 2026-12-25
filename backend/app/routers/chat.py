@@ -408,7 +408,7 @@ def _episode_sections(content):
 
 
 def _kb_prompt(kid, query=""):
-    """知识库模式：先给出文档目录；命中指定集数时整篇注入剧本/分镜，否则按关键词分块检索。"""
+    """项目库模式：先给出文档目录；命中指定集数时整篇注入剧本/分镜，否则按关键词分块检索。"""
     if not kid:
         return ""
     try:
@@ -417,15 +417,15 @@ def _kb_prompt(kid, query=""):
             return ""
         rows = db.query("SELECT id, name, content, kind, folder_id FROM kb_docs WHERE kb_id=? ORDER BY created_at", (kid,)) or []
         docs = [d for d in rows if (d.get("content") or "").strip()]
-        kb_name = kb.get("name") or "知识库"
+        kb_name = kb.get("name") or "项目库"
         if not docs:
-            return (f"【知识库】用户选择了知识库「{kb_name}」，目前其中还没有文档。"
-                    f"知识库名称「{kb_name}」就是用户给这个项目/题材起的名字，必须作为创作依据：\n"
-                    f"1. 如果用户让你设计/创作（写剧本、分镜、大纲、人物等）：先紧扣知识库名「{kb_name}」理解题材方向，"
+            return (f"【项目库】用户选择了项目库「{kb_name}」，目前其中还没有文档。"
+                    f"项目库名称「{kb_name}」就是用户给这个项目/题材起的名字，必须作为创作依据：\n"
+                    f"1. 如果用户让你设计/创作（写剧本、分镜、大纲、人物等）：先紧扣项目库名「{kb_name}」理解题材方向，"
                     f"在回复开头明确引用这个名字，并先给出基于名字的初步理解与设想，然后询问用户「是否按《{kb_name}》这个方向来写」"
                     "（或确认题材/类型/主角等关键点），得到确认后再展开完整内容；不要写成与这个名字无关的故事；\n"
-                    "2. 如果用户是要查询或引用知识库里的资料：如实说明该知识库目前为空（可上传文档或从项目同步）；\n"
-                    "3. 无论哪种情况，都不要拿此前对话历史里其他知识库的内容当作本知识库资料，也不要未经说明沿用旧设定。")
+                    "2. 如果用户是要查询或引用项目库里的资料：如实说明该项目库目前为空（可上传文档或从项目同步）；\n"
+                    "3. 无论哪种情况，都不要拿此前对话历史里其他项目库的内容当作本项目库资料，也不要未经说明沿用旧设定。")
 
         folders = {}
         for f in (db.query("SELECT id, name FROM kb_folders WHERE kb_id=?", (kid,)) or []):
@@ -439,12 +439,12 @@ def _kb_prompt(kid, query=""):
             d["_name"] = _norm_cn_ep(d.get("name") or "文档")
             labels[d.get("id")] = d["_name"]
 
-        # 文档目录（按文件夹分组，让模型知道知识库里到底有哪些文档）
+        # 文档目录（按文件夹分组，让模型知道项目库里到底有哪些文档）
         groups = {}
         for d in docs:
             fo = folders.get(d.get("folder_id") or "", "") or "其他"
             groups.setdefault(fo, []).append(d["_name"])
-        dir_lines = [f"【知识库文档目录】「{kb_name}」共 {len(docs)} 篇："]
+        dir_lines = [f"【项目库文档目录】「{kb_name}」共 {len(docs)} 篇："]
         for fo, names in groups.items():
             shown = "、".join(names[:80])
             if len(names) > 80:
@@ -539,24 +539,24 @@ def _kb_prompt(kid, query=""):
                 budget -= len(piece)
 
         head_txt = (
-            f"【知识库】用户选择了知识库「{kb_name}」。下面先给出该知识库的文档目录（按文件夹分组），"
+            f"【项目库】用户选择了项目库「{kb_name}」。下面先给出该项目库的文档目录（按文件夹分组），"
             "再给出检索到的相关文档/片段。"
-            f"知识库名称「{kb_name}」代表用户的项目/题材方向：如果用户让你设计/创作（剧本、分镜、人物等），"
-            "主题、命名与设定要与知识库名称及库内文档保持一致，不要偏题成无关故事。"
+            f"项目库名称「{kb_name}」代表用户的项目/题材方向：如果用户让你设计/创作（剧本、分镜、人物等），"
+            "主题、命名与设定要与项目库名称及库内文档保持一致，不要偏题成无关故事。"
             "若目录或注入文档中已包含用户需要的内容（例如用户指定了某一集，且该集的剧本/分镜已在下方给出），"
             "请直接依据这些原文完成任务，不要再向用户索要原文；只有确实不包含时才说明缺失，不要编造。"
             "引用时请注明来源文档名。"
         )
         out = head_txt + "\n\n" + directory
         if parts:
-            out += "\n\n===== 知识库检索内容 =====\n\n" + "\n\n".join(parts)
+            out += "\n\n===== 项目库检索内容 =====\n\n" + "\n\n".join(parts)
         return out
     except Exception:
         return ""
 
 
 def _slice_history_by_kb(raw_hist, kb_id):
-    """只保留最近一次知识库切换之后的对话，切换前的会话数据完全不进入模型上下文。
+    """只保留最近一次项目库切换之后的对话，切换前的会话数据完全不进入模型上下文。
     依据每条 user 消息 meta 里记录的 kb_id 识别边界；旧消息没有记录时按「不同库」处理。
     返回 (截断后的消息列表, 是否发生了切换截断)。"""
     rows = list(raw_hist or [])
@@ -583,17 +583,17 @@ def _slice_history_by_kb(raw_hist, kb_id):
 
 
 def _kb_switch_note(switched, kb_id):
-    """知识库切换后告知模型：切换前的历史已剔除，只依据当前消息与当前知识库回答。"""
+    """项目库切换后告知模型：切换前的历史已剔除，只依据当前消息与当前项目库回答。"""
     if not switched:
         return ""
     name = ""
     if kb_id:
         kb = db.one("SELECT name FROM kb_bases WHERE id=?", (kb_id,)) or {}
-        name = kb.get("name") or "知识库"
-    cur = f"「{name}」" if name else "（当前未选择知识库）"
+        name = kb.get("name") or "项目库"
+    cur = f"「{name}」" if name else "（当前未选择项目库）"
     return (
-        f"【知识库切换】用户在本次提问前切换了知识库，当前为{cur}。"
-        "切换之前的对话记录已全部剔除，不会提供给你；请只依据本次用户消息和当前知识库回答，"
+        f"【项目库切换】用户在本次提问前切换了项目库，当前为{cur}。"
+        "切换之前的对话记录已全部剔除，不会提供给你；请只依据本次用户消息和当前项目库回答，"
         "不要引用、猜测或延续切换前的任何设定与内容；若用户要求参考之前的内容，请让用户重新粘贴。"
     )
 
@@ -609,7 +609,7 @@ _OPTIONS_GUIDE = (
 
 
 def _project_brief(pid):
-    """当前项目概况（剧本列表、分镜/素材统计），让对话在未挂载知识库时也了解项目。"""
+    """当前项目概况（剧本列表、分镜/素材统计），让对话在未挂载项目库时也了解项目。"""
     if not pid:
         return ""
     try:
@@ -628,7 +628,7 @@ def _project_brief(pid):
             lines.append("项目剧本：暂无")
         lines.append(f"分镜镜头：{shots_n} 个；素材：{assets_n} 个")
         if kb.get("id"):
-            lines.append(f"项目联动知识库：「{kb.get('name') or ''}」——如需引用项目剧本/分镜原文，请提示用户挂载该知识库（或直接询问用户要写的内容）。")
+            lines.append(f"项目联动项目库：「{kb.get('name') or ''}」——如需引用项目剧本/分镜原文，请提示用户挂载该项目库（或直接询问用户要写的内容）。")
         return "\n".join(lines)
     except Exception:
         return ""
@@ -775,14 +775,14 @@ def _studio_brief(pid, script_id="", cur_title="", cur_content=None, step=""):
 def _build_system(expert_id, kb_id, query, note="", project_brief="", studio_brief=""):
     base = "你是一位专业的 AI 影视创作助手，擅长剧本、分镜、出图提示词与视频提示词，回答简洁直接。"
     parts = [base]
-    # 短剧工作室：项目全量上下文 + 工作室规则，不加载知识库/选项块引导
+    # 短剧工作室：项目全量上下文 + 工作室规则，不加载项目库/选项块引导
     if studio_brief:
         parts.append(studio_brief)
         parts.append(_STUDIO_GUIDE)
         if note:
             parts.append(note)
         return "\n\n".join(parts)
-    # 挂载知识库时严格隔离：不再注入当前项目概况（可能属于其它知识库/项目）
+    # 挂载项目库时严格隔离：不再注入当前项目概况（可能属于其它项目库/项目）
     if kb_id:
         project_brief = ""
     if project_brief:
@@ -792,14 +792,14 @@ def _build_system(expert_id, kb_id, query, note="", project_brief="", studio_bri
         parts.append(kp)
     if kb_id:
         _kb = db.one("SELECT name FROM kb_bases WHERE id=?", (kb_id,)) or {}
-        _kb_name = _kb.get("name") or "当前知识库"
+        _kb_name = _kb.get("name") or "当前项目库"
         parts.append(
-            f"【知识库隔离】本次只挂载了知识库「{_kb_name}」。你的正文、分析和末尾可点击选项都只能基于该知识库的内容与用户当前消息；"
-            f"不要提及、推荐或引用任何其它知识库、其它项目，或当前项目里不属于「{_kb_name}」的剧本、分镜、素材、设定；"
-            "历史对话里若出现与当前知识库无关的其它项目/知识库内容，一律忽略，不要写进回答和选项。"
+            f"【项目库隔离】本次只挂载了项目库「{_kb_name}」。你的正文、分析和末尾可点击选项都只能基于该项目库的内容与用户当前消息；"
+            f"不要提及、推荐或引用任何其它项目库、其它项目，或当前项目里不属于「{_kb_name}」的剧本、分镜、素材、设定；"
+            "历史对话里若出现与当前项目库无关的其它项目/项目库内容，一律忽略，不要写进回答和选项。"
         )
         parts.append(
-            "【知识库归档说明】用户已挂载知识库，聊天界面会在你的回复下方自动显示「归档到知识库」选项按钮"
+            "【项目库归档说明】用户已挂载项目库，聊天界面会在你的回复下方自动显示「归档到项目库」选项按钮"
             "（可归档为剧本/分镜/小说/大纲等，系统会自动归入对应文件夹并按标题命名）。"
             "用户要求归档时，不要说自己没有写入文件权限，也不要让用户复制粘贴或自己上传；"
             "若完整的可归档内容已在本条或上一条回复中给出，直接提示用户点击回复下方的归档选项即可；"
