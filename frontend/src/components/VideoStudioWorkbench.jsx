@@ -113,6 +113,7 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, onSwitch, onB
   const [pickBusy, setPickBusy] = useState(false)
   const [tasks, setTasks] = useState([])
   const fileRef = useRef(null)
+  const taRef = useRef(null)
   const pendingRef = useRef({ kind: 'images', idx: 0 })
 
   const aspects = aspectKeysOf(wf)
@@ -346,6 +347,11 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, onSwitch, onB
     return () => { alive = false }
   }, [wf.id])
   useEffect(() => {
+    if (view === 'raw' && lang === 'en' && taRef.current) {
+      try { taRef.current.focus() } catch (e) {}
+    }
+  }, [view, lang])
+  useEffect(() => {
     if (!activeTid) return
     let stop = false
     const tick = async () => { if (stop) return; await pollTick(activeTid) }
@@ -485,10 +491,10 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, onSwitch, onB
                 : <div className="vs-preview">{renderPreview(promptCn)}</div>}
           </div>
         ) : (view === 'raw' ? (
-          <textarea className="vs-parea vs-ta" rows={10} value={prompt} onChange={e => setPrompt(e.target.value)} spellCheck={false}
+          <textarea ref={taRef} className="vs-parea vs-ta" rows={10} value={prompt} onChange={e => setPrompt(e.target.value)} spellCheck={false}
             placeholder="写一句想法，再点「智能优化提示词」；也可以粘贴完整提示词。参考图用 <Picture 1>、<Picture 2>，音频用 <Audio 1>。" />
         ) : (
-          <div className="vs-parea vs-preview" onDoubleClick={() => setView('raw')} title="双击切到「原文」编辑">
+          <div className="vs-parea vs-preview" onClick={() => setView('raw')} title="点击编辑提示词（切到「原文」）">
             {prompt.trim() ? renderPreview(prompt) : <div className="vs-ph">写一句想法，再点「智能优化提示词」；也可以粘贴完整提示词。</div>}
           </div>
         ))}

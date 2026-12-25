@@ -53,6 +53,8 @@
 .vs-ta { resize: vertical; font-family: inherit; outline: none; }
 .vs-ta:focus { border-color: var(--accent); }
 .vs-preview { white-space: pre-wrap; word-break: break-word; overflow-y: auto; max-height: 420px; }
+.vs-parea.vs-preview { cursor: text; }
+.vs-parea.vs-preview:hover { border-color: #2c4a75; }
 .vs-ph { color: #66708a; font-size: 13px; }
 .vs-cn { opacity: .92; }
 .vs-tok { display: inline; padding: 1px 5px; margin: 0 1px; border-radius: 5px; background: #1a2438; color: #a9c8ff; font-size: 12px; }
