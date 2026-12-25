@@ -5,6 +5,7 @@ import os
 import random
 import re
 import subprocess
+import time
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -599,6 +600,72 @@ def shot_thumb(sid: str, k: str = "", take_id: str = "", t: float = 0.0):
     except Exception:
         pass
     return FileResponse(cache, media_type="image/jpeg", headers=headers)
+
+
+@router.post("/api/shots/{sid}/start-frame")
+async def shot_start_frame(sid: str, req: Request):
+    """取本段已采用成片的首帧（默认 0.1s，可用 t 指定时间点）保存为资产，并写入资产卡第 1 张（起始图）。
+    入参可选：{"t": 0.1} 时间点（秒）；{"take_id": "..."} 指定候选版本（默认已采用成片）。"""
+    shot = _shot(sid)
+    _takes_ensure()
+    try:
+        b = await req.json()
+    except Exception:
+        b = {}
+    take_id = str(b.get("take_id") or "").strip()
+    if take_id:
+        take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (take_id, sid))
+    else:
+        p = _params(shot)
+        ch = str(p.get("chosenTakeId") or "").strip()
+        take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sid)) if ch else None
+        if not take:
+            take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sid,))
+    if not take or str(take.get("status") or "") != "done":
+        raise HTTPException(400, "本段还没有已采用成片，无法提取首帧")
+    try:
+        from .post import _resolve_media_path
+        src = _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url"))
+    except Exception:
+        src = ""
+    if not src:
+        raise HTTPException(400, "成片文件不在本机")
+    try:
+        seek = max(0.0, float(b.get("t") if b.get("t") is not None else 0.1))
+    except Exception:
+        seek = 0.1
+    project_id = shot.get("project_id") or "common"
+    rel = os.path.join(project_id, "startframes", "sf_%s_%d.jpg" % (_safe_name(sid), int(time.time() * 1000)))
+    full = os.path.join(cfg.ASSET_DIR, rel)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    tmp = full + ".tmp.jpg"
+    ok = False
+    try:
+        pr = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "%.2f" % seek,
+                             "-i", src, "-frames:v", "1", "-q:v", "2", tmp], capture_output=True, timeout=30)
+        ok = pr.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 500
+    except Exception:
+        ok = False
+    if not ok:
+        try:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        raise HTTPException(500, "首帧提取失败（ffmpeg）")
+    try:
+        os.replace(tmp, full)
+    except Exception:
+        pass
+    from ..common import add_asset as _add_asset
+    name = ((shot.get("title") or "镜头")[:16] + " · 起始图.jpg")
+    aid = _add_asset(project_id, "image", name, rel, "由已采用成片首帧提取的起始图，可用于首帧/首尾帧工作流",
+                     {"kind": "start_frame", "shot_id": sid, "take_id": take.get("id"), "t": seek})
+    sl = _slots(shot)
+    imgs = [aid] + [x for x in (sl.get("img") or []) if x and x != aid]
+    sl["img"] = (imgs + [""] * 9)[:9]
+    db.execute("UPDATE shots SET slots=? WHERE id=?", (json.dumps(sl, ensure_ascii=False), sid))
+    return {"ok": True, "asset_id": aid, "url": "/media/" + rel, "slots": sl}
 
 
 @router.post("/api/shots/{sid}/takes/import")

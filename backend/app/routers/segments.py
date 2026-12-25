@@ -435,11 +435,22 @@ async def add_segment(sid: str, req: Request):
     if not content:
         raise HTTPException(400, "请填写片段内容")
     mx = db.one("SELECT COALESCE(MAX(idx), 0) n FROM script_segments WHERE script_id=?", (sid,))["n"]
+    # after_id：插入到指定段之后（否则追加到末尾）；后续段落 idx 依次 +1
+    after_id = str(b.get("after_id") or "").strip()
+    new_idx = mx + 1
+    if after_id:
+        ref = db.one("SELECT * FROM script_segments WHERE id=? AND script_id=?", (after_id, sid))
+        if ref:
+            new_idx = int(ref.get("idx") or 0) + 1
+            try:
+                db.execute("UPDATE script_segments SET idx=idx+1 WHERE script_id=? AND idx>=?", (sid, new_idx))
+            except Exception:
+                pass
     gid = db.uid()
     title = (b.get("title") or "").strip() or ("片段 %d" % (mx + 1))
     dur = int(b.get("duration") or 0) or _seg_duration(content)
     db.execute("INSERT INTO script_segments(id,project_id,script_id,idx,title,content,duration,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-               (gid, sc["project_id"], sid, mx + 1, title[:30], content, max(3, min(30, dur)), "待制作", int(time.time())))
+               (gid, sc["project_id"], sid, new_idx, title[:30], content, max(3, min(30, dur)), "待制作", int(time.time())))
     _seg_shot_sync(sc["project_id"])
     _seg_prune_transitions(sc["project_id"], True, script_id=sid)
     return db.one("SELECT * FROM script_segments WHERE id=?", (gid,))

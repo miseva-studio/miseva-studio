@@ -9,10 +9,34 @@ import SkillPanel from './SkillPanel.jsx'
 import '../directorDesk.css'
 import '../directorMatrix.css'
 import '../writeSkills.css'
+import '../directorExtras.css'
 
 /* 短剧工作室 · 导演台：段落 + 资产卡 + 提示词 + 模型/显存推荐 + 多版本选片 */
 const MATRIX_FILTERS = [['all', '全部'], ['missing', '缺提示词'], ['stale', '提示词待更新'], ['video', '成片需更新'], ['archive', '档案待复核'], ['issue', '有错误/提醒']]
 const IMG_N = 9, AUD_N = 3, VID_N = 3
+const _fmtCutT = (t) => {
+  if (t == null || !isFinite(t)) return '—'
+  const m = Math.floor(t / 60)
+  const s = t - m * 60
+  return String(m).padStart(2, '0') + ':' + s.toFixed(3).padStart(6, '0')
+}
+const _fmtCutSec = (t) => (t == null ? '—' : t.toFixed(2) + 's')
+const _parseCutPoints = (text) => {
+  const src = String(text || '')
+  const re = /\[Shot\s+(\d+)\](?:\s*At\s+(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?))?/gi
+  const out = []
+  let m
+  while ((m = re.exec(src))) {
+    const n = Number(m[1]) || (out.length + 1)
+    const t = m[2] !== undefined ? Number(m[2]) * 60 + Number(m[3] || 0) : null
+    out.push({ n, t, at: m.index })
+  }
+  for (let i = 0; i < out.length; i++) {
+    const end = i + 1 < out.length ? out[i + 1].at : Math.min(src.length, out[i].at + 600)
+    out[i].desc = src.slice(out[i].at, end).replace(/\s+/g, ' ').trim().slice(0, 180)
+  }
+  return out
+}
 const emptySlots = () => ({ img: Array(IMG_N).fill(''), aud: Array(AUD_N).fill(''), vid: Array(VID_N).fill('') })
 const stripExt = (s) => String(s || '').replace(/\.[^.]+$/, '')
 const parseJ = (s, d) => {
@@ -176,6 +200,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const [previewOpen, setPreviewOpen] = useState(false)
   const [skillOpen, setSkillOpen] = useState(false)
   const [topMenu, setTopMenu] = useState('')
+  const [cutOpen, setCutOpen] = useState(false)
+  const [startFrameBusy, setStartFrameBusy] = useState(false)
+  const [insertAfter, setInsertAfter] = useState(false)
   const [outSetOpen, setOutSetOpen] = useState(false)
   const [advOpen, setAdvOpen] = useState(false)
   const [hoverAsset, setHoverAsset] = useState(null)
@@ -1359,6 +1386,9 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     return order.find(r => r.review !== 'accepted') || null
   }, [epRows, seg?.id])
 
+  /* 提示词中解析出的镜头切点（[Shot N] At MM:SS.mmm） */
+  const cutPoints = useMemo(() => _parseCutPoints(prompt), [prompt])
+
   /* 总览矩阵筛选 + 批量重生成（只对当前筛选的段） */
   const matrixRows = useMemo(() => epRows.filter(r => {
     if (matrixFilter === 'missing') return !r.prompt.trim()
@@ -1498,6 +1528,23 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     toast(nv ? '已锁定当前提示词' : '已解除提示词锁定')
   }
 
+  /* 取本段已采用成片首帧 → 写入资产卡图 1（起始图） */
+  const takeStartFrame = async () => {
+    if (!curShot || startFrameBusy) return
+    setStartFrameBusy(true)
+    try {
+      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/start-frame`, {})
+      if (r && r.asset_id) {
+        const prev = slotsRef.current || { img: [], aud: [], vid: [] }
+        const nextImg = [r.asset_id, ...((prev.img || []).filter(x => x && x !== r.asset_id))]
+        updateSlots({ ...prev, img: nextImg }, true)
+        toast('已提取成片首帧，并写入资产卡图 1（起始图）')
+        if (reload) reload()
+      }
+    } catch (e) { toast('提取首帧失败：' + (e.message || e)) }
+    setStartFrameBusy(false)
+  }
+
   /* ---------- 段落操作 ---------- */
   const addSegment = async () => {
     if (!cur) return
@@ -1506,11 +1553,13 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     if (!content) return toast('请填写片段内容')
     setAddBusy(true)
     try {
-      const g = await post(`/api/scripts/${encodeURIComponent(cur.id)}/segments`, { title, content })
-      setAddOpen(false); setNewSeg({ title: '', content: '' })
+      const body = { title, content }
+      if (insertAfter && seg && !seg._shot) body.after_id = seg.id
+      const g = await post(`/api/scripts/${encodeURIComponent(cur.id)}/segments`, body)
+      setAddOpen(false); setNewSeg({ title: '', content: '' }); setInsertAfter(false)
       await loadSegments(); if (reload) reload()
       if (g && g.id) setSelId(g.id)
-      toast('已新增段落')
+      toast(insertAfter && seg && !seg._shot ? '已插入段落（当前段之后）' : '已新增段落')
     } catch (e) { toast('新增失败：' + (e.message || e)) }
     finally { setAddBusy(false) }
   }
@@ -1677,6 +1726,8 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <button onClick={() => { setTopMenu(''); openHistory() }}>用候选提示词试拍（历史版本）</button>
                 <button onClick={() => { setTopMenu(''); setTakeOpen(true); loadTakes() }}>选片对比（{takes.items.length} 版）</button>
                 <button onClick={() => { setTopMenu(''); genPrompt() }}>重新生成本段提示词</button>
+                <button onClick={() => { setTopMenu(''); setCutOpen(true) }}>镜头切点列表（{cutPoints.length} 个切点）</button>
+                <button disabled={startFrameBusy || !chosenTake} onClick={() => { setTopMenu(''); takeStartFrame() }} title={chosenTake ? '取本段已采用成片首帧，写入资产卡图 1（起始图）' : '本段还没有已采用成片'}>{startFrameBusy ? '提取中…' : '取成片首帧为起始图'}</button>
               </div>
             )}
           </div>
@@ -1739,7 +1790,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <div className="dd-menu dd-mgr">
                   <button onClick={() => { setMgrMenu(false); openSegManage() }}>段管理（改名 / 移动 / 拆分 / 合并 / 复制 / 删除）</button>
                   <button onClick={() => { setMgrMenu(false); loadSegments(); if (reload) reload(); toast('已刷新段落') }}>刷新段落</button>
-                  <button onClick={() => { setMgrMenu(false); setAddOpen(true) }}>新增段落</button>
+                  <button onClick={() => { setMgrMenu(false); setInsertAfter(false); setNewSeg({ title: '', content: '' }); setAddOpen(true) }}>新增段落</button>
                   <button onClick={() => { setMgrMenu(false); archiveSegments() }}>段落存档</button>
                   <button onClick={() => { setMgrMenu(false); setTab && setTab('assets') }}>前往素材</button>
                 </div>
@@ -1766,7 +1817,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             {!segList.length && <div className="dd-seg-empty">还没有段落，请先解析剧本或点「加段」</div>}
           </div>
           <div className="dd-side-foot">
-            <button className="dd-add-btn" onClick={() => { setNewSeg({ title: '', content: '' }); setAddOpen(true) }}>加段 ▾</button>
+            <button className="dd-add-btn" onClick={() => { setInsertAfter(false); setNewSeg({ title: '', content: '' }); setAddOpen(true) }}>加段 ▾</button>
             <button className="dd-add-btn" onClick={archiveSegments}>段落存档</button>
           </div>
           <div className="dd-side-stat">{epInfo.epNo}集{segList.length}段 · 镜头 · {myShots.length} · 视频版本 · {(takes.items || []).length}</div>
@@ -2509,6 +2560,39 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           onNextPending={nextPendingRow ? () => { keepTakeRef.current = true; setSelId(nextPendingRow.id) } : null} />
       )}
 
+      {/* 镜头切点列表（只读：解析当前提示词中的 [Shot N] At MM:SS.mmm） */}
+      {cutOpen && (
+        <div className="dd-mask" onClick={() => setCutOpen(false)}>
+          <div className="dd-modal wide dd-cutmodal" onClick={e => e.stopPropagation()}>
+            <div className="dd-modal-head">
+              <b>镜头切点列表 · {segmentTitle}</b>
+              <button className="dd-modal-x" onClick={() => setCutOpen(false)}>×</button>
+            </div>
+            {!cutPoints.length ? (
+              <div className="dd-cut-empty">当前提示词中没有找到切点标记（如 <code>[Shot 1] At 00:00.000</code>）。生成 H3 提示词后这里会自动列出各镜头切点。</div>
+            ) : (
+              <>
+                <div className="dd-cut-sum">
+                  <span className="dd-chip">切点 {cutPoints.length} 个</span>
+                  {cutPoints.some(x => x.t != null) && <span className="dd-chip">首切点 {_fmtCutT(cutPoints.find(x => x.t != null).t)}</span>}
+                  {cutPoints.some(x => x.t != null) && <span className="dd-chip">最后切点 {_fmtCutT([...cutPoints].reverse().find(x => x.t != null).t)}</span>}
+                  <button className="dd-btn" onClick={() => { const s = cutPoints.map(x => (x.t != null ? _fmtCutSec(x.t) : '—')).join(', '); try { navigator.clipboard.writeText(s).then(() => toast('已复制切点时间'), () => toast('复制失败')) } catch (e) { toast('复制失败') } }}>复制全部时间</button>
+                </div>
+                <div className="dd-cut-list">
+                  {cutPoints.map((p, i) => (
+                    <div className="dd-cut-row" key={i}>
+                      <span className="dd-cut-no">镜头 {p.n}</span>
+                      <span className="dd-cut-t">{p.t != null ? _fmtCutT(p.t) : '—'}</span>
+                      <span className="dd-cut-desc" title={p.desc}>{p.desc}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 加段弹窗 */}
       {addOpen && (
         <div className="dd-mask" onClick={() => { if (!addBusy) setAddOpen(false) }}>
@@ -2520,7 +2604,12 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
             <div className="dd-add-form">
               <input className="dd-add-input" placeholder={'段落标题（默认：片段 ' + (segList.length + 1) + '）'} value={newSeg.title} onChange={e => setNewSeg(s => ({ ...s, title: e.target.value }))} />
               <textarea className="dd-add-textarea" placeholder="本段剧情 / 镜头内容…" value={newSeg.content} onChange={e => setNewSeg(s => ({ ...s, content: e.target.value }))} />
-              <div className="dd-add-tip">新增后会自动在本集末尾创建一个对应分镜镜头，可继续生成提示词。</div>
+              {seg && !seg._shot && (
+                <label className="dd-add-insert">
+                  <input type="checkbox" checked={insertAfter} onChange={e => setInsertAfter(e.target.checked)} /> 插入到当前段「{segmentTitle}」之后（不勾选则加到本集末尾）
+                </label>
+              )}
+              <div className="dd-add-tip">{insertAfter && seg && !seg._shot ? '插入后会自动在当前段之后创建一个对应分镜镜头，后续段序号依次后移。' : '新增后会自动在本集末尾创建一个对应分镜镜头，可继续生成提示词。'}</div>
             </div>
             <div className="dd-modal-foot">
               <button className="dd-btn" disabled={addBusy} onClick={() => setAddOpen(false)}>取消</button>

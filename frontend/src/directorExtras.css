@@ -1,0 +1,17 @@
+/* 导演台补充：镜头切点列表 / 插入段落选项 */
+.dd-add-insert { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin: 4px 0 2px; cursor: pointer; line-height: 1.6; }
+.dd-add-insert input { margin: 0; width: auto; }
+.dd-cutmodal { display: flex; flex-direction: column; max-height: 78vh; overflow: hidden; }
+.dd-cut-sum { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; }
+.dd-cut-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; max-height: 56vh; padding-right: 4px; }
+.dd-cut-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border: 1px solid #1c2434; border-radius: 8px; background: #0d1119; font-size: 12px; }
+.dd-cut-no { flex: 0 0 54px; color: #7fb6ff; font-weight: 600; }
+.dd-cut-t { flex: 0 0 88px; color: #7ee0ff; font-variant-numeric: tabular-nums; }
+.dd-cut-desc { flex: 1; min-width: 0; color: #b8c2d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-cut-empty { color: var(--muted); font-size: 12.5px; line-height: 1.8; padding: 8px 2px; }
+.dd-cut-empty code { background: #111827; padding: 1px 5px; border-radius: 4px; color: #9cc6ff; }
+body.light .dd-cut-row { background: #f7f9fc; border-color: #e2e8f2; }
+body.light .dd-cut-desc { color: #3a4558; }
+body.light .dd-cut-no { color: #2563eb; }
+body.light .dd-cut-t { color: #0e7490; }
+body.light .dd-cut-empty code { background: #eef2f8; color: #2563eb; }
