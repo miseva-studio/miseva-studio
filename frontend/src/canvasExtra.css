@@ -1503,3 +1503,7 @@ body.light .agent-pop-go:hover { background: #dde8ff; color: #17335f; }
 .sk-empty-fetch { margin-top: 10px; height: 32px; padding: 0 14px; border-radius: 9px; border: 1px dashed rgba(124, 140, 255, .5); background: rgba(124, 140, 255, .12); color: #cfd6ff; font-size: 12.5px; cursor: pointer; font-family: inherit; }
 .sk-empty-fetch:hover { background: rgba(124, 140, 255, .26); border-style: solid; color: #fff; }
 .sk-empty-fetch:disabled { opacity: .6; cursor: default; }
+body.light .sk-create.sk-fetch { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+body.light .sk-create.sk-fetch:hover { background: #e0e7ff; color: #1e1b4b; }
+body.light .sk-empty-fetch { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+body.light .sk-empty-fetch:hover { background: #e0e7ff; color: #1e1b4b; }

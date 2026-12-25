@@ -53,3 +53,45 @@
 .tm-banner.acc { border-color: #1c4a36; background: #0c2119; color: #7ee7bb; }
 .tm-banner.rew { border-color: #4a2230; background: #1a0b10; color: #ffb3b3; }
 .tm-sep { height: 1px; background: #1b2a41; margin: 2px 0; }
+
+/* 娴呰壊涓婚閫傞厤锛堟繁鑹蹭笓鐢ㄩ厤鑹?鈫?娴呰壊锛?*/
+body.light /* 项目分工（协作交回包 / 验收台） */
+.tm-wrap { color: #1c2333; }
+body.light .tm-top b { color: #1c2333; }
+body.light .tm-stat { background: #ffffff; border: 1px solid #dfe4ee; color: #5f6b7f; }
+body.light .tm-stat b { color: #1c2333; }
+body.light .tm-btn { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .tm-btn:hover { border-color: #2563eb; color: #1c2333; }
+body.light .tm-btn.danger { color: #c0392b; border-color: #f3c9c9; }
+body.light .tm-card { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .tm-card-h b { color: #1c2333; }
+body.light .tm-hint { color: #6f7a8e; }
+body.light .tm-empty { color: #6f7a8e; }
+body.light .tm-label { color: #5f6b7f; }
+body.light .tm-inp { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .tm-inp:focus, body.light .tm-area:focus, body.light .tm-sel:focus { border-color: #2563eb; }
+body.light .tm-sel { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .tm-area { border: 1px solid #d5dce9; background: #f7f9fd; color: #1c2333; }
+body.light .tm-chips { border: 1px solid #d5dce9; }
+body.light .tm-chip { border-right: 1px solid #d5dce9; background: #ffffff; color: #5f6b7f; }
+body.light .tm-tag { border: 1px solid #d5dce9; color: #5f6b7f; }
+body.light .tm-tag.disp { color: #2563eb; border-color: #e8effd; background: #e8effd; }
+body.light .tm-tag.sub { color: #b45309; border-color: #f3d49a; background: #fff6e6; }
+body.light .tm-tag.acc { color: #15803d; border-color: #b7e4cc; background: #e7f7ee; }
+body.light .tm-tag.rew { color: #c0392b; border-color: #f3c9c9; background: #fdecec; }
+body.light .tm-tag.can { color: #6f7a8e; }
+body.light .tm-task { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .tm-task:hover { border-color: #2563eb; }
+body.light .tm-task.on { background: #e8effd; }
+body.light .tm-task-t b { color: #1c2333; }
+body.light .tm-task-t span { color: #6f7a8e; }
+body.light .tm-item { border: 1px solid #e5eaf3; background: #f7f9fd; }
+body.light .tm-item-h b { color: #1c2333; }
+body.light .tm-item-h span { color: #6f7a8e; }
+body.light .tm-item label { color: #5f6b7f; }
+body.light .tm-file a { color: #2563eb; }
+body.light .tm-note-list { color: #c0392b; }
+body.light .tm-banner { border: 1px solid #f3d49a; background: #fff6e6; color: #b45309; }
+body.light .tm-banner.acc { border-color: #b7e4cc; background: #e7f7ee; color: #15803d; }
+body.light .tm-banner.rew { border-color: #f3c9c9; background: #fdecec; color: #c0392b; }
+body.light .tm-sep { background: #dfe4ee; }

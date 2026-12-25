@@ -96,3 +96,69 @@
 .po-stat.warn{color:#ffd08a}
 .po-stat.warn b{color:#ffe0a8}
 body.light .po-tag.warn{color:#a16207;border-color:#f3d49a;background:#fff6e6}
+
+/* 娴呰壊涓婚閫傞厤锛堟繁鑹蹭笓鐢ㄩ厤鑹?鈫?娴呰壊锛?*/
+body.light /* 后期工作台 */
+.po-wrap { color: #1c2333; }
+body.light .po-stat { background: #ffffff; border: 1px solid #dfe4ee; color: #5f6b7f; }
+body.light .po-stat b { color: #1c2333; }
+body.light .po-btn { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-btn:hover { border-color: #2563eb; color: #1c2333; }
+body.light .po-btn.danger { color: #c0392b; border-color: #f3c9c9; }
+body.light .po-tl-seg { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .po-tl-seg:hover { border-color: #2563eb; }
+body.light .po-tl-seg.on { background: #e8effd; }
+body.light .po-tl-t { color: #1c2333; }
+body.light .po-dot.on { background: #15803d; }
+body.light .po-dot.blue { background: #2563eb; }
+body.light .po-dot.purple { background: #6d28d9; }
+body.light .po-dot.warn { background: #b45309; }
+body.light .po-filter { border: 1px solid #d5dce9; background: #ffffff; color: #5f6b7f; }
+body.light .po-item { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .po-item:hover { border-color: #2563eb; }
+body.light .po-item.on { background: #e8effd; }
+body.light .po-item-h b { color: #1c2333; }
+body.light .po-item-h span { color: #6f7a8e; }
+body.light .po-item-dots { color: #5f6b7f; }
+body.light .po-tag { border: 1px solid #d5dce9; }
+body.light .po-tag.ok { color: #15803d; border-color: #b7e4cc; }
+body.light .po-tag.no { color: #6f7a8e; }
+body.light .po-tag.warn { color: #b45309; border-color: #f3d49a; }
+body.light .po-editor { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .po-ed-head { border-bottom: 1px solid #dfe4ee; }
+body.light .po-ed-head b { color: #1c2333; }
+body.light .po-ed-sub { color: #6f7a8e; }
+body.light .po-tabs { border-bottom: 1px solid #dfe4ee; }
+body.light .po-tab { color: #5f6b7f; }
+body.light .po-tab:hover { color: #1c2333; }
+body.light .po-tab.on { background: #f7f9fd; color: #1c2333; border-color: #dfe4ee; border-bottom-color: #f7f9fd; }
+body.light .po-hint { color: #6f7a8e; }
+body.light .po-empty { color: #6f7a8e; }
+body.light .po-dlg-row { background: #f7f9fd; border: 1px solid #e5eaf3; }
+body.light .po-dlg-spk { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-sel { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-inp { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-inp:focus, body.light .po-sel:focus, body.light .po-area:focus, body.light .po-dlg-spk:focus { border-color: #2563eb; }
+body.light .po-area { border: 1px solid #d5dce9; background: #f7f9fd; color: #1c2333; }
+body.light .po-dlg-txt { color: #1c2333; }
+body.light .po-dlg-meta { color: #6f7a8e; }
+body.light .po-dlg-meta .warn { color: #b45309; }
+body.light .po-voice-on { color: #15803d; background: #e7f7ee; border: 1px solid #b7e4cc; }
+body.light .po-card { border: 1px solid #dfe4ee; background: #f7f9fd; }
+body.light .po-card-h b { color: #1c2333; }
+body.light .po-chips { border: 1px solid #d5dce9; }
+body.light .po-chip { border-right: 1px solid #d5dce9; background: #ffffff; color: #5f6b7f; }
+body.light .po-label { color: #5f6b7f; }
+body.light .po-sub-row { background: #f7f9fd; border: 1px solid #e5eaf3; }
+body.light .po-sub-time { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-sub-txt { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-bad { color: #c0392b; }
+body.light .po-ok { color: #15803d; }
+body.light .po-chips.po-wrap .po-chip { border: 1px solid #d5dce9; }
+body.light .po-sel { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .po-color { border: 1px solid #d5dce9; background: #ffffff; }
+body.light .po-sub-prev { border: 1px solid #dfe4ee; }
+body.light /* 审片 / 后期：待更新标记 */
+.po-tag.warn { color: #b45309; }
+body.light .po-stat.warn { color: #b45309; }
+body.light .po-stat.warn b { color: #b45309; }

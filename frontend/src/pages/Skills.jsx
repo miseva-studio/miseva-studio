@@ -331,9 +331,7 @@ export default function Skills() {
               </div>
             ))}
             {!experts.length && (
-              <div className="sk-empty-side">还没有专家<br />
-                <button className="sk-empty-fetch" disabled={seedBusy} onClick={fetchSeed}>{seedBusy ? '正在获取…' : '⚡ 一键获取官方专家与技能'}</button>
-              </div>
+              <div className="sk-empty-side">还没有专家</div>
             )}
           </div>
         </aside>

@@ -112,6 +112,13 @@ body.light .dp-q-item{background:#fff;border-color:#e5eaf3}
 body.light .dp-q-item.run{background:#eef4ff;border-color:#b9d0fb}
 body.light .dp-q-item.wait{background:#fff8ec;border-color:#f3d49a}
 body.light .dp-empty{border-color:#dfe4ee;color:#6b7689}
+body.light .dp-stat.ok b{color:#15803d}
+body.light .dp-stat.run b{color:#2563eb}
+body.light .dp-stat.bad b{color:#c0392b}
+body.light .dp-stat.warn b{color:#b45309}
+body.light .dp-q-pos{background:#e8effd;color:#2563eb}
+body.light .dp-mini{color:#5f6b7f}
+body.light .dp-mini:hover{color:#1c2333;border-color:#93c5fd}
 
 @media (max-width:1080px){
   .dp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}

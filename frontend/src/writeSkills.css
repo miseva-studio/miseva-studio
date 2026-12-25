@@ -113,3 +113,82 @@
 .pst-ver .pst-ver-v { font-weight: 700; color: #eaf3ff; min-width: 46px; }
 .pst-ver .pst-ver-meta { flex: 1; color: #8da1b8; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pst-ver .pst-ver-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: #103a4a; color: #6fd3ff; }
+
+/* 娴呰壊涓婚閫傞厤锛堟繁鑹蹭笓鐢ㄩ厤鑹?鈫?娴呰壊锛?*/
+body.light /* 写法 SKILL + 结构化创作方案 */
+.ws-wrap { color: #1c2333; }
+body.light .ws-seg { background: #ffffff; border: 1px solid #dfe4ee; }
+body.light .ws-seg button { color: #5f6b7f; }
+body.light .ws-seg button:hover { color: #1c2333; }
+body.light .ws-btn { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .ws-btn:hover { border-color: #2563eb; color: #1c2333; }
+body.light .ws-btn.danger { color: #c0392b; border-color: #f3c9c9; }
+body.light .ws-tip { color: #6f7a8e; }
+body.light .ws-group { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .ws-group-h { background: #f7f9fd; border-bottom: 1px solid #dfe4ee; }
+body.light .ws-group-h b { color: #1c2333; }
+body.light .ws-group-h span { color: #6f7a8e; }
+body.light .ws-item { border-bottom: 1px solid #eef1f8; }
+body.light .ws-name { color: #1c2333; }
+body.light .ws-name:hover { color: #2563eb; }
+body.light .ws-caret { color: #6f7a8e; }
+body.light .ws-kind.resident { background: #e7f7ee; color: #15803d; }
+body.light .ws-kind.auto { background: #e8effd; color: #2563eb; }
+body.light .ws-kind.scene { background: #f1e8ff; color: #6d28d9; }
+body.light .ws-hit.ok { background: #e7f7ee; color: #15803d; }
+body.light .ws-hit.no { background: #eef1f8; color: #6f7a8e; }
+body.light .ws-modes { border: 1px solid #d5dce9; }
+body.light .ws-modes button { border-right: 1px solid #d5dce9; background: #ffffff; color: #5f6b7f; }
+body.light .ws-modes button:hover { color: #1c2333; }
+body.light .ws-inherit { border: 1px solid #d5dce9; background: #ffffff; color: #2563eb; }
+body.light .ws-inherit:hover { border-color: #2563eb; color: #1c2333; }
+body.light .ws-del { border: 1px solid #f3c9c9; background: #ffffff; color: #c0392b; }
+body.light .ws-sum { color: #5f6b7f; }
+body.light .ws-sum .ws-ov { color: #b45309; }
+body.light .ws-body { background: #f7f9fd; border: 1px solid #dfe4ee; color: #1c2333; }
+body.light .ws-body .ws-trig { color: #b45309; }
+body.light .ws-body pre { color: #1c2333; }
+body.light .ws-pv { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .ws-pv-h { color: #5f6b7f; }
+body.light .ws-pv-h b { color: #1c2333; }
+body.light .ws-pv pre { color: #1c2333; background: #f7f9fd; border: 1px solid #dfe4ee; }
+body.light .ws-pv-list { color: #5f6b7f; }
+body.light .ws-pv-list b { color: #1c2333; }
+body.light .ws-form { border: 1px dashed #d5dce9; }
+body.light .ws-form input[type=text], body.light .ws-form select, body.light .ws-form textarea { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .ws-form input[type=text]:focus, body.light .ws-form select:focus, body.light .ws-form textarea:focus { border-color: #2563eb; }
+body.light .ws-empty { color: #6f7a8e; }
+body.light /* 导演台内写法 SKILL 条与弹窗 */
+.dd-skill-bar { border: 1px solid #dfe4ee; background: #ffffff; color: #5f6b7f; }
+body.light .dd-skill-bar .dd-skill-names { color: #1c2333; }
+body.light .dd-skill-bar .dd-linkbtn { color: #2563eb; }
+body.light .dd-skill-bar .dd-linkbtn:hover { color: #1c2333; }
+body.light .pst-seg { background: #ffffff; border: 1px solid #dfe4ee; }
+body.light .pst-seg button { color: #5f6b7f; }
+body.light .pst-seg button:hover { color: #1c2333; }
+body.light .pst-chip { background: #f7f9fd; border: 1px solid #dfe4ee; color: #5f6b7f; }
+body.light .pst-chip.ok { color: #15803d; border-color: #b7e4cc; }
+body.light .pst-chip.warn { color: #b45309; border-color: #f3d49a; }
+body.light .pst-sec { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .pst-sec-h { background: #f7f9fd; border-bottom: 1px solid #dfe4ee; }
+body.light .pst-sec-h b { color: #1c2333; }
+body.light .pst-sec-h .pst-sec-no { background: #e8effd; color: #2563eb; }
+body.light .pst-sec-h .pst-sec-sub { color: #6f7a8e; }
+body.light .pst-sec-h .pst-sec-arrow { color: #6f7a8e; }
+body.light .pst-label { color: #5f6b7f; }
+body.light .pst-label em { color: #b45309; }
+body.light .pst-label i { color: #6f7a8e; }
+body.light .pst-chipbtn { border: 1px solid #d5dce9; background: #ffffff; color: #3a4457; }
+body.light .pst-chipbtn:hover { border-color: #2563eb; color: #1c2333; }
+body.light .pst-chipbtn.on { background: #e8effd; color: #1c2333; }
+body.light .pst-input, body.light .pst-select, body.light .pst-area { border: 1px solid #d5dce9; background: #ffffff; color: #1c2333; }
+body.light .pst-input:focus, body.light .pst-select:focus, body.light .pst-area:focus { border-color: #2563eb; }
+body.light .pst-hint { color: #6f7a8e; }
+body.light .pst-pv-box { border: 1px solid #dfe4ee; background: #f7f9fd; color: #1c2333; }
+body.light .pst-pv-box b { color: #1c2333; }
+body.light .pst-warnlist .warn { color: #b45309; }
+body.light .pst-warnlist .ok { color: #15803d; }
+body.light .pst-ver { border: 1px solid #dfe4ee; background: #ffffff; }
+body.light .pst-ver .pst-ver-v { color: #1c2333; }
+body.light .pst-ver .pst-ver-meta { color: #5f6b7f; }
+body.light .pst-ver .pst-ver-tag { background: #e8effd; color: #2563eb; }
