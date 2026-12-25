@@ -106,8 +106,48 @@ async def _probe_manifest(name, url, timeout=8.0):
                 "version": "", "error": (str(e)[:120] or e.__class__.__name__)}
 
 
+def _manifest_sig(mm):
+    mm = mm if isinstance(mm, dict) else {}
+    return (str(mm.get("version") or "").strip().lstrip("v"), str(mm.get("sha256") or "").strip().lower())
+
+
+def _trusted_pick(results):
+    """可信选源：GitHub 直连为权威清单；镜像仅当版本+sha256 与权威完全一致才可作传输/下载源。
+    直连不可用时，仅接受至少 2 个独立源一致的清单；否则拒绝。返回 (authoritative, transport, notes)。"""
+    ok = [r for r in results if r.get("ok")]
+    direct = [r for r in results if r.get("ok") and r.get("name") in ("github", "direct")]
+    notes = {}
+    if direct:
+        auth = direct[0]
+        sig = _manifest_sig(auth.get("manifest"))
+        matched = []
+        for r in ok:
+            if r is auth or _manifest_sig(r.get("manifest")) == sig:
+                matched.append(r)
+            else:
+                notes[r["url"]] = "清单与官方直连不一致（可能被篡改），已忽略"
+        matched.sort(key=lambda r: r.get("ms", 999999))
+        return auth, matched[0], notes
+    if not ok:
+        return None, None, notes
+    groups = {}
+    for r in ok:
+        groups.setdefault(_manifest_sig(r.get("manifest")), []).append(r)
+    agree = [(rs, sig) for sig, rs in groups.items() if len(rs) >= 2]
+    if not agree:
+        raise RuntimeError("无法验证更新清单：GitHub 直连不可用，且镜像清单不一致或可用源不足（" +
+                           "、".join(r.get("name") or "?" for r in ok) + "）")
+    agree.sort(key=lambda g: len(g[0]), reverse=True)
+    rs = sorted(agree[0][0], key=lambda r: r.get("ms", 999999))
+    sig = agree[0][1]
+    for r in ok:
+        if _manifest_sig(r.get("manifest")) != sig:
+            notes[r["url"]] = "清单与其它源不一致（可能被篡改），已忽略"
+    return rs[0], rs[0], notes
+
+
 def _pick_manifest_result(results):
-    """有效清单中优先版本最新；同版本优先响应最快。"""
+    """（兼容旧调用）有效清单中优先版本最新；同版本优先响应最快。"""
     ok = [r for r in results if r.get("ok")]
     if not ok:
         return None
@@ -202,14 +242,19 @@ async def _resolve_update(app_s, explicit_url=""):
         raise RuntimeError(("公共文件：" + pub_err) if pub_err else "未配置更新源（manifest URL）")
     candidates = _mirror_candidates(url)
     results = await asyncio.gather(*[_probe_manifest(name, u) for name, u in candidates])
-    picked = _pick_manifest_result(results)
+    trusted, picked, notes = _trusted_pick(results)
     sources = [{"name": r["name"], "url": r["url"], "ok": r["ok"], "ms": r["ms"],
                 "version": r.get("version") or "", "error": r.get("error") or ""} for r in results]
     if picked:
         for s in sources:
+            note = notes.get(s["url"])
+            if note:
+                s["ok"] = False
+                s["error"] = note
             if s["url"] == picked["url"]:
                 s["selected"] = True
-        return {"source": picked["name"], "manifest": picked["manifest"], "manifest_ref": picked["url"], "sources": sources, "public_error": pub_err}
+        return {"source": picked["name"], "manifest": trusted["manifest"], "manifest_ref": picked["url"],
+                "sources": sources, "public_error": pub_err}
     errs = "；".join(["%s：%s" % (r["name"], r.get("error") or "失败") for r in results])
     if pub_err:
         raise RuntimeError("公共文件：" + pub_err + "；在线源：" + (errs[:180] or "全部失败"))
@@ -292,6 +337,9 @@ async def update_apply(req: Request):
     latest = str(mm.get("version") or "")
     if not latest or latest == cur or _ver_tuple(latest) <= _ver_tuple(cur):
         return {"ok": True, "changed": False, "version": cur}
+    sha_req = str(mm.get("sha256") or "").strip().lower()
+    if not re.match(r"^[a-f0-9]{64}$", sha_req):
+        raise HTTPException(400, "更新清单缺少有效的 sha256，无法校验升级包完整性，已拒绝升级")
     tmp = "/tmp/aistudio_update_%d.tgz" % int(time.time())
     if res.get("source") == "public":
         pkg_local = res.get("pkg_path") or ""
@@ -329,6 +377,9 @@ async def update_apply(req: Request):
                                 if total > 200 * 1024 * 1024:
                                     raise RuntimeError("升级包过大")
                                 f.write(chunk)
+                h = await asyncio.to_thread(_sha256_file, tmp)
+                if h.lower() != sha_req:
+                    raise RuntimeError("升级包 sha256 与官方清单不一致")
                 used_src = nm
                 dl_ms = int((time.time() - t0) * 1000)
                 break
@@ -337,8 +388,10 @@ async def update_apply(req: Request):
                 try: os.remove(tmp)
                 except Exception: pass
         if not used_src:
+            if last_err.startswith("升级包 sha256"):
+                raise HTTPException(400, "升级包校验失败：%s（已尝试 %d 个源）" % (last_err, len(order)))
             raise HTTPException(502, "下载升级包失败（已尝试 %d 个源）：%s" % (len(order), last_err))
-    sha = str(mm.get("sha256") or "").strip().lower()
+    sha = sha_req
     if sha:
         h = await asyncio.to_thread(_sha256_file, tmp)
         if h.lower() != sha:
@@ -1007,7 +1060,34 @@ def _comfy_link_shared(target):
             pass
 
 
-def _comfy_download_tree(ver, tag, commit, tmp):
+def _comfy_verify_tree(root, tree_sha):
+    """用 GitHub 官方 commit 的 tree sha 校验解压后的源码树（防镜像篡改源码包）。"""
+    if not re.match(r"^[a-f0-9]{40}$", str(tree_sha or "")):
+        return False
+    gd = os.path.join(os.path.dirname(root), ".verify_git")
+    shutil.rmtree(gd, ignore_errors=True)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["HOME"] = os.path.dirname(root)
+    try:
+        pr = subprocess.run(["git", "init", "--quiet", "--bare", gd], timeout=30, capture_output=True, text=True, env=env)
+        if pr.returncode != 0:
+            return False
+        env["GIT_DIR"] = gd
+        env["GIT_WORK_TREE"] = root
+        pr = subprocess.run(["git", "add", "-A", "--force", "."], timeout=240, capture_output=True, text=True, env=env, cwd=root)
+        if pr.returncode != 0:
+            return False
+        pr = subprocess.run(["git", "write-tree"], timeout=60, capture_output=True, text=True, env=env, cwd=root)
+        got = (pr.stdout or "").strip().lower()
+        return pr.returncode == 0 and got == tree_sha.lower()
+    except Exception:
+        return False
+    finally:
+        shutil.rmtree(gd, ignore_errors=True)
+
+
+def _comfy_download_tree(ver, tag, commit, tmp, tree=""):
     """下载/解压 ComfyUI 官方源码：优先 git 镜像（校验 commit + 版本），失败回退 HTTP 镜像。"""
     tag = tag if str(tag).startswith("v") else "v" + str(tag)
     os.makedirs(tmp, exist_ok=True)
@@ -1073,6 +1153,8 @@ def _comfy_download_tree(ver, tag, commit, tmp):
             vr = _read_comfy_version(root)
             if vr.lstrip("v") != ver:
                 raise RuntimeError("源码版本为 %s，与目标 %s 不一致" % (vr or "?", ver))
+            if tree and not _comfy_verify_tree(root, tree):
+                raise RuntimeError("源码包内容与官方提交树不一致，已拒绝")
             return root
         except Exception as e:
             errs.append("%s：%s" % (name, str(e)[:120]))
@@ -1083,10 +1165,10 @@ def _comfy_download_tree(ver, tag, commit, tmp):
     raise RuntimeError("全部源下载失败：" + "；".join(errs)[:300])
 
 
-def _comfy_install_job(ver, tag, commit):
+def _comfy_install_job(ver, tag, commit, tree=""):
     tmp = "/tmp/comfy_install_%s_%d" % (ver.replace(".", "_"), int(time.time()))
     try:
-        src = _comfy_download_tree(ver, tag, commit, tmp)
+        src = _comfy_download_tree(ver, tag, commit, tmp, tree)
         target = "/opt/ComfyUI-%s" % ver
         with _COMFY_INSTALL_LOCK:
             _COMFY_INSTALL.update(step="安装", message="正在安装到 %s 并挂载共享目录…" % target)
@@ -1145,6 +1227,9 @@ async def comfy_install(req: Request):
         commit = str((cm or {}).get("sha") or "").strip().lower()
         if not re.match(r"^[a-f0-9]{40}$", commit):
             raise RuntimeError("无法解析官方提交编号")
+        tree = str((((cm or {}).get("commit") or {}).get("tree") or {}).get("sha") or "").strip().lower()
+        if not re.match(r"^[a-f0-9]{40}$", tree):
+            raise RuntimeError("无法解析官方提交树")
     except HTTPException:
         with _COMFY_INSTALL_LOCK:
             _COMFY_INSTALL.update(state="idle", step="", message="", error="", at=time.time())
@@ -1154,7 +1239,7 @@ async def comfy_install(req: Request):
         with _COMFY_INSTALL_LOCK:
             _COMFY_INSTALL.update(state="failed", step="查询", message="", error=msg, at=time.time())
         raise HTTPException(502, "查询官方版本失败：" + msg)
-    threading.Thread(target=_comfy_install_job, args=(ver, tag, commit), daemon=True).start()
+    threading.Thread(target=_comfy_install_job, args=(ver, tag, commit, tree), daemon=True).start()
     return {"ok": True, "installed": False, "version": ver, "state": "running", "message": "已开始下载安装"}
 
 

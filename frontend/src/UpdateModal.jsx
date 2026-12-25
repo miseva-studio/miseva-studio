@@ -244,7 +244,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
                     </div>
                   ))}
                 </div>
-                <div className="upd-src-tip">并行探测 公共文件目录 / 镜像 / 直连，自动选版本最新且响应最快的可用源；下载升级包时同样测速选最快源。</div>
+                <div className="upd-src-tip">并行探测 公共文件目录 / 镜像 / 直连；以官方直连清单的版本号与 sha256 为权威，镜像清单只有完全一致时才采用并自动选最快下载源（不一致的镜像会被忽略并标记）；升级包逐源校验 sha256，不匹配自动换下一个源。</div>
               </div>
             )}
 

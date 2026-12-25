@@ -37,10 +37,12 @@ def test_resolve_update_multi_source_fastest_and_version_priority(tmp_path, monk
         return {"version": "1.0", "url": "https://github.com/demo/app/releases/download/v1.0/a.tgz", "sha256": "a" * 64}
 
     monkeypatch.setattr(system, "_fetch_manifest", fake_fetch)
-    # 版本优先：虽然是慢源，但 2.0 > 1.0 → 选 slow
+    # 直连为权威：抢占高版本号的镜像清单（slow 2.0）与直连不一致 → 被忽略；快速镜像 fast 与直连一致 → 选用
     res = asyncio.run(system._resolve_update(base))
-    assert res["source"] == "slow" and res["manifest"]["version"] == "2.0"
+    assert res["source"] == "fast" and res["manifest"]["version"] == "1.0"
     assert len(res["sources"]) == 3 and any(s.get("selected") for s in res["sources"])
+    slow = [s for s in res["sources"] if s["name"] == "slow"][0]
+    assert slow["ok"] is False and "篡改" in slow["error"] and not slow.get("selected")
 
     # 同版本 → 最快源 fast
     async def fake_fetch_same(url, timeout=12):
@@ -66,6 +68,33 @@ def test_resolve_update_multi_source_fastest_and_version_priority(tmp_path, monk
         assert False, "should fail"
     except RuntimeError as e:
         assert "在线源全部失败" in str(e) and "fast" in str(e) and "github" in str(e)
+
+    # 直连失败：镜像清单不一致/仅单源 → 拒绝
+    async def fake_direct_fail(url, timeout=12):
+        if url.startswith("https://github.com/"):
+            raise RuntimeError("direct down")
+        if url.startswith("https://fast.example/"):
+            return {"version": "9.9", "url": "https://github.com/demo/app/releases/download/v9.9/a.tgz", "sha256": "c" * 64}
+        return {"version": "1.0", "url": "https://github.com/demo/app/releases/download/v1.0/a.tgz", "sha256": "a" * 64}
+
+    monkeypatch.setattr(system, "_fetch_manifest", fake_direct_fail)
+    try:
+        asyncio.run(system._resolve_update(base))
+        assert False, "should reject unverified manifest"
+    except RuntimeError as e:
+        assert "无法验证更新清单" in str(e)
+
+    # 直连失败但两个镜像清单一致 → 可采用（版本+sha256 完全一致）
+    async def fake_direct_fail_agree(url, timeout=12):
+        if url.startswith("https://github.com/"):
+            raise RuntimeError("direct down")
+        if url.startswith("https://fast.example/"):
+            return {"version": "2.0", "url": "https://github.com/demo/app/releases/download/v2.0/a.tgz", "sha256": ("  " + ("B" * 64) + " ")}
+        return {"version": "2.0", "url": "https://github.com/demo/app/releases/download/v2.0/a.tgz", "sha256": ("b" * 64)}
+
+    monkeypatch.setattr(system, "_fetch_manifest", fake_direct_fail_agree)
+    res = asyncio.run(system._resolve_update(base))
+    assert res["source"] == "fast" and res["manifest"]["version"] == "2.0"
 
 
 def test_ordered_package_sources_by_speed(monkeypatch):
