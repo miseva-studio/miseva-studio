@@ -495,6 +495,7 @@ export default function App() {
               {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
               {link('images', '图片工坊', '🖼')}
               {link('video', '视频工坊', '▶')}
+              {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
             </div>
           </div>
 
