@@ -338,9 +338,7 @@ export default function App() {
   )
 
   const link = (k, label, icon, extra, go) => {
-    const wantQ = go && go.includes('?') ? go.split('?')[1] : ''
-    let active = view === k
-    if (active && k === 'dispatch') active = wantQ ? (query || '').includes(wantQ) : !(query || '').includes('focus=rules')
+    const active = view === k
     return (
       <a className={'snav-item' + (active ? ' active' : '')} onClick={() => nav(go || k)}>
         <span className="snav-ic">{icon}</span><span className="snav-tx">{label}</span>{extra}
@@ -518,7 +516,6 @@ export default function App() {
             <div className="snav-group-b">
               {link('tasks', '任务中心', '☰', <span className="snav-badge" title="实时任务数（进行中 + 排队）">{counts.running + counts.pending}</span>)}
               {link('dispatch', '智能调度中心', '◈')}
-              {link('dispatch', '调度规则', '⚙', null, 'dispatch?focus=rules')}
               {link('chat', '觅映助手', '💬')}
               {link('settings', '服务与接口', '🔌')}
             </div>
