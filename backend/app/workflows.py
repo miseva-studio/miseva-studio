@@ -190,7 +190,7 @@ def _targets(mapping, key):
     return v if isinstance(v, list) else [v]
 
 
-def _apply(g, e, params, uploaded, audios_up=None):
+def _apply(g, e, params, uploaded, audios_up=None, videos_up=None):
     m = e.get("mapping") or {}
     # 导演台可选的模型 / 编码器 / 步数覆盖（未指定则保持工作流原值）
     try:
@@ -290,7 +290,16 @@ def _apply(g, e, params, uploaded, audios_up=None):
         else:
             nid = t.split(":", 1)[0]
             g.pop(nid, None)
-    # prune dangling links（指向已删除的 LoadImage / LoadAudio 等节点的引用）
+    # reference videos -> LoadVideo（动作迁移 / 视频参考，如 VHS_LoadVideo.video）
+    vids = videos_up or []
+    vid_slots = _targets(m, "videos")
+    for i, t in enumerate(vid_slots):
+        if i < len(vids):
+            _set_target(g, t, vids[i])
+        else:
+            nid = t.split(":", 1)[0]
+            g.pop(nid, None)
+    # prune dangling links（指向已删除的 LoadImage / LoadAudio / LoadVideo 等节点的引用）
     for _ in range(3):
         changed = False
         for nid, node in list(g.items()):
@@ -403,6 +412,53 @@ def _decode_audios(project_id, audios):
     return out
 
 
+def _decode_videos(project_id, videos):
+    """videos: list of strings — /media/相对路径、素材库 asset id 或 data:video/...;base64,xxxx"""
+    out = []
+    if not videos:
+        return out
+    if isinstance(videos, str):
+        videos = [videos]
+    for i, s in enumerate(videos):
+        if not s or not isinstance(s, str):
+            continue
+        data = None
+        ext = "mp4"
+        if s.startswith("data:"):
+            try:
+                head, b64 = s.split(",", 1)
+                ext = "webm" if "webm" in head else ("mov" if "quicktime" in head else "mp4")
+                data = base64.b64decode(b64)
+            except Exception:
+                continue
+        elif s.startswith("/media/"):
+            try:
+                base = os.path.realpath(os.path.join(db.DATA_DIR, "assets"))
+                p = os.path.realpath(os.path.join(base, s[len("/media/"):]))
+                ok = (p == base or p.startswith(base + os.sep)) and os.path.isfile(p)
+            except Exception:
+                ok, p = False, ""
+            if ok:
+                data = open(p, "rb").read()
+                ext = os.path.splitext(p)[1].lstrip(".").lower() or "mp4"
+        else:
+            # 素材库 asset id
+            try:
+                a = db.one("SELECT path FROM assets WHERE id=?", (s,)) or {}
+                rel = str(a.get("path") or "").strip()
+                if rel:
+                    base = os.path.realpath(os.path.join(db.DATA_DIR, "assets"))
+                    p = os.path.realpath(os.path.join(base, rel))
+                    if (p == base or p.startswith(base + os.sep)) and os.path.isfile(p):
+                        data = open(p, "rb").read()
+                        ext = os.path.splitext(p)[1].lstrip(".").lower() or "mp4"
+            except Exception:
+                pass
+        if data:
+            out.append((data, f"ai_vid_{db.uid()}_{i}.{ext}", ext))
+    return out
+
+
 def _classify_outputs(outputs):
     """yield (kind, filename, subfolder, type)"""
     res = []
@@ -446,7 +502,10 @@ async def run_workflow(task_id, wid, project_id, params):
         audios_up = []
         for data, fname, _ext in _decode_audios(project_id, params.get("audios")):
             audios_up.append(await _upload_audio(data, fname))
-        g = _apply(g, e, params, uploaded, audios_up)
+        videos_up = []
+        for data, fname, _ext in _decode_videos(project_id, params.get("videos")):
+            videos_up.append(await _upload_audio(data, fname))
+        g = _apply(g, e, params, uploaded, audios_up, videos_up)
         # 调度闸门：暂停派发 / 并发上限 / 优先级排队；拿到槽位后才真正提交给 ComfyUI
         token = await _dispatch.acquire(_dispatch.classify_workflow(wid, e), task_id)
         appmain.update_task(task_id, status="running", progress=15)
