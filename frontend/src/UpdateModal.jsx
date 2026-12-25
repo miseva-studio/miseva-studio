@@ -32,6 +32,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
   const [official, setOfficial] = useState([])
   const [ofBusy, setOfBusy] = useState('')
   const [ofErr, setOfErr] = useState('')
+  const [ofAll, setOfAll] = useState(false)
   const [install, setInstall] = useState(null)
   const [pos, setPos] = useState({ left: 14, bottom: 78 })
   const aliveRef = useRef(true)
@@ -40,7 +41,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
 
   useEffect(() => {
     if (!open) return
-    setMsg(''); setBusy(''); setTab('app'); setCmsg(''); setCbusy(''); setInstall(null)
+    setMsg(''); setBusy(''); setTab('app'); setCmsg(''); setCbusy(''); setInstall(null); setOfAll(false)
   }, [open])
 
   const loadVersions = async () => {
@@ -57,6 +58,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
     try {
       const d = await get('/api/comfy/official' + (refresh ? '?refresh=1' : ''))
       setOfficial((d && d.versions) || [])
+      if (refresh) setOfAll(false)
       if (d && d.error) setOfErr(d.error)
       if (d && d.current) setCcur(d.current)
     } catch (e) { setOfErr('获取官方版本失败：' + (e.message || e)) }
@@ -293,7 +295,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
                 <div className="upd-msg">{install.step || '处理中'}{install.message ? '：' + install.message : ''}</div>
               )}
               <div className="upd-vlist">
-                {official.map(it => {
+                {(ofAll ? official : official.slice(0, 5)).map(it => {
                   const isCur = it.version === ccur || it.current
                   const isInst = it.installed || cvers.includes(it.version)
                   const busy = cbusy === it.version
@@ -313,6 +315,11 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
                 })}
                 {!official.length && !ofBusy && <div className="upd-empty">{ofErr ? '官方版本获取失败，可点上方刷新重试' : '暂无官方版本'}</div>}
               </div>
+              {official.length > 5 && (
+                <button className="upd-btn mini upd-more" onClick={() => setOfAll(v => !v)} style={{ width: '100%', marginTop: 6, justifyContent: 'center', textAlign: 'center' }}>
+                  {ofAll ? '收起更早版本' : `查看更早版本（还有 ${official.length - 5} 个）`}
+                </button>
+              )}
               <div className="upd-src-tip">在线升级从 GitHub 官方版本列表查询，下载优先走 gitcode / gitee 镜像（校验提交），失败回退 GitHub 镜像；安装完成后自动进入本地版本列表并切换。</div>
             </div>
           </div>

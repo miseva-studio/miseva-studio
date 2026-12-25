@@ -889,6 +889,34 @@ def _comfy_local_dirs():
     return out
 
 
+def _comfy_prune(keep=3):
+    """本地只保留最新 N 个 ComfyUI 版本（同时保留当前版本与共享目录 /opt/ComfyUI），删除更早的版本目录。"""
+    cur = os.path.realpath(_comfy_dir())
+    base = os.path.realpath("/opt/ComfyUI")
+    items = _comfy_local_dirs()
+    ordered = sorted(items, key=lambda it: _ver_key(it["version"]), reverse=True)
+    keep_vers = []
+    for it in ordered:
+        if it["version"] not in keep_vers:
+            keep_vers.append(it["version"])
+        if len(keep_vers) >= max(1, int(keep)):
+            break
+    removed = []
+    for it in ordered:
+        full = it["path"]
+        rp = os.path.realpath(full)
+        if it["version"] in keep_vers or rp == cur or rp == base:
+            continue
+        try:
+            if os.path.islink(full):
+                continue
+            shutil.rmtree(full)
+            removed.append({"version": it["version"], "path": full})
+        except Exception:
+            pass
+    return {"kept": keep_vers, "removed": removed}
+
+
 async def _comfy_github_get(path):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "Miseva-Studio"}
     async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=headers) as client:
@@ -1078,8 +1106,12 @@ def _comfy_install_job(ver, tag, commit):
             raise
         if bak:
             shutil.rmtree(bak, ignore_errors=True)
+        try:
+            _comfy_prune(3)
+        except Exception:
+            pass
         with _COMFY_INSTALL_LOCK:
-            _COMFY_INSTALL.update(state="done", step="完成", message="已安装 ComfyUI %s，可切换到该版本" % ver, error="", pct=100, at=time.time())
+            _COMFY_INSTALL.update(state="done", step="完成", message="已安装 ComfyUI %s，可切换到该版本（本地仅保留最新 3 个版本）" % ver, error="", pct=100, at=time.time())
     except Exception as e:
         with _COMFY_INSTALL_LOCK:
             _COMFY_INSTALL.update(state="failed", step="失败", message="", error=(str(e)[:300] or e.__class__.__name__), at=time.time())
