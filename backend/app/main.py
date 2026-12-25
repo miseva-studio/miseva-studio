@@ -241,6 +241,11 @@ async def _startup():
     except Exception:
         pass
     try:
+        # 启动自检：历史遗留的非 API AGENT 配置自动清空，并写入提示供接口配置页展示
+        llm.sanitize_agent_purpose()
+    except Exception:
+        pass
+    try:
         asyncio.create_task(events_router.sse_broadcast())
     except Exception:
         pass

@@ -28,6 +28,7 @@ def get_settings():
         "video": db.get_setting("video", {}),
         "rules": _rules(),
         "rule_catalog": _rule_catalog(),
+        "agent_notice": db.get_setting("agent_notice", {}),
     }
 
 
@@ -49,9 +50,14 @@ async def set_settings(key: str, req: Request):
             if (p.get("kind") or "llm") != "llm":
                 raise HTTPException(400, "AGENT 模式通用接口只能选择文本大模型 API 服务商")
             if llm.is_local_url(p.get("base_url")):
-                raise HTTPException(400, "AGENT 模式只能使用 API 模型，不能使用本机模型，请选择 API 服务商")
+                raise HTTPException(400, "AGENT 模式只能使用 API 模型，不能使用本机模型或内网地址，请选择公网 API 服务商")
             if not str(ag.get("model") or "").strip():
                 raise HTTPException(400, "请为 AGENT 模式通用接口选择模型")
+        if isinstance(b.get("agent"), dict):
+            try:
+                db.execute("DELETE FROM settings WHERE key=?", ("agent_notice",))
+            except Exception:
+                pass
     db.set_setting(key, cur)
     return cur
 

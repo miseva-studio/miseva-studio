@@ -1,7 +1,7 @@
 import ipaddress, json, re
 from urllib.parse import urlparse
 import httpx
-from . import config as cfg, db
+from . import db
 
 
 class ToolUnsupported(RuntimeError):
@@ -46,55 +46,80 @@ def resolve_llm(provider_id=None, model=None):
     return p, m
 
 
-def _loopback_host(h) -> bool:
+def _is_internal_host(h) -> bool:
+    """本机 / 内网 / 非公网主机名或 IP。"""
     h = str(h or "").strip("[]").lower()
-    if h in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+    if not h:
+        return False
+    if h == "localhost" or h.endswith(".localhost") or h.endswith(".local") or h.endswith(".internal") \
+            or h.endswith(".lan") or h.endswith(".home") or h.endswith(".intranet"):
+        return True
+    if h in ("0.0.0.0", "::", "::1"):
+        return True
+    if h.startswith("127."):
         return True
     try:
         ip = ipaddress.ip_address(h)
-        return ip.is_loopback or ip.is_unspecified
+        return not ip.is_global
     except Exception:
         return False
 
 
 def is_local_url(url) -> bool:
-    """是否为本机 Local AI（默认 6010）的本地模型接口（本机写作 Qwen3-4B / 本机识图 / Qwen4 写作脑）。
-    这些本地模型禁止用于 AGENT 模式；其它接口（API 服务商 / 自定义地址）不受影响。"""
+    """是否为本机 / 内网 / 非公网地址（localhost、127.*、10.*、172.16-31.*、192.168.*、169.254.*、
+    ::1、fc00::/7、fe80::/10、.local / .internal 域名等）。AGENT 模式只能使用公网 API 模型，这些地址一律禁止。"""
     u = str(url or "").strip().lower()
     if not u:
         return False
     try:
         pr = urlparse(u)
         h = (pr.hostname or "").lower()
-        port = pr.port
     except Exception:
-        h, port = "", None
+        h = ""
     if not h:
-        h = "127.0.0.1" if "127.0.0.1" in u else ("localhost" if "localhost" in u else "")
-        m = re.search(r":(\d+)", u)
-        port = int(m.group(1)) if m else None
-    if not _loopback_host(h):
-        return False
-    try:
-        lp = int(cfg.LOCAL_AI_PORT)
-    except Exception:
-        lp = 6010
-    return port is not None and int(port) == lp
+        m = re.search(r"^(?:[a-z][a-z0-9+.-]*://)?([^/:?#]+)", u)
+        h = (m.group(1) if m else "").lower()
+    return _is_internal_host(h)
 
 
 def is_api_provider(p) -> bool:
-    """是否为 API（远程）服务商：非本机、非回环地址且填写了接口地址。"""
+    """是否为公网 API 服务商：非本机、非内网且填写了接口地址。"""
     return bool(p and str(p.get("base_url") or "").strip() and not is_local_url(p.get("base_url")))
 
 
 def resolve_agent_llm(provider_id=None, model=None):
-    """AGENT 模式专用解析：只能使用 API 模型，本机模型一律返回 (None, None)。"""
+    """AGENT 模式专用解析：只能使用公网 API 模型，本机 / 内网模型一律返回 (None, None)。"""
     p, m = resolve_llm(provider_id, model)
     if not p or not m:
         return None, None
     if not is_api_provider(p):
         return None, None
     return p, m
+
+
+def sanitize_agent_purpose():
+    """启动自检：历史 AGENT 配置若不是可用公网 API 模型则清空，并写 settings.agent_notice 供前端提示。"""
+    try:
+        purposes = db.get_setting("purposes", {}) or {}
+        if not isinstance(purposes, dict):
+            return None
+        ag = purposes.get("agent")
+        if not isinstance(ag, dict) or not str(ag.get("provider_id") or "").strip():
+            return None
+        p = get_provider(ag.get("provider_id"))
+        ok = bool(p and (p.get("kind") or "llm") == "llm" and is_api_provider(p) and str(ag.get("model") or "").strip())
+        if ok:
+            return None
+        old_name = (p or {}).get("name") or "未知服务商"
+        old_base = (p or {}).get("base_url") or ""
+        purposes["agent"] = {"provider_id": "", "model": ""}
+        db.set_setting("purposes", purposes)
+        notice = {"at": db.now(), "name": old_name, "base_url": old_base,
+                  "reason": "原 AGENT 配置不是可用的公网 API 模型（本机 / 内网 / 非文本接口），已自动清理"}
+        db.set_setting("agent_notice", notice)
+        return notice
+    except Exception:
+        return None
 
 
 def resolve_image(provider_id=None, model=None):

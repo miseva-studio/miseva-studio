@@ -194,10 +194,13 @@ def test_project_plan_expert_map_roundtrip(client):
     assert "bad" not in plan["expertMap"]
 
 
-def test_chat_stream_uses_skill_tools_end_to_end(client):
+def test_chat_stream_uses_skill_tools_end_to_end(client, monkeypatch):
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from app import db
+    from app import llm as llm_mod
+    # 该用例用本机 mock HTTP 服务验证工具调用；放开公网校验以模拟远程 API
+    monkeypatch.setattr(llm_mod, "is_local_url", lambda url: False)
     eid = _seed_skill_data()
     seen = []
 

@@ -239,7 +239,7 @@ def _agent_missing_msg():
     if pid:
         p = llm.get_provider(pid)
         if p and llm.is_local_url(p.get("base_url")):
-            return "AGENT 模式只能使用 API 模型，不能使用本机模型：请到「接口配置 → AGENT 模式通用接口」改选 API 服务商。"
+            return "AGENT 模式只能使用 API 模型，不能使用本机模型或内网地址：请到「接口配置 → AGENT 模式通用接口」改选公网 API 服务商。"
     return "还没有设置 AGENT 模式通用接口：请到「接口配置 → AGENT 模式通用接口」选择并保存 API 服务商，所有 Agent / 助手统一且只能调用 API 模型。"
 
 

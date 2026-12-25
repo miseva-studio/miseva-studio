@@ -266,7 +266,7 @@ export default function HomePromptCard(P) {
                     <span className="am-check">✓</span>
                   </div>
                 ) : <div className="am-empty">还没有设置 AGENT 模式通用接口，Agent 模式暂不可用。</div>}
-                <div className="am-foot">所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此 API 接口（不能使用本机模型）</div>
+                <div className="am-foot">所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此 API 接口（不能使用本机 / 内网模型）</div>
                 <button className="btn small primary" style={{ margin: '8px 10px' }} onClick={() => { setModelOpen(false); nav('settings') }}>去接口配置设置 →</button>
               </div>
             )}

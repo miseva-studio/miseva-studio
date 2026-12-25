@@ -843,7 +843,7 @@ async def polish(req: Request):
     if not provider or not model:
         raw_p = llm.get_provider(pp.get("provider_id"))
         if raw_p and llm.is_local_url(raw_p.get("base_url")):
-            raise HTTPException(400, "AGENT 模式只能使用 API 模型，不能使用本机模型：请到「接口配置 → AGENT 模式通用接口」改选 API 服务商")
+            raise HTTPException(400, "AGENT 模式只能使用 API 模型，不能使用本机模型或内网地址：请到「接口配置 → AGENT 模式通用接口」改选公网 API 服务商")
         raise HTTPException(400, "AGENT 模式通用接口未配置模型")
     _tid_pl = _llm_task(b.get("project_id") or "", "polish", "AI 润色：" + (name or text or kind).strip()[:26], {"kind": kind})
     guide = _POLISH_GUIDE.get(kind) or _POLISH_GUIDE["skill_desc"]

@@ -8,6 +8,9 @@ export default function ApiConfigWriter(P) {
     activeLlm, chatSel, setChatSel, llmP, modelOpts, providers, purposesSel, reloadProviders, reloadSettings, saveSetting,
     setPurposesSel, setSub, settings, writerOk, writerTest, setWriterTest, setMsg,
   } = P
+  /* 本机 / API 用途标签，避免写作与分镜里选错模型类型 */
+  const pTag = (p) => (!p ? '' : (isLocalProvider(p) ? '本机' : 'API'))
+  const pOpt = (p) => p ? `${p.name}（${pTag(p)}）` : ''
   return (
     <>
       <div className="ac-section">
@@ -43,7 +46,7 @@ export default function ApiConfigWriter(P) {
                   setChatSel(v); saveSetting('active_llm', v, '对话模型已更新')
                 }}>
                   <option value="">未选择</option>
-                  {providers.filter(p => p.kind !== 'image').map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {providers.filter(p => p.kind !== 'image').map(p => <option key={p.id} value={p.id}>{pOpt(p)}</option>)}
                 </select>
                 <select value={chatSel.model} onChange={e => {
                   const v = { ...chatSel, model: e.target.value }; setChatSel(v); saveSetting('active_llm', v, '对话模型已更新')
@@ -66,11 +69,13 @@ export default function ApiConfigWriter(P) {
       </div>
 
       <div className="ac-section">
-        <h3>按用途单独指定 <span className="hint">默认跟随本页接口；需要时单独改。</span></h3>
+        <h3>按用途单独指定 <span className="hint">默认跟随本页接口；需要时单独改（本机 / API 均可，AGENT 模式仅 API）。</span></h3>
         <div className="ac-purposes">
           {PURPOSES.map(([key, label]) => {
             const sel = purposesSel[key] || {}
-            const followLabel = `跟随默认 · 默认写作接口${llmP ? ' · ' + llmP.name : ''}`
+            const followLabel = `跟随默认 · 默认写作接口${llmP ? ' · ' + llmP.name + '（' + pTag(llmP) + '）' : ''}`
+            const selP = sel.provider_id ? providers.find(p => p.id === sel.provider_id) : null
+            const effP = selP || llmP
             const savePurpose = (v) => {
               const next = { ...(purposesSel || {}), [key]: v }
               setPurposesSel(next)
@@ -78,13 +83,13 @@ export default function ApiConfigWriter(P) {
             }
             return (
               <div className="ac-purpose" key={key}>
-                <label>{label}</label>
+                <label>{label} {effP && <span className={'ac-tag' + (isLocalProvider(effP) ? ' local' : '')}>{selP ? (isLocalProvider(selP) ? '本机模型' : 'API 模型') : ('跟随默认 · ' + pTag(effP))}</span>}</label>
                 <select value={sel.provider_id || ''} onChange={e => {
                   const p = providers.find(x => x.id === e.target.value)
                   savePurpose({ provider_id: e.target.value, model: p?.models?.[0] || '' })
                 }}>
                   <option value="">{followLabel}</option>
-                  {providers.filter(p => p.kind !== 'image' && p.id !== chatSel.provider_id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {providers.filter(p => p.kind !== 'image' && p.id !== chatSel.provider_id).map(p => <option key={p.id} value={p.id}>{pOpt(p)}</option>)}
                 </select>
                 {sel.provider_id && (
                   <select value={sel.model || ''} onChange={e => savePurpose({ ...sel, model: e.target.value })}>

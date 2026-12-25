@@ -11,6 +11,13 @@ export default function ApiConfigAgent(P) {
   const legacyLocal = !!(agentSel.provider_id && curProv && isLocalProvider(curProv))
   return (
     <>
+      {settings?.agent_notice?.name && (
+        <div className="ac-section">
+          <div style={{ border: '1px solid rgba(245,158,11,.45)', background: 'rgba(245,158,11,.08)', color: '#ffd9a3', borderRadius: 10, padding: '9px 11px', fontSize: 12.5, lineHeight: 1.6 }}>
+            ⚠ 启动自检：历史 AGENT 配置「{settings.agent_notice.name}」不是可用的公网 API 模型（本机 / 内网 / 非文本接口），已自动清理。请重新选择 API 服务商并保存。
+          </div>
+        </div>
+      )}
       <div className="ac-section">
         <div className="ac-default">
           <div>
@@ -23,9 +30,9 @@ export default function ApiConfigAgent(P) {
             <div className="ac-tags">
               <span className={'ac-status ' + (valid ? 'ok' : 'bad')}>{valid ? '● 已配置' : '● 未配置（所有 Agent 不可用）'}</span>
               <span>作用范围：首页 Agent、AI 对话、创作画布、项目系统短剧助手、短剧工作室剧本医生、分镜视频助手</span>
-              <span>仅支持 API 模型（不能使用本机模型）</span>
+              <span>仅支持公网 API 模型（不能使用本机 / 内网模型）</span>
             </div>
-            {legacyLocal && <div className="hint" style={{ color: '#f59e0b', marginTop: 6 }}>当前保存的是本机模型「{curProv.name}」，AGENT 模式已禁用本机模型，请改选 API 服务商。</div>}
+            {legacyLocal && <div className="hint" style={{ color: '#f59e0b', marginTop: 6 }}>当前保存的是本机 / 内网模型「{curProv.name}」，AGENT 模式已禁用本机 / 内网模型，请改选公网 API 服务商。</div>}}
           </div>
           <div className="row-gap" style={{ marginTop: 0 }}>
             <button className="btn" onClick={() => { reloadProviders(); setMsg('服务商列表已刷新') }}>刷新服务商</button>
@@ -64,7 +71,7 @@ export default function ApiConfigAgent(P) {
           </div>
         </div>
         <div className="hint" style={{ marginTop: 10 }}>
-          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口，且只能使用 API 模型（本机模型不可用于 AGENT）；未设置时这些功能不可用。需要新接口请先到「模型服务商与密钥」添加 API 服务商。<br />
+          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口，且只能使用公网 API 模型（本机 / localhost / 内网地址不可用于 AGENT）；未设置时这些功能不可用。需要新接口请先到「模型服务商与密钥」添加 API 服务商。<br />
           分镜拆解（一键解析剧本）不属于 Agent 模式，仍使用「写作与分镜 → 分镜拆解」设置。
         </div>
         {msg && <div className="ac-msg">{msg}</div>}

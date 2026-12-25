@@ -78,7 +78,7 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
   const save = async (makeActive) => {
     if (!form.base_url) { setMsg('请填写接口地址'); return }
     if ((form.base_url || '').includes('{WorkspaceId}')) { setMsg('请把接口地址里的 {WorkspaceId} 替换为阿里云百炼业务空间 ID'); return }
-    if ((mode === 'agent' || makeActive === 'agent') && !isApiProvider(form)) { setMsg('AGENT 模式只能使用 API 模型，不能使用本机模型，请填写 API 接口地址'); return }
+    if ((mode === 'agent' || makeActive === 'agent') && !isApiProvider(form)) { setMsg('AGENT 模式只能使用 API 模型，不能使用本机模型或内网地址，请填写公网 API 接口地址'); return }
     const name = form.name.trim() || form.base_url
     const models = Array.from(new Set([form.model, ...(form.models || [])].map(s => (s || '').trim()).filter(Boolean)))
     setBusy('save')

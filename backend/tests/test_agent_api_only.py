@@ -2,30 +2,32 @@
 import json
 
 
-API_ID, LOCAL_ID, IMG_ID = "pv_agent_api", "pv_agent_local", "pv_agent_img"
+API_ID, LOCAL_ID, IMG_ID, PRIV_ID = "pv_agent_api", "pv_agent_local", "pv_agent_img", "pv_agent_priv"
 
 
 def _setup():
     from app import db
-    orig = {k: db.get_setting(k, None) for k in ("purposes", "backup_llm")}
-    for pid in (API_ID, LOCAL_ID, IMG_ID):
+    orig = {k: db.get_setting(k, None) for k in ("purposes", "backup_llm", "agent_notice")}
+    for pid in (API_ID, LOCAL_ID, IMG_ID, PRIV_ID):
         db.execute("DELETE FROM providers WHERE id=?", (pid,))
     t = db.now()
     rows = [
         (API_ID, "测试 API 模型", "llm", "https://api.example.com/v1", db.enc_secret("sk-test"), json.dumps(["deepseek-flash"]), 1, t, "", "ok", t),
         (LOCAL_ID, "本机测试模型", "llm", "http://127.0.0.1:6010/v1", db.enc_secret("local"), json.dumps(["qwen3-4b"]), 1, t + 1, "", "ok", t + 1),
         (IMG_ID, "测试图片模型", "image", "https://api.example.com/v1", db.enc_secret("sk-img"), json.dumps(["img-1"]), 1, t + 2, "", "ok", t + 2),
+        (PRIV_ID, "内网测试模型", "llm", "http://192.168.1.20:11434/v1", db.enc_secret("k"), json.dumps(["llama3"]), 1, t + 3, "", "ok", t + 3),
     ]
     for r in rows:
         db.execute("INSERT OR REPLACE INTO providers(id,name,kind,base_url,api_key,models,enabled,created_at,thinking,test_ok,test_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)", r)
     db.set_setting("purposes", {"agent": {"provider_id": "", "model": ""}})
     db.set_setting("backup_llm", {"provider_id": "", "model": "", "enabled": False})
+    db.execute("DELETE FROM settings WHERE key=?", ("agent_notice",))
     return orig
 
 
 def _restore(orig):
     from app import db
-    for pid in (API_ID, LOCAL_ID, IMG_ID):
+    for pid in (API_ID, LOCAL_ID, IMG_ID, PRIV_ID):
         db.execute("DELETE FROM providers WHERE id=?", (pid,))
     for k, v in orig.items():
         if v is None:
@@ -41,7 +43,14 @@ def test_agent_llm_helpers_only_allow_api(client):
         assert llm.is_local_url("http://127.0.0.1:6010/v1") is True
         assert llm.is_local_url("http://localhost:6010/v1") is True
         assert llm.is_local_url("http://[::1]:6010/v1") is True
+        # 严格模式：任意 localhost / 回环 / 内网 IP 都禁止作为 AGENT
+        assert llm.is_local_url("http://localhost:11434/v1") is True
+        assert llm.is_local_url("http://127.0.0.1:8080/v1") is True
+        assert llm.is_local_url("http://10.0.0.5:8000/v1") is True
+        assert llm.is_local_url("http://172.16.0.9:8000/v1") is True
+        assert llm.is_local_url("http://192.168.1.20:11434/v1") is True
         assert llm.is_local_url("https://api.deepseek.com/v1") is False
+        assert llm.is_local_url("http://[::1]:11434/v1") is True
 
         # 本机模型：普通写作解析仍可用，但 AGENT 专用解析拒绝
         lp, lm = llm.resolve_llm(LOCAL_ID, "qwen3-4b")
@@ -77,6 +86,10 @@ def test_agent_settings_reject_local_and_accept_api(client):
         # 非文本模型 → 400
         r = client.post("/api/settings/purposes", json={"agent": {"provider_id": IMG_ID, "model": "img-1"}})
         assert r.status_code == 400
+        # 内网 IP 服务商 → 400
+        r = client.post("/api/settings/purposes", json={"agent": {"provider_id": PRIV_ID, "model": "llama3"}})
+        assert r.status_code == 400
+        assert "API 模型" in r.json().get("detail", "")
         # 缺少模型 → 400
         r = client.post("/api/settings/purposes", json={"agent": {"provider_id": API_ID, "model": ""}})
         assert r.status_code == 400
@@ -114,5 +127,31 @@ def test_agent_chat_and_polish_block_local(client):
         db.set_setting("purposes", {"agent": {"provider_id": API_ID, "model": "deepseek-flash"}})
         p, m = chat_mod._agent_llm()
         assert p and p["id"] == API_ID and m == "deepseek-flash"
+    finally:
+        _restore(orig)
+
+
+def test_startup_sanitizes_legacy_agent_config(client):
+    from app import db, llm
+    orig = _setup()
+    try:
+        # 模拟历史遗留：AGENT 指向内网模型
+        db.set_setting("purposes", {"agent": {"provider_id": PRIV_ID, "model": "llama3"}})
+        db.execute("DELETE FROM settings WHERE key=?", ("agent_notice",))
+        notice = llm.sanitize_agent_purpose()
+        assert notice and notice["name"] == "内网测试模型"
+        assert (db.get_setting("purposes", {}) or {}).get("agent", {}).get("provider_id", "") == ""
+        st = client.get("/api/settings").json()
+        assert st["agent_notice"]["name"] == "内网测试模型"
+
+        # 重新保存合法的 API 配置后清除提示
+        r = client.post("/api/settings/purposes", json={"agent": {"provider_id": API_ID, "model": "deepseek-flash"}})
+        assert r.status_code == 200
+        st2 = client.get("/api/settings").json()
+        assert not (st2.get("agent_notice") or {}).get("name")
+
+        # 合法 API 配置不会被启动自检清理
+        assert llm.sanitize_agent_purpose() is None
+        assert (db.get_setting("purposes", {}) or {}).get("agent", {}).get("provider_id") == API_ID
     finally:
         _restore(orig)
