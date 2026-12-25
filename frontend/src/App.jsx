@@ -58,9 +58,6 @@ const TOOLS = [
 
 export default function App() {
   const { view, query } = useRoute()
-  const [gate, setGate] = useState('checking')
-  const [gatePw, setGatePw] = useState('')
-  const [gateErr, setGateErr] = useState('')
   const [projects, setProjects] = useState([])
   const [pid, setPid] = useState(localStorage.getItem('aistudio_pid') || '')
   const [tasks, setTasks] = useState([])
@@ -152,14 +149,6 @@ export default function App() {
 
   useEffect(() => { loadProjects(); loadSettings() }, [])
   useEffect(() => {
-    const check = () => fetch('/api/access/status').then(r => r.json()).then(d => setGate(!!(d.enabled && !d.authed))).catch(() => setGate(false))
-    check()
-    const onUnauth = () => setGate(true)
-    window.addEventListener('aistudio-unauthorized', onUnauth)
-    return () => window.removeEventListener('aistudio-unauthorized', onUnauth)
-  }, [])
-  useEffect(() => {
-    if (gate !== false) return
     loadTasks()
     const fast = setInterval(() => { if (!sseRef.current) loadTasks() }, 2500)
     const slow = setInterval(() => { if (sseRef.current) loadTasks() }, 20000)
@@ -388,33 +377,6 @@ export default function App() {
     return () => document.removeEventListener('mousedown', h)
   }, [verOpen])
 
-  if (gate === 'checking') return <div className="gate-page"><div className="gate-box"><div className="gate-name">{appName}</div><div className="gate-sub">正在检查访问口令…</div></div></div>
-  if (gate === true) return (
-    <div className="gate-page">
-      <div className="gate-box">
-        <div className="gate-name">{appName}</div>
-        <div className="gate-sub">请输入访问口令</div>
-        <input className="gate-input" type="password" autoFocus value={gatePw} placeholder="访问口令"
-          onChange={e => setGatePw(e.target.value)}
-          onKeyDown={async e => {
-            if (e.key !== 'Enter') return
-            try {
-              const r = await fetch('/api/access/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: gatePw }) })
-              if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || '口令不正确') }
-              setGateErr(''); setGate(false)
-            } catch (err) { setGateErr(err.message || '口令不正确') }
-          }} />
-        {gateErr && <div className="gate-err">{gateErr}</div>}
-        <button className="gate-btn" onClick={async () => {
-          try {
-            const r = await fetch('/api/access/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: gatePw }) })
-            if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || '口令不正确') }
-            setGateErr(''); setGate(false)
-          } catch (err) { setGateErr(err.message || '口令不正确') }
-        }}>进入</button>
-      </div>
-    </div>
-  )
   return (
     <div className="app">
       <aside className={'sidebar' + (collapsed && !mobileNav ? ' collapsed' : '') + (mobileNav ? ' mobile-open' : '')}>

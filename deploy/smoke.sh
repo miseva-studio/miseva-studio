@@ -18,7 +18,6 @@ chk() {
   if [ "$code" = "$want" ]; then echo "PASS  $name ($code)"; else echo "FAIL  $name (got $code want $want)"; fail=1; fi
 }
 chk "health" "/api/health" "200"
-chk "access status" "/api/access/status" "200"
 chk "settings" "/api/settings" "200"
 chk "providers" "/api/providers" "200"
 chk "projects" "/api/projects" "200"
@@ -26,7 +25,7 @@ chk "tasks" "/api/tasks" "200"
 chk "system status" "/api/system/status" "200"
 chk "workflows" "/api/workflows" "200"
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$BASE/api/not-exist")
-if [ "$code" = "404" ] || [ "$code" = "401" ]; then echo "PASS  unknown api ($code)"; else echo "FAIL  unknown api ($code)"; fail=1; fi
+if [ "$code" = "404" ]; then echo "PASS  unknown api ($code)"; else echo "FAIL  unknown api ($code)"; fail=1; fi
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$BASE/")
 if [ "$code" = "200" ]; then echo "PASS  index"; else echo "FAIL  index ($code)"; fail=1; fi
 exit $fail

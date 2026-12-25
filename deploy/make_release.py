@@ -7,12 +7,11 @@
 
 可选：
   --title "标题"              清单标题（默认「觅映 Miseva <version>」）
-  --access-password <口令>     把访问口令随包写入 deploy/access_password.txt（首次启动自动启用，已有口令的实例不会被覆盖）
   --with-workflows            同时打包 workflows/workflow-pack（体积较大，默认不打包）
   --source /opt/aistudio      源目录（默认 /opt/aistudio）
 
 产物：
-  <out>/aistudio-<version>.tgz    解压到 /opt/aistudio（不含 data/、logs/，升级不覆盖数据库/素材/口令配置）
+  <out>/aistudio-<version>.tgz    解压到 /opt/aistudio（不含 data/、logs/，升级不覆盖数据库/素材）
   <out>/update-manifest.json      供「接口配置 → 应用与更新 → 检查更新」读取
 """
 import argparse
@@ -25,7 +24,7 @@ import tarfile
 import time
 
 SKIP_DIRS = {"__pycache__", ".pytest_cache", ".git", "node_modules"}
-SKIP_FILES = {".DS_Store", "access_password.txt"}  # 口令文件单独按参数处理
+SKIP_FILES = {".DS_Store"}
 
 # (相对目录, 顶层文件名通配符或 None=递归全部)
 INCLUDE = [
@@ -68,7 +67,7 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def build(source, out_dir, version, title="", notes="", base_url="", access_password="", with_workflows=False, write_version=True):
+def build(source, out_dir, version, title="", notes="", base_url="", with_workflows=False, write_version=True):
     source = os.path.abspath(source)
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
@@ -84,14 +83,6 @@ def build(source, out_dir, version, title="", notes="", base_url="", access_pass
     with tarfile.open(tmp, "w:gz") as tf:
         for rel in entries:
             tf.add(os.path.join(source, rel), arcname=rel, recursive=False)
-        if access_password:
-            data = (access_password.strip() + "\n").encode("utf-8")
-            info = tarfile.TarInfo("deploy/access_password.txt")
-            info.size = len(data)
-            info.mode = 0o600
-            info.mtime = int(time.time())
-            import io
-            tf.addfile(info, io.BytesIO(data))
     os.replace(tmp, pkg)
     sha = _sha256(pkg)
     manifest = {
@@ -123,11 +114,10 @@ def main(argv=None):
     ap.add_argument("--base-url", default="")
     ap.add_argument("--out", default="/opt/aistudio/release")
     ap.add_argument("--source", default="/opt/aistudio")
-    ap.add_argument("--access-password", default="")
     ap.add_argument("--with-workflows", action="store_true")
     ap.add_argument("--no-write-version", action="store_true", help="不写回 source/VERSION（测试或外部已管理版本时用）")
     a = ap.parse_args(argv)
-    r = build(a.source, a.out, a.version, a.title, a.notes, a.base_url, a.access_password, a.with_workflows, not a.no_write_version)
+    r = build(a.source, a.out, a.version, a.title, a.notes, a.base_url, a.with_workflows, not a.no_write_version)
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0
 

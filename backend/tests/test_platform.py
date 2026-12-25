@@ -32,25 +32,6 @@ def test_request_id_header(client):
     assert len(r2.headers.get("X-Request-Id") or "") == 8
 
 
-def test_access_bootstrap_and_cleanup(client, monkeypatch):
-    from app import db, main
-    db.set_setting("access", {"enabled": False, "pw_salt": "", "pw_hash": "", "token_secret": ""})
-    monkeypatch.setenv("AISTUDIO_ACCESS_PASSWORD", "img-pw-7788")
-    try:
-        assert main._access_bootstrap() is True
-        assert client.get("/api/access/status").json()["enabled"] is True
-        client.cookies.clear()
-        assert client.post("/api/access/login", json={"password": "img-pw-7788"}).status_code == 200
-        # 已配置口令后，再次启动不会被镜像文件/环境变量覆盖
-        monkeypatch.setenv("AISTUDIO_ACCESS_PASSWORD", "other-pw")
-        assert main._access_bootstrap() is False
-        client.cookies.clear()
-        assert client.post("/api/access/login", json={"password": "img-pw-7788"}).status_code == 200
-    finally:
-        db.set_setting("access", {"enabled": False, "pw_salt": "", "pw_hash": "", "token_secret": ""})
-        client.cookies.clear()
-
-
 def test_video_settings_roundtrip(client):
     s = client.get("/api/settings").json()
     assert s["video"]["interp"] == "off" and s["video"]["interp_x"] == 2
@@ -80,14 +61,12 @@ def test_make_release_manifest(tmp_path):
     script = os.path.join(os.environ.get("AISTUDIO_HOME", "/opt/aistudio"), "deploy", "make_release.py")
     r = subprocess.run([sys.executable, script, "--version", "9.9.9", "--notes", "n1",
                         "--base-url", "https://example.com/rel/", "--out", str(out),
-                        "--access-password", "pw-x", "--no-write-version"], capture_output=True, text=True)
+                        "--no-write-version"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     m = json.loads((out / "update-manifest.json").read_text(encoding="utf-8"))
     assert m["version"] == "9.9.9" and m["title"] == "觅映 Miseva 9.9.9"
     assert m["url"] == "https://example.com/rel/aistudio-9.9.9.tgz" and len(m["sha256"]) == 64
     with tarfile.open(out / "aistudio-9.9.9.tgz") as tf:
         names = tf.getnames()
-        assert "backend/app/main.py" in names and "deploy/access_password.txt" in names
-        assert "frontend/dist/index.html" in names
+        assert "backend/app/main.py" in names and "frontend/dist/index.html" in names
         assert not any(n.startswith("data/") or "__pycache__" in n for n in names)
-        assert tf.extractfile("deploy/access_password.txt").read().decode().strip() == "pw-x"

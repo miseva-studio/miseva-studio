@@ -1,7 +1,6 @@
 export async function req(url, opts = {}) {
   const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts })
   if (!r.ok) {
-    if (r.status === 401) { try { window.dispatchEvent(new Event('aistudio-unauthorized')) } catch (e) {} }
     let msg = r.statusText
     try { const j = await r.json(); msg = j.detail || JSON.stringify(j) } catch (e) {}
     throw new Error(msg)
@@ -16,7 +15,6 @@ export const del = (url) => req(url, { method: 'DELETE' })
 export async function streamChat(body, onEvent) {
   const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   if (!r.ok) {
-    if (r.status === 401) { try { window.dispatchEvent(new Event('aistudio-unauthorized')) } catch (e) {} }
     throw new Error('请求失败: ' + r.status)
   }
   const reader = r.body.getReader()

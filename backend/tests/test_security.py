@@ -11,27 +11,6 @@ def test_secret_roundtrip():
     assert db.mask_key("sk-test-123456") == "sk-***3456"
 
 
-def test_access_gate_flow(client):
-    r = client.get("/api/access/status")
-    assert r.status_code == 200 and r.json()["enabled"] is False
-
-    r = client.post("/api/access/set", json={"enabled": True, "password": "pw-123456"})
-    assert r.status_code == 200 and r.json()["enabled"] is True
-
-    client.cookies.clear()
-    assert client.get("/api/projects").status_code == 401
-    assert client.post("/api/access/login", json={"password": "wrong"}).status_code == 401
-
-    r = client.post("/api/access/login", json={"password": "pw-123456"})
-    assert r.status_code == 200
-    assert client.get("/api/projects").status_code == 200
-
-    r = client.post("/api/access/set", json={"enabled": False})
-    assert r.status_code == 200 and r.json()["enabled"] is False
-    client.cookies.clear()
-    assert client.get("/api/projects").status_code == 200
-
-
 def test_provider_key_encrypted_at_rest(client):
     r = client.post("/api/providers", json={"name": "TestProv", "base_url": "https://example.com/v1", "api_key": "sk-plain-9999", "models": ["m1"]})
     assert r.status_code == 200

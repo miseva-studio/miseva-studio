@@ -1,8 +1,8 @@
-import asyncio, base64, glob, hashlib, hmac, json, logging, os, re, secrets, sqlite3, subprocess, threading, time, uuid
+import asyncio, base64, glob, json, logging, os, re, sqlite3, subprocess, threading, time, uuid
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response, UploadFile, File
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -52,101 +52,6 @@ async def _req_log(request: Request, call_next):
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
-# ---------------- 访问口令（访问控制） ----------------
-def _access_cfg():
-    return db.get_setting("access", {}) or {}
-
-
-def _pw_hash(pw, salt):
-    return hashlib.pbkdf2_hmac("sha256", (pw or "").encode("utf-8"), bytes.fromhex(salt or "00"), 120000).hex()
-
-
-def _access_token(secret):
-    return hmac.new((secret or "").encode("utf-8"), b"aistudio-access-v1", hashlib.sha256).hexdigest()
-
-
-@app.middleware("http")
-async def _access_guard(request: Request, call_next):
-    try:
-        path = request.url.path
-        if path.startswith("/api/") and not path.startswith("/api/access/") and path != "/api/health":
-            cfg = _access_cfg()
-            if cfg.get("enabled"):
-                tok = request.cookies.get("as_token") or ""
-                if not hmac.compare_digest(tok, _access_token(cfg.get("token_secret") or "")):
-                    return JSONResponse({"detail": "需要访问口令"}, status_code=401)
-    except Exception:
-        pass
-    return await call_next(request)
-
-
-@app.get("/api/access/status")
-def access_status(request: Request):
-    cfg = _access_cfg()
-    if not cfg.get("enabled"):
-        return {"enabled": False, "authed": True}
-    tok = request.cookies.get("as_token") or ""
-    return {"enabled": True, "authed": hmac.compare_digest(tok, _access_token(cfg.get("token_secret") or ""))}
-
-
-@app.post("/api/access/login")
-async def access_login(req: Request, response: Response):
-    b = await req.json()
-    cfg = _access_cfg()
-    if not cfg.get("enabled"):
-        return {"ok": True}
-    want = cfg.get("pw_hash") or ""
-    if not want or not hmac.compare_digest(_pw_hash(b.get("password") or "", cfg.get("pw_salt") or ""), want):
-        raise HTTPException(401, "访问口令不正确")
-    response.set_cookie("as_token", _access_token(cfg.get("token_secret") or ""), max_age=30 * 86400, httponly=True, samesite="lax")
-    return {"ok": True}
-
-
-@app.post("/api/access/logout")
-def access_logout(response: Response):
-    response.delete_cookie("as_token")
-    return {"ok": True}
-
-
-def _access_bootstrap():
-    """访问口令随镜像分发：首次启动且尚未配置口令时，按环境变量 / 镜像文件初始化。"""
-    cfg = _access_cfg()
-    if cfg.get("pw_hash"):
-        return False
-    pw = (os.environ.get("AISTUDIO_ACCESS_PASSWORD") or "").strip()
-    if not pw:
-        for p in (os.path.join(cfg.APP_DIR, "deploy", "access_password.txt"), os.path.join(db.DATA_DIR, "access_password.txt")):
-            try:
-                if os.path.isfile(p):
-                    pw = open(p, encoding="utf-8").read().strip()
-                    if pw:
-                        break
-            except Exception:
-                pass
-    if not pw and (os.environ.get("AISTUDIO_ACCESS_AUTO") or "").lower() in ("1", "true", "yes"):
-        pw = secrets.token_urlsafe(9)
-        try:
-            os.makedirs(db.DATA_DIR, exist_ok=True)
-            p = os.path.join(db.DATA_DIR, "access_password.txt")
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(pw + "\n")
-            LOG.info("access password generated", extra={"file": p})
-        except Exception as ex:
-            LOG.warning("access password file write failed: %s", str(ex)[:120])
-    if not pw:
-        return False
-    salt = secrets.token_hex(16)
-    cfg["pw_salt"] = salt
-    cfg["pw_hash"] = _pw_hash(pw, salt)
-    cfg["enabled"] = True
-    if not cfg.get("token_secret"):
-        cfg["token_secret"] = secrets.token_hex(32)
-    db.set_setting("access", cfg)
-    LOG.info("access bootstrapped from image config", extra={"enabled": True})
-    return True
-
-
 def _apply_image_defaults():
     """镜像内置的版本号 / 更新源（环境变量），用于发布构建与更新检查。"""
     a = db.get_setting("app", {}) or {}
@@ -161,33 +66,6 @@ def _apply_image_defaults():
         changed = True
     if changed:
         db.set_setting("app", a)
-
-
-@app.post("/api/access/set")
-async def access_set(req: Request, response: Response):
-    b = await req.json()
-    cfg = _access_cfg()
-    if cfg.get("enabled"):
-        tok = req.cookies.get("as_token") or ""
-        if not hmac.compare_digest(tok, _access_token(cfg.get("token_secret") or "")):
-            raise HTTPException(401, "需要先登录")
-    enabled = bool(b.get("enabled"))
-    pw = (b.get("password") or "").strip()
-    if enabled and not pw and not cfg.get("pw_hash"):
-        raise HTTPException(400, "请设置访问口令")
-    if pw:
-        salt = secrets.token_hex(16)
-        cfg["pw_salt"] = salt
-        cfg["pw_hash"] = _pw_hash(pw, salt)
-    cfg["enabled"] = enabled
-    if not cfg.get("token_secret"):
-        cfg["token_secret"] = secrets.token_hex(32)
-    db.set_setting("access", cfg)
-    if enabled:
-        response.set_cookie("as_token", _access_token(cfg["token_secret"]), max_age=30 * 86400, httponly=True, samesite="lax")
-    else:
-        response.delete_cookie("as_token")
-    return {"ok": True, "enabled": enabled}
 
 
 # ---------------- 数据库自动备份（启动时 + 每 24h，保留最近 7 份） ----------------
@@ -232,10 +110,6 @@ async def _startup():
         _apply_image_defaults()
     except Exception:
         pass
-    try:
-        _access_bootstrap()
-    except Exception:
-        LOG.exception("access bootstrap failed")
     try:
         providers_router.ensure_local_providers()
     except Exception:

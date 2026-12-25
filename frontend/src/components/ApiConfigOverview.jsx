@@ -1,9 +1,9 @@
 import React from 'react'
 import { get, post } from '../api.js'
 
-/* 接口配置 · 01 总览：系统状态卡片 / 访问口令 / 本机能力 / 能力一览 */
+/* 接口配置 · 01 总览：系统状态卡片 / 本机能力 / 能力一览 */
 export default function ApiConfigOverview(P) {
-  const { access, setAccess, comfyOn, localAi, setLocalAi, must, mustOk, msg, setMsg, setSub, sys, wfs, abilities } = P
+  const { comfyOn, localAi, setLocalAi, must, mustOk, msg, setMsg, setSub, sys, wfs, abilities } = P
   return (
     <>
       <div className="ac-cards">
@@ -12,26 +12,6 @@ export default function ApiConfigOverview(P) {
         <div className="ac-card"><div className="ac-card-t">☰ 队列</div><div className="ac-card-v">{sys?.queue?.running ?? 0} 运行 · {sys?.queue?.pending ?? 0} 排队</div></div>
         <div className="ac-card"><div className="ac-card-t">▤ 本机组件</div><div className="ac-card-v">{comfyOn ? 3 : 2} / 3</div><div className="hint">工作台 · ComfyUI · 学术加速</div></div>
         <div className="ac-card"><div className="ac-card-t">🧬 工作流</div><div className="ac-card-v">{wfs.filter(w => w.runnable).length} / {wfs.length} 可用</div></div>
-      </div>
-
-      <div className="ac-section">
-        <h3>访问口令与安全 <span className="hint">开启后所有接口需先登录口令；模型服务商 API Key 已用 Fernet 加密存库（密钥在 data/.enc_key，请勿泄露该文件）</span></h3>
-        <div className="ac-actions" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          <input type="password" placeholder={access.enabled ? '输入新口令（留空保持原口令）' : '设置访问口令'} value={access.password || ''}
-            onChange={e => setAccess(a => ({ ...a, password: e.target.value }))} style={{ width: 220 }} />
-          <button className="btn" onClick={async () => {
-            try {
-              await post('/api/access/set', { enabled: true, password: access.password || '' })
-              setAccess(a => ({ ...a, enabled: true, password: '' }))
-              setMsg('访问口令已开启，当前浏览器已自动登录')
-            } catch (e) { setMsg('设置失败：' + (e.message || e)) }
-          }}>开启 / 修改口令</button>
-          {access.enabled && <button className="btn" onClick={async () => {
-            try { await post('/api/access/set', { enabled: false }); setAccess(a => ({ ...a, enabled: false })); setMsg('访问口令已关闭') }
-            catch (e) { setMsg('关闭失败：' + (e.message || e)) }
-          }}>关闭口令</button>}
-          <span className="hint">{access.enabled ? '当前：已开启' : '当前：未开启（公网可直接访问）'}</span>
-        </div>
       </div>
 
       <div className="ac-section">

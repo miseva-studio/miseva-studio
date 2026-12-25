@@ -66,7 +66,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
 
   const cfg = useApiConfig({ settings, reloadSettings })
   const {
-    access, setAccess, providers, reloadProviders, sys, loadSys, wfs, upd, setUpd, msg, setMsg,
+    providers, reloadProviders, sys, loadSys, wfs, upd, setUpd, msg, setMsg,
     comfy, setComfy, localUrl, setLocalUrl, app, imgSel, setImgSel, chatSel, setChatSel, purposesSel, setPurposesSel,
     agentSel, setAgentSel, rulesSel, setRulesSel, presetForm, setPresetForm, selfCheck, localAi, setLocalAi,
     videoIf, setVideoIf, videoWf, setVideoWf, videoInterp, setVideoInterp, videoInterpX, setVideoInterpX,
@@ -103,7 +103,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         </header>
 
         {sub === 'overview' && (
-          <ApiConfigOverview {...{ access, setAccess, comfyOn, localAi, setLocalAi, must, mustOk, msg, setMsg, setSub, sys, wfs, abilities }} />
+          <ApiConfigOverview {...{ comfyOn, localAi, setLocalAi, must, mustOk, msg, setMsg, setSub, sys, wfs, abilities }} />
         )}
         {sub === 'services' && <ServicesRegistry onGoto={(t) => { setSub(t); setMsg('') }} />}
         {sub === 'writer' && (

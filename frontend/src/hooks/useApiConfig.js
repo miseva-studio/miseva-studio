@@ -4,15 +4,12 @@ import { isLocalProvider } from '../providerUtil.js'
 
 /* 接口配置页的数据与状态：服务商 / 系统状态 / 工作流 / 各项设置副本 / 规则 / 自检 */
 export default function useApiConfig({ settings, reloadSettings }) {
-  const [access, setAccess] = useState({ enabled: false, password: '', authed: true })
   const [providers, setProviders] = useState([])
   const [sys, setSys] = useState(null)
   const [wfs, setWfs] = useState([])
   const [upd, setUpd] = useState(null)
   const [msg, setMsg] = useState('')
   const [writerTest, setWriterTest] = useState('')
-
-  useEffect(() => { get('/api/access/status').then(r => setAccess(a => ({ ...a, enabled: !!(r && r.enabled), authed: !!(r && r.authed) }))).catch(() => {}) }, [])
 
   // 可编辑的本地配置副本
   const [comfy, setComfy] = useState(null)
@@ -178,7 +175,7 @@ export default function useApiConfig({ settings, reloadSettings }) {
   const modelOpts = (pid) => providers.find(p => p.id === pid)?.models || []
 
   return {
-    access, setAccess, providers, setProviders, reloadProviders, sys, loadSys, wfs, upd, setUpd, msg, setMsg,
+    providers, setProviders, reloadProviders, sys, loadSys, wfs, upd, setUpd, msg, setMsg,
     comfy, setComfy, localUrl, setLocalUrl, app, setApp, imgSel, setImgSel, chatSel, setChatSel, sbSel, setSbSel,
     purposesSel, setPurposesSel, agentSel, setAgentSel, rulesSel, setRulesSel, presetForm, setPresetForm,
     selfCheck, setSelfCheck, localAi, setLocalAi, videoIf, setVideoIf, videoWf, setVideoWf, videoInterp, setVideoInterp,

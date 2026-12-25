@@ -143,7 +143,6 @@ DEFAULT_SETTINGS = {
                "lora": "", "lora_strength": 1.0,
                "steps": 30, "cfg": 3.0, "sampler": "euler", "scheduler": "simple", "checkpoint": ""},
     "network": {"academic": True, "hf_endpoint": "https://hf-mirror.com", "github_proxy": "https://gh-proxy.com/"},
-    "access": {"enabled": False, "pw_salt": "", "pw_hash": "", "token_secret": ""},
     "video": {"iface": "local", "backup": "", "fail_switch": True, "wf": "", "interp": "off", "interp_x": 2},
 }
 
