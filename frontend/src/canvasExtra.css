@@ -1510,3 +1510,15 @@ body.light .sk-empty-fetch:hover { background: #e0e7ff; color: #1e1b4b; }
 /* 画布首页创作条：展开时允许向上弹层溢出，避免被 .cvs-tools 的 overflow:hidden / max-height 裁掉 */
 .cvs-composer.open .cvs-tools { overflow: visible; }
 .cvs-composer.open .cvs-menu { z-index: 240; }
+/* 鼠标从按钮移到上方菜单时跨过 8px 间隙不触发收起 */
+.cvs-pop-wrap:has(.cvs-menu)::after { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
+/* 画布首页技能菜单：来自专家SKILL 的技能列表 */
+.cvs-menu-sk { min-width: 240px; }
+.cvs-mi-sk { justify-content: space-between; gap: 8px; max-width: 340px; }
+.cvs-mi-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cvs-mi-tag { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(76, 141, 255, .16); color: #8fc4ff; border: 1px solid rgba(76, 141, 255, .35); flex: none; }
+body.light .cvs-mi-tag { background: #e8effd; color: #2563eb; border-color: #bfdbfe; }
+.cvs-mi.cvs-mi-empty { flex-direction: column; align-items: flex-start; white-space: normal; gap: 4px; cursor: default; max-width: 240px; line-height: 1.5; }
+.cvs-link { color: #38bdf8; cursor: pointer; font-size: 12px; }
+.cvs-link:hover { text-decoration: underline; }
+body.light .cvs-link { color: #2563eb; }

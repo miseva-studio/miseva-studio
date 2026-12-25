@@ -11,7 +11,7 @@ export default function CanvasHome(P) {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [view])
-  const { Arrow, FEATURES, SKILLS, assets, canvases, curAgent, delCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, renameCanvas, send, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef } = P
+  const { Arrow, FEATURES, expertSkills, loadCanvasSkills, skillsBusy, skillsErr, assets, canvases, curAgent, delCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, renameCanvas, send, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef } = P
   const [renaming, setRenaming] = useState(null)
   const [renameText, setRenameText] = useState('')
   const mine = Array.isArray(canvases) ? canvases.slice().sort((a, b) => (b.at || 0) - (a.at || 0)) : []
@@ -73,7 +73,7 @@ export default function CanvasHome(P) {
                 }} />
               <button className="cvs-send small" disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><Arrow /></button>
             </div>
-            <div className="cvs-tools">
+            <div className="cvs-tools" onMouseLeave={() => { if (menu) setMenu(null) }}>
                 <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onPick(e.target.files); e.target.value = '' }} />
                 <button className="cvs-tool" title="添加参考图" onClick={() => fileRef.current?.click()}>＋</button>
                 <div className="cvs-pop-wrap">
@@ -88,13 +88,25 @@ export default function CanvasHome(P) {
                   )}
                 </div>
                 <div className="cvs-pop-wrap">
-                  <button className={'cvs-tool' + (menu === 'skill' ? ' on' : '')} onClick={() => setMenu(menu === 'skill' ? null : 'skill')}>✂ 技能</button>
+                  <button className={'cvs-tool' + (menu === 'skill' ? ' on' : '')} onClick={() => { const next = menu === 'skill' ? null : 'skill'; setMenu(next); if (next && loadCanvasSkills) loadCanvasSkills() }}>✂ 技能</button>
                   {menu === 'skill' && (
-                    <div className="cvs-menu">
-                      <div className="cvs-menu-t">技能</div>
-                      {SKILLS.map(([label, ins]) => (
-                        <div key={label} className="cvs-mi" onClick={() => insertText(ins)}>{label}</div>
+                    <div className="cvs-menu cvs-menu-sk">
+                      <div className="cvs-menu-t">专家技能（来自 专家SKILL）</div>
+                      {(expertSkills || []).map(s => (
+                        <div key={s.id} className="cvs-mi cvs-mi-sk" title={s.desc || ''} onClick={() => {
+                          try { if (s.expert_id) localStorage.setItem('aistudio_chat_expert', s.expert_id) } catch (e) {}
+                          insertText(s.text)
+                        }}>
+                          <span className="cvs-mi-name">{s.ic} {s.name}</span>
+                          {s.expert_name && <em className="cvs-mi-tag">{s.expert_name}</em>}
+                        </div>
                       ))}
+                      {!(expertSkills || []).length && (skillsBusy
+                        ? <div className="cvs-mi dim">正在读取专家技能…</div>
+                        : <div className="cvs-mi dim cvs-mi-empty">
+                            <span>{skillsErr || '还没有专家技能'}</span>
+                            <a className="cvs-link" onClick={() => { setMenu(null); location.hash = '#/skillpack' }}>去专家SKILL添加 →</a>
+                          </div>)}
                     </div>
                   )}
                 </div>

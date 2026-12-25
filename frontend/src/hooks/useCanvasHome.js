@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../api.js'
-import { Arrow, FEATURES, SKILLS, compress } from '../canvasConstants.jsx'
+import { Arrow, FEATURES, compress } from '../canvasConstants.jsx'
 import { apiLlmProviders, isApiProvider } from '../providerUtil.js'
 
 /* 画布首页（未打开画布时）：输入框 / 参考图 / 模型菜单 / 画布列表 */
@@ -14,6 +14,24 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
   const [refs, setRefs] = useState([])
   const [menu, setMenu] = useState(null)
   const [ratio, setRatio] = useState('16:9')
+  /* 画布 Agent 技能 = 「专家SKILL」里各专家挂载的技能（/api/skills） */
+  const [expertSkills, setExpertSkills] = useState([])
+  const [skillsBusy, setSkillsBusy] = useState(false)
+  const [skillsErr, setSkillsErr] = useState('')
+  const loadCanvasSkills = async () => {
+    setSkillsBusy(true); setSkillsErr('')
+    try {
+      const rows = await get('/api/skills')
+      const list = (Array.isArray(rows) ? rows : []).map(s => {
+        const name = s.name_cn || s.name_en || s.slug || '未命名技能'
+        const desc = (s.brief_cn || s.descr || '').replace(/\s+/g, ' ').trim()
+        return { id: s.id, ic: s.emoji || '🧩', name, desc, expert_id: s.expert_id || '', expert_name: s.expert_name || '', text: `使用技能「${name}」：` }
+      })
+      setExpertSkills(list)
+    } catch (e) { setSkillsErr('读取专家技能失败：' + (e.message || e)); setExpertSkills([]) }
+    setSkillsBusy(false)
+  }
+  useEffect(() => { loadCanvasSkills() }, [])
   const wrapRef = useRef(null)
   const fileRef = useRef(null)
   const taRef = useRef(null)
@@ -81,5 +99,5 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
     location.hash = '#/chat'
   }
 
-  return { Arrow, FEATURES, SKILLS, assets, canvases, curAgent, delCanvas, renameCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, send, setActive, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef }
+  return { Arrow, FEATURES, expertSkills, loadCanvasSkills, skillsBusy, skillsErr, assets, canvases, curAgent, delCanvas, renameCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, send, setActive, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef }
 }
