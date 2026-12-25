@@ -439,15 +439,7 @@ export default function App() {
           {link('home', '首页', '✦')}
 
           <div className="snav-group">
-            <div className="snav-group-t">手动生成</div>
-            <div className="snav-group-b">
-              {link('images', '图片工坊', '🖼')}
-              {link('video', '视频工坊', '▶')}
-            </div>
-          </div>
-
-          <div className="snav-group">
-            <div className="snav-group-t">自动 · 工作流项目</div>
+            <div className="snav-group-t">创作工具</div>
             <div className="snav-group-b">
               <div className={'snav-expand' + (projOpen ? ' open' : '')}
                 onMouseEnter={(e) => {
@@ -489,25 +481,20 @@ export default function App() {
                   </div>
                 )}
               </div>
-              {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}
-              {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
               {link('canvas', '画布', '❖')}
-            </div>
-          </div>
-
-          <div className="snav-group">
-            <div className="snav-group-t">创作工具</div>
-            <div className="snav-group-b">
-              {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
-              {link('skillpack', '专家Skill', '🧩')}
-            </div>
-          </div>
-
-          <div className="snav-group">
-            <div className="snav-group-t">全局素材库</div>
-            <div className="snav-group-b">
-              {link('assets', '素材库', '🗂')}
               {link('knowledge', '项目库', '📚')}
+              {link('assets', '素材库', '🗂')}
+              {link('skillpack', '专家SKILL', '🧩')}
+              {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}
+            </div>
+          </div>
+
+          <div className="snav-group">
+            <div className="snav-group-t">在线生成</div>
+            <div className="snav-group-b">
+              {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
+              {link('images', '图片工坊', '🖼')}
+              {link('video', '视频工坊', '▶')}
             </div>
           </div>
 
