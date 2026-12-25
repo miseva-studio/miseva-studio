@@ -55,5 +55,13 @@
  "projectOutput": false,
  "category": "video-processing",
  "coverFeature": "材质细节 · 视频处理",
- "code": "V6"
+ "code": "V6",
+ "models": [
+  "minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+  "minimax/minimax_h3_hybrid_fl2va_ref2va_b30-49-int8.safetensors",
+  "minimax/minimax_h3_lms_v1.0_r64.safetensors",
+  "minimax_h3_video_vae_fp16.safetensors",
+  "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "taeh3.safetensors"
+ ]
 }

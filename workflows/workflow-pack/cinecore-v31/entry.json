@@ -58,5 +58,12 @@
  "projectOutput": false,
  "category": "motion-transfer",
  "coverFeature": "图片＋视频 · 动作替换",
- "code": "M1"
+ "code": "M1",
+ "models": [
+  "fixed_embed_fwd_anyframe.safetensors",
+  "minimax/minimax_h3_ref2va_viggle_pruned_int8_convrot.safetensors",
+  "minimax/viggle_animate_dmd_lora.safetensors",
+  "minimax_h3_video_vae_int8_convrot.safetensors",
+  "taeh3.safetensors"
+ ]
 }

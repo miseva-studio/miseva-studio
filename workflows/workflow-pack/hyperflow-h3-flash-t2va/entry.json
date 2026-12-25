@@ -40,5 +40,11 @@
   "url": "https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash",
   "platform": "GitHub",
   "version": "HyperFlow H3 Flash"
- }
+ },
+ "models": [
+  "minimax_h3_audio_vae_fp32.safetensors",
+  "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+  "minimax_h3_video_vae_int8_convrot.safetensors",
+  "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+ ]
 }

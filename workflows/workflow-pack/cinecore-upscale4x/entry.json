@@ -22,5 +22,8 @@
   "desc": "输入一张图片，使用实例中的4x-UltraSharp模型放大；输出尺寸为原图四倍。"
  },
  "coverFeature": "图片超分 · 4倍放大",
- "code": "P4"
+ "code": "P4",
+ "models": [
+  "4x-UltraSharp.safetensors"
+ ]
 }

@@ -215,5 +215,18 @@
    }
   ]
  },
- "code": "V1"
+ "code": "V1",
+ "models": [
+  "minimax/H3_Combat_V2.safetensors",
+  "minimax/MinimaxH3真实电影质感V0.1.safetensors",
+  "minimax/Motion_Repair.safetensors",
+  "minimax/minimax_h3_fl2v_turbo_4step_v1.2_768p_comfyui_bf16.safetensors",
+  "minimax/minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+  "minimax/minimax_h3_turbo_4step_10ErosMax_test4_pruned_curveproj1025_exp_v001-T8.safetensors",
+  "minimax/minimax_h3_turbo_v4_step600_ema_DasiwaREF2VAHybridV1_0_curveproj1025_compat_v001.safetensors",
+  "minimax_h3_audio_vae_fp32.safetensors",
+  "minimax_h3_latent_upscaler_3d_fp16.safetensors",
+  "minimax_h3_video_vae_fp16.safetensors",
+  "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+ ]
 }

@@ -14,6 +14,7 @@ import ApiConfigAudio from '../components/ApiConfigAudio.jsx'
 import ApiConfigLocal from '../components/ApiConfigLocal.jsx'
 import ApiConfigApp from '../components/ApiConfigApp.jsx'
 import ServicesRegistry from '../components/ServicesRegistry.jsx'
+import AutoDLCloudPanel from '../components/AutoDLCloudPanel.jsx'
 import useApiConfig from '../hooks/useApiConfig.js'
 
 const NAV = [
@@ -35,6 +36,7 @@ const NAV = [
   ['providers', '11', '模型服务商与密钥'],
   ['local', '12', '本机服务与路径'],
   ['app', '13', '应用与更新'],
+  ['autodl', '14', 'AutoDL 实例'],
 ]
 
 const PAGE_META = {
@@ -48,6 +50,7 @@ const PAGE_META = {
   providers: ['11', '模型服务商与密钥', '所有已保存的 OpenAI 兼容接口'],
   local: ['12', '本机服务与路径', 'ComfyUI 地址、学术加速、引擎控制'],
   app: ['13', '应用与更新', '应用名称、版本、更新清单'],
+  autodl: ['14', 'AutoDL 实例', '用开发者 Token 查看应用实例、读取详情、开机 / 关机（按量计费）'],
   rules: ['07', '内置写作与优化规则', '内置规则全文：搜索 / 分类 / 展开查看 / 复制 / 编辑'],
   presets: ['08', '预设库', '画风与内容模板 · 写法配方库 · 自定义预设与导入'],
   checks: ['09', '检查规则', '机检条目：查看 / 修改 / 新增 / 删除'],
@@ -127,6 +130,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'audio' && <ApiConfigAudio {...{ aWfs }} />}
         {sub === 'local' && <ApiConfigLocal {...{ loadSys, localUrl, msg, saveSetting, setLocalUrl, settings, sys }} />}
         {sub === 'app' && <ApiConfigApp {...{ app, msg, setUpd, upd }} />}
+        {sub === 'autodl' && <AutoDLCloudPanel />}
       </section>
     </div>
   )

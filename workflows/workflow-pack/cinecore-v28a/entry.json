@@ -64,5 +64,16 @@
  "projectOutput": false,
  "category": "avatar",
  "coverFeature": "图片＋音频 · 人物演绎",
- "code": "D1"
+ "code": "D1",
+ "models": [
+  "Qwen3.8-27B-Q4_K_M.gguf",
+  "Qwen3.8-mmproj-BF16.gguf",
+  "minimax/minimax_h3_fl2v_lightx2v_turbo_4step_v0.1_comfy.safetensors",
+  "minimax/minimax_h3_fl2va_int8_convrot.safetensors",
+  "minimax_h3_audio_vae_fp32.safetensors",
+  "minimax_h3_latent_upscaler_3d_fp16.safetensors",
+  "minimax_h3_video_vae_fp16.safetensors",
+  "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "taeh3.safetensors"
+ ]
 }

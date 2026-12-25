@@ -26,5 +26,10 @@
  "code": "M2",
  "coverFeature": "4 步专用采样",
  "ready": true,
- "validatedAt": "2026-10-20T10:33:08.548Z"
+ "validatedAt": "2026-10-20T10:33:08.548Z",
+ "models": [
+  "flux2-vae_small.safetensors",
+  "moss_image_sft_bf16.safetensors",
+  "qwen3.5_9b_w4a8_gptq.safetensors"
+ ]
 }

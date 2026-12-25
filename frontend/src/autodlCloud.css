@@ -1,0 +1,33 @@
+/* AutoDL 实例面板（设置 → AutoDL 实例） */
+.acd-wrap .acd-token { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.acd-wrap .acd-token label { margin: 0; min-width: 78px; font-size: 12px; color: var(--muted); }
+.acd-wrap .acd-token input { flex: 1 1 260px; min-width: 220px; height: 36px; padding: 6px 10px; border-radius: 8px; }
+.acd-wrap .acd-token .btn { height: 36px; padding: 0 14px; }
+.acd-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 8px; font-size: 12px; color: var(--muted); }
+.acd-list { display: flex; flex-direction: column; gap: 8px; }
+.acd-item { background: #0d1119; border: 1px solid #1c2434; border-radius: 10px; padding: 10px 12px; }
+.acd-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.acd-name { font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.acd-uuid { font-weight: 400; font-size: 11px; color: var(--muted); }
+.acd-st { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #1a1f2c; color: #7d889c; border: 1px solid #232b3c; }
+.acd-st.ok { color: #49d98a; border-color: #1f4a35; background: #10241b; }
+.acd-st.warn { color: #f0b45a; border-color: #4a3a1f; background: #241c10; }
+.acd-st.bad { color: #f28b82; border-color: #4a2424; background: #241212; }
+.acd-ops { display: flex; gap: 6px; align-items: center; }
+.acd-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.acd-detail { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #1f2637; display: flex; flex-direction: column; gap: 4px; }
+.acd-kv { display: flex; gap: 10px; font-size: 12px; line-height: 1.7; }
+.acd-kv > span { color: var(--muted); flex: 0 0 78px; }
+.acd-kv > b { font-weight: 500; color: var(--text); word-break: break-all; }
+.acd-kv a { color: #6fb4ff; text-decoration: underline; }
+.acd-inline-btn { margin-left: 6px; padding: 1px 8px; font-size: 11px; }
+.acd-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
+
+body.light .acd-item { background: #f7f9fc; border-color: #e2e8f2; }
+body.light .acd-st { background: #eef1f6; color: #6f7a8e; border-color: #dfe4ee; }
+body.light .acd-st.ok { color: #15803d; border-color: #b7e4c7; background: #eafaf0; }
+body.light .acd-st.warn { color: #b45309; border-color: #f3d9a4; background: #fef6e4; }
+body.light .acd-st.bad { color: #b91c1c; border-color: #f3c4c4; background: #fdeeee; }
+body.light .acd-detail { border-top-color: #e2e8f2; }
+body.light .acd-kv a { color: #2563eb; }
+body.light .acd-name { color: #1c2333; }

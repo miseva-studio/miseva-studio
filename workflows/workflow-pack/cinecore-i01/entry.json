@@ -30,6 +30,10 @@
  "category": "image",
  "coverFeature": "Qwen-Image · 文本生图",
  "code": "P1",
- "models": [],
+ "models": [
+  "qwen/qwen_image_2.1_int8_convrot.safetensors",
+  "qwen3vl_8b_int8_convrot.safetensors",
+  "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors"
+ ],
  "validationGraphSha256": "12217a41de6603ba38b14f79ac0cbce90de054a73b26bf5c0d71c5c4fa9038ab"
 }

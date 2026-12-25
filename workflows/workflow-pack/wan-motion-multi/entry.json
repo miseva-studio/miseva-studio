@@ -52,5 +52,17 @@
   "resolutions": [],
   "textOnly": false,
   "hasFirstLast": false
- }
+ },
+ "models": [
+  "Wan/Wan2.2-Lightning_I2V-A14B-4steps-lora_LOW_fp16.safetensors",
+  "Wan/Wan2_2-Animate-14B_fp8_scaled_e4m3fn_KJ_v2.safetensors",
+  "Wan/WanAnimate_relight_lora_fp16.safetensors",
+  "clip_vision_h.safetensors",
+  "dw-ll_ucoco_384_bs5.torchscript.pt",
+  "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+  "vitpose-l-wholebody.onnx",
+  "wan_2.1_vae.safetensors",
+  "yolov10m.onnx",
+  "yolox_l.torchscript.pt"
+ ]
 }

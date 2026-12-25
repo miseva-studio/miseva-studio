@@ -193,5 +193,15 @@
    }
   ]
  },
- "code": "V4"
+ "code": "V4",
+ "models": [
+  "minimax/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors",
+  "minimax/minimax_h3_lms_v1.0_r64.safetensors",
+  "minimax/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+  "minimax_h3_audio_vae_fp32.safetensors",
+  "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+  "minimax_h3_video_vae_int8_convrot-v2.safetensors",
+  "qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+  "taeh3.safetensors"
+ ]
 }

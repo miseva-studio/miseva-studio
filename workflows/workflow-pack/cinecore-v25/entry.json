@@ -191,5 +191,11 @@
    }
   ]
  },
- "code": "V2"
+ "code": "V2",
+ "models": [
+  "minimax/Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors",
+  "minimax_h3_audio_vae_fp32.safetensors",
+  "minimax_h3_video_vae_fp16.safetensors",
+  "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+ ]
 }

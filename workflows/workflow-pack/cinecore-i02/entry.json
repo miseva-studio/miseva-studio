@@ -30,5 +30,15 @@
  "projectOutput": false,
  "category": "image",
  "coverFeature": "Z-Image · 创作素材",
- "code": "P2"
+ "code": "P2",
+ "models": [
+  "Zimage/Kook_Zimage_如梦似幻.safetensors",
+  "Zimage/Kook_Zimage_瑶光.safetensors",
+  "Zimage/Z-Image-Fun-Lora-Distill-8-Steps-2603-ComfyUI.safetensors",
+  "Zimage/z_image_bf16.safetensors",
+  "ae.safetensors",
+  "ema_vae_fp16.safetensors",
+  "qwen_3_4b.safetensors",
+  "seedvr2_ema_3b_fp8_e4m3fn.safetensors"
+ ]
 }

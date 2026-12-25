@@ -54,6 +54,10 @@
  },
  "coverFeature": "Qwen-Image · 图生图/参考图编辑",
  "code": "P5",
- "models": [],
+ "models": [
+  "qwen3vl_8b_int8_convrot.safetensors",
+  "qwen_image_2.1_int8_convrot.safetensors",
+  "texture_fix_vae_for_qwen_image_2.1_bf16.safetensors"
+ ],
  "validationGraphSha256": "7beeb14331f504e0e720ec1eff15e50ae262723286da0f7d46816415960e8b47"
 }

@@ -1,8 +1,10 @@
-"""云端视频生成（官方渠道）：火山方舟 Seedance 2.5/2.6、阿里云百炼 HappyWan。
+"""云端视频生成（官方渠道）：火山方舟 Seedance 2.5/2.6、阿里云百炼 HappyWan、AutoDL ComfyUI API（云端工作流）。
 
 - 火山方舟：POST {base}/contents/generations/tasks  →  GET {base}/contents/generations/tasks/{id}
 - 阿里云百炼：POST {base}/api/v1/services/aigc/video-generation/video-synthesis（需 X-DashScope-Async: enable）
               →  GET {base}/api/v1/tasks/{task_id}
+- AutoDL ComfyUI API：POST {base}/comfyui_workflow/{workflow_id}  →  GET {base}/comfyui_workflow/result/{task_id}
+  （base 默认 https://autodl.art/api/v1/comfyui；模型名即工作流 ID；结果 URL 24 小时内有效）
 
 能力：文生视频、首帧/尾帧/首尾帧、参考图/参考视频/参考音频、视频编辑 / 延长、有声/无声、分辨率、比例、时长、水印。
 """
@@ -30,6 +32,8 @@ MEDIA_TYPES = ("first_frame", "last_frame", "reference_image", "reference_video"
 def detect_style(provider, model=""):
     base = ((provider or {}).get("base_url") or "").lower()
     m = (model or "").lower()
+    if (provider or {}).get("kind") == "comfyapi" or "comfyui_workflow" in base or "autodl.art/api/v1/comfyui" in base or base.rstrip("/").endswith("/comfyui"):
+        return "comfyapi"
     if "volces.com" in base or m.startswith("doubao-seedance") or "seedance" in m:
         return "ark"
     if "maas.aliyuncs.com" in base or "dashscope" in base or m.startswith("happywan"):
@@ -45,6 +49,14 @@ def _norm_base(provider, style):
         if not re.search(r"/api/v3$", base):
             base = base + "/api/v3"
         return base
+    if style == "comfyapi":
+        if not base:
+            base = "https://autodl.art/api/v1/comfyui"
+        if base.endswith("/comfyui_workflow"):
+            base = base[: -len("/comfyui_workflow")]
+        elif base.endswith("/api/v1"):
+            base = base + "/comfyui"
+        return base.rstrip("/")
     for suf in ("/api/v1/services/aigc/video-generation/video-synthesis", "/api/v1"):
         if base.endswith(suf):
             base = base[: -len(suf)]
@@ -242,11 +254,151 @@ async def _query_task(style, provider, vid):
     return str(out.get("task_status") or "").upper(), out.get("video_url") or "", (out.get("message") or data.get("message") or "")
 
 
+def _comfyapi_headers(token):
+    return {"Authorization": token or "", "Content-Type": "application/json"}
+
+
+async def _comfyapi_request(client, method, url, token, json_body=None):
+    """ComfyUI API 鉴权兼容：先按文档裸 Token，401/403 时再试 Bearer Token。"""
+    tok = (token or "").strip()
+    r = None
+    for auth in (tok, "Bearer " + tok):
+        r = await client.request(method, url, headers=_comfyapi_headers(auth), json=json_body)
+        if r.status_code not in (401, 403):
+            return r
+    return r
+
+
+def _extract_result_urls(results):
+    """从 ComfyUI API 的 results 字段中尽量兼容地提取 http(s) 结果地址。"""
+    urls = []
+
+    def walk(x):
+        if isinstance(x, str):
+            s = x.strip()
+            if s.startswith("http://") or s.startswith("https://"):
+                urls.append(s)
+        elif isinstance(x, dict):
+            for k in ("url", "video_url", "image_url", "audio_url", "file_url", "output_url", "path"):
+                v = x.get(k)
+                if isinstance(v, str) and v.startswith(("http://", "https://")):
+                    urls.append(v)
+            for v in x.values():
+                if not isinstance(v, str):
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(results)
+    seen, out = set(), []
+    for u in urls:
+        if u not in seen:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+_IMG_EXT = ("png", "jpg", "jpeg", "webp", "bmp", "gif")
+_AUD_EXT = ("mp3", "wav", "flac", "ogg", "m4a")
+
+
+def _guess_media_ext(url, ct=""):
+    u = (url or "").split("?")[0].split("#")[0].lower()
+    m = re.search(r"\.(mp4|webm|mov|mkv|gif|png|jpe?g|webp|bmp|mp3|wav|flac|ogg|m4a)$", u)
+    if m:
+        e = m.group(1)
+        return "jpg" if e == "jpeg" else e
+    c = (ct or "").lower().split(";")[0].strip()
+    if c.startswith("video/"):
+        return "webm" if "webm" in c else "mp4"
+    if c.startswith("image/"):
+        return {"image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/bmp": "bmp"}.get(c, "png")
+    if c.startswith("audio/"):
+        return "wav" if "wav" in c else "mp3"
+    return "mp4"
+
+
+def _kind_for_ext(ext):
+    e = (ext or "").lower()
+    if e in _IMG_EXT:
+        return "image"
+    if e in _AUD_EXT:
+        return "audio"
+    return "video"
+
+
+def build_comfyapi_payload(prompt, items, opts):
+    """ComfyUI API 入参按工作流而异：固定带 prompt + 常用字段，params 字典可整体透传覆盖。"""
+    body = {}
+    if prompt:
+        body["prompt"] = prompt
+    for k in ("duration", "resolution", "ratio", "aspect", "seed", "fps", "steps", "width", "height"):
+        v = opts.get(k)
+        if v not in (None, ""):
+            body[k] = v
+    pr = opts.get("params")
+    if isinstance(pr, dict):
+        for k, v in pr.items():
+            if isinstance(k, str) and k:
+                body[k] = v
+    return body
+
+
+async def _comfyapi_submit(provider, model, body):
+    base = _norm_base(provider, "comfyapi")
+    wid = str(model or "").strip().strip("/")
+    if not wid:
+        raise RuntimeError("未填写 ComfyUI API 工作流 ID（模型栏填 workflow_id）")
+    url = base + "/comfyui_workflow/" + wid
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await _comfyapi_request(client, "POST", url, provider.get("api_key") or "", body)
+    if r.status_code >= 400:
+        raise RuntimeError("提交 ComfyUI API 任务失败 HTTP %d: %s" % (r.status_code, r.text[:300]))
+    try:
+        j = r.json()
+    except Exception:
+        raise RuntimeError("ComfyUI API 返回非 JSON：" + r.text[:200])
+    if str(j.get("code") or "").lower() != "success":
+        raise RuntimeError("ComfyUI API 提交失败：" + str(j.get("msg") or j.get("code") or "")[:200])
+    tid = (j.get("data") or {}).get("task_id")
+    if not tid:
+        raise RuntimeError("ComfyUI API 未返回 task_id")
+    return tid
+
+
+async def _comfyapi_query(provider, vtask):
+    base = _norm_base(provider, "comfyapi")
+    url = base + "/comfyui_workflow/result/" + str(vtask)
+    async with httpx.AsyncClient(timeout=40) as client:
+        r = await _comfyapi_request(client, "GET", url, provider.get("api_key") or "")
+    if r.status_code >= 400:
+        raise RuntimeError("查询 ComfyUI API 任务失败 HTTP %d: %s" % (r.status_code, r.text[:300]))
+    try:
+        j = r.json()
+    except Exception:
+        raise RuntimeError("ComfyUI API 返回非 JSON：" + r.text[:200])
+    if str(j.get("code") or "").lower() != "success":
+        raise RuntimeError("查询 ComfyUI API 任务失败：" + str(j.get("msg") or j.get("code") or "")[:200])
+    d = j.get("data") or {}
+    return str(d.get("status") or "").upper(), d.get("results"), str(d.get("message") or d.get("error") or "")
+
+
 async def test_provider(provider):
     """轻量化鉴权检测：对已知协议的官方渠道调用一个不存在任务 ID 的只读接口。
     密钥无效返回 401/403；密钥有效会返回业务错误（400/404 等），据此判断。"""
     style = detect_style(provider, (provider.get("models") or [""])[0])
     base = (provider.get("base_url") or "").strip()
+    if style == "comfyapi":
+        url = _norm_base(provider, "comfyapi") + "/comfyui_workflow/result/00000000-0000-0000-0000-000000000000"
+        try:
+            async with httpx.AsyncClient(timeout=20) as client:
+                r = await _comfyapi_request(client, "GET", url, provider.get("api_key") or "")
+            ok = r.status_code not in (401, 403)
+            detail = ("密钥可用" if ok else "密钥无效或未授权") + "（HTTP %d）" % r.status_code
+            return ok, r.status_code, detail
+        except Exception as e:
+            return False, 0, str(e)[:180]
     if "{WorkspaceId}" in base:
         return False, 0, "请把 {WorkspaceId} 替换为阿里云百炼业务空间 ID"
     if not base.startswith(("http://", "https://")):
@@ -268,11 +420,83 @@ async def test_provider(provider):
         return False, 0, str(e)[:180]
 
 
+async def _run_comfyapi_task(tid, project_id, provider, model, prompt, items, opts):
+    """AutoDL ComfyUI API（云端托管工作流）：提交 → 轮询 → 下载结果存素材。"""
+    try:
+        body = build_comfyapi_payload(prompt, items, opts)
+        if not body:
+            raise RuntimeError("请输入提示词或提供工作流入参（prompt / duration / resolution 等）")
+        vtask = await _comfyapi_submit(provider, model, body)
+        LOG.info("comfyui api task submitted", extra={"task_id": tid, "vendor_task": vtask, "video_channel": "comfyapi", "model": model})
+        deadline = time.time() + 2400
+        results = None
+        prog = 15
+        while time.time() < deadline:
+            await asyncio.sleep(5)
+            st, results, verr = await _comfyapi_query(provider, vtask)
+            if st in ("SUCCESS", "SUCCEEDED", "DONE", "COMPLETED"):
+                break
+            if st in ("FAILED", "FAIL", "ERROR", "CANCELLED", "CANCELED"):
+                raise RuntimeError(verr or ("ComfyUI API 任务失败（%s）" % st))
+            prog = min(90, prog + 3)
+            update_task(tid, progress=prog)
+        else:
+            raise RuntimeError("ComfyUI API 任务超时（40 分钟）")
+        urls = _extract_result_urls(results)
+        if not urls:
+            raise RuntimeError("任务成功但未返回结果地址")
+        assets = []
+        first_rel = ""
+        for u in urls[:6]:
+            async with httpx.AsyncClient(timeout=180, follow_redirects=True) as client:
+                r = await client.get(u)
+            if r.status_code >= 400:
+                continue
+            data = r.content
+            ext = _guess_media_ext(u, r.headers.get("content-type") or "")
+            kind = _kind_for_ext(ext)
+            rel = os.path.join(project_id or "common", "%s_%d.%s" % (tid, len(assets), ext))
+            full = os.path.join(cfg.ASSET_DIR, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "wb") as f:
+                f.write(data)
+            name = ((prompt or model or "comfyapi")[:20].strip() or "comfyapi") + "." + ext
+            aid = add_asset(project_id, kind, name, rel, prompt or "", {
+                "task_id": tid, "provider_id": provider.get("id"), "model": model, "channel": "comfyapi",
+                "upstream_task_id": vtask, "source_url": u[:400],
+            })
+            assets.append({"id": aid, "kind": kind, "url": "/media/" + rel})
+            if not first_rel:
+                first_rel = rel
+        if not assets:
+            raise RuntimeError("下载 ComfyUI API 结果失败")
+        first = assets[0]
+        result = {"asset_id": first["id"], "path": first_rel, "url": first["url"], "provider": provider.get("id"),
+                  "model": model, "channel": "comfyapi", "upstream_task_id": vtask, "assets": assets}
+        # 视频结果按「后期默认补帧」设置做后处理（默认关闭）
+        vid_assets = [a for a in assets if a.get("kind") == "video"]
+        if vid_assets:
+            try:
+                from . import postproc
+                pp = await postproc.interpolate_assets(tid, project_id, vid_assets, prompt)
+                if pp.get("assets"):
+                    result["assets"].extend(pp["assets"])
+                    result["postproc"] = {"algo": pp.get("algo"), "x": pp.get("x")}
+                if pp.get("error"):
+                    result["postproc_error"] = pp["error"]
+            except Exception as ex:
+                result["postproc_error"] = str(ex)[:200]
+        update_task(tid, status="done", progress=100, result=json.dumps(result, ensure_ascii=False))
+    except Exception as e:
+        LOG.warning("comfyui api generation failed: %s", str(e)[:200], extra={"task_id": tid})
+        update_task(tid, status="failed", error=str(e)[:500])
+
+
 async def run_task(tid, project_id, provider, model, opts):
     try:
         style = detect_style(provider, model)
         if style == "unknown":
-            raise RuntimeError("未能识别该视频接口协议（目前支持火山方舟 Seedance 与阿里云百炼 HappyWan）")
+            raise RuntimeError("未能识别该视频接口协议（目前支持火山方舟 Seedance、阿里云百炼 HappyWan 与 AutoDL ComfyUI API）")
         base = (provider.get("base_url") or "").strip()
         if "{WorkspaceId}" in base:
             raise RuntimeError("请把接口地址里的 {WorkspaceId} 替换为百炼业务空间 ID")
@@ -281,6 +505,9 @@ async def run_task(tid, project_id, provider, model, opts):
         if not prompt and not items:
             raise RuntimeError("请输入提示词或参考素材")
         update_task(tid, status="running", progress=10)
+        if style == "comfyapi":
+            await _run_comfyapi_task(tid, project_id, provider, model, prompt, items, opts)
+            return
         if style == "ark":
             body = build_ark_payload(model, prompt, items, opts)
         else:
