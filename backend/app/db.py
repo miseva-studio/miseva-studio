@@ -136,7 +136,7 @@ DEFAULT_SETTINGS = {
     "active_video": {"provider_id": "", "model": ""},
     "purposes": {"storyboard": {"provider_id": "", "model": ""}},
     "backup_llm": {"provider_id": "", "model": "", "enabled": False},
-    "comfyui": {"url": os.environ.get("COMFY_URL", "http://127.0.0.1:%s" % os.environ.get("COMFY_PORT", "6008")), "enabled": False, "mode": "qwen_image",
+    "comfyui": {"url": os.environ.get("COMFY_URL", "http://127.0.0.1:%s" % os.environ.get("COMFY_PORT", "6008")), "enabled": True, "mode": "qwen_image",
                "unet": "qwen_image_2512_fp8_e4m3fn.safetensors",
                "clip": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
                "vae": "qwen_image_vae.safetensors",
