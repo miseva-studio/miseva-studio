@@ -42,7 +42,7 @@ const PAGE_META = {
   services: ['00', '服务注册表', '本机 / 在线服务一目了然：guides / fields / limits / 状态与用途映射（只读，密钥零回显）'],
   agent: ['02', 'AGENT 模式通用接口', '所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此接口（仅 API 模型）'],
   writer: ['03', '写作与分镜', '默认写作接口、按用途单独指定、服务商与密钥'],
-  image: ['04', '图片生成与编辑', '本地 ComfyUI 与 API 图片模型'],
+  image: ['04', '图片生成与编辑', '本机工作流与热门图片 API：即梦 Seedream 5.5、通义千问图像、GPT-Image 等'],
   video: ['05', '视频生成', '视频工作流可用情况'],
   audio: ['06', '音频与配乐', '音乐、音效工作流可用情况'],
   providers: ['11', '模型服务商与密钥', '所有已保存的 OpenAI 兼容接口'],
@@ -82,7 +82,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
   const rulesP = { msg, rulesCat, rulesOpen, rulesOpenAll, rulesQ, rulesSel, saveRules, setRulesCat, setRulesOpen, setRulesOpenAll, setRulesQ, setRulesSel, settings, setMsg, setSub }
   const presetsP = { msg, presetCat, presetCustomOpen, presetForm, presetQ, presetTip, presetView, project, rulesSel, saveRules, setMsg, setPresetCat, setPresetCustomOpen, setPresetForm, setPresetQ, setPresetTip, setPresetView, setShowPresetForm, settings, showPresetForm, setSub }
   const checksP = { checkCat, checkQ, msg, newCheck, rulesSel, saveRules, setCheckCat, setCheckQ, setMsg, setNewCheck, setRulesSel, setShowCheckForm, settings, showCheckForm }
-  const imageP = { activeImg, comfy, comfyOn, imgP, imgSel, loadSys, modelOpts, msg, providers, saveSetting, setComfy, setImgSel, sys }
+  const imageP = { activeImg, comfy, comfyOn, imgP, imgSel, loadSys, modelOpts, msg, providers, reloadProviders, reloadSettings, saveSetting, setComfy, setImgSel, setMsg, settings, sys, wfs }
   const videoP = { get, msg, providers, reloadProviders, reloadSettings, saveSetting, setMsg, setSub, setVideoBackup, setVideoFailSwitch, setVideoIf, setVideoInterp, setVideoInterpX, setVideoWf, settings, sys, vWfs, videoBackup, videoFailSwitch, videoIf, videoInterp, videoInterpX, videoWf }
 
   return (

@@ -5260,6 +5260,15 @@ body.light .seg-b-chip.ok { color: #15803d; border-color: #86efac; background: #
 /* 首页/掰映助手 AGENT 接口菜单：fixed 锤定，避免被弹窗/滚动容器裁剪 */
 .prompt-opts .am-menu.am-fixed,
 .jm-chat .jm-home-composer .prompt-opts .am-menu.am-fixed { position: fixed !important; top: var(--am-top, auto) !important; bottom: var(--am-bottom, auto) !important; right: var(--am-right, 8px) !important; left: auto !important; z-index: 2200 !important; max-height: 60vh; overflow-y: auto; }
+/* 图片接口页：本机图片工作流列表 */
+.img-wfl { display: flex; flex-direction: column; gap: 4px; max-height: 230px; overflow-y: auto; margin: 6px 0; }
+.img-wfl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 9px; border: 1px solid #1f2a3d; border-radius: 7px; background: #0e131c; color: #cbd6e8; font-size: 12px; }
+.img-wfl-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.img-wfl-row span { flex: none; font-size: 11px; color: #3ee0a0; }
+.img-wfl-row span.bad { color: #f0b84a; }
+body.light .img-wfl-row { background: #fff; border-color: #dfe6f0; color: #334155; }
+body.light .img-wfl-row span { color: #15803d; }
+body.light .img-wfl-row span.bad { color: #b45309; }
 body.light .psys-link-hintrow, body.light .psys-link-hintrow span { color: #475569; }
 body.light .psys-link-card span, body.light .psys-link-card { color: #475569; }
 body.light .psys-link-panel, body.light .psys-link-inline { background: #fff; border-color: #dbe3ee; color: #1c2333; }

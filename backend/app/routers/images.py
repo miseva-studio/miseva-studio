@@ -128,12 +128,37 @@ def _calc_dims(opts):
     return 1024, 1024
 
 
+def _is_ark_image(provider, model):
+    """火山方舟 · 即梦 Seedream：文生图与参考图编辑都走 /images/generations（image 参数）。"""
+    base = str(provider.get("base_url") or "").lower()
+    m = str(model or "").lower()
+    return ("ark.cn-beijing.volces.com" in base) or ("volces.com/api/v3" in base and "seedream" in m)
+
+
 async def _api_image(provider, model, prompt, opts, images):
     headers = {"Authorization": f"Bearer {provider['api_key']}"}
+    gen_url = llm.image_url(provider["base_url"])
+    size = opts.get("size") or "1024x1024"
+    negative = opts.get("negative") or ""
+    data_urls = []
+    for s in (images or []):
+        data, ext = _dataurl_bytes(s)
+        if not data:
+            continue
+        mime = "image/jpeg" if ext in ("jpg", "jpeg") else ("image/webp" if ext == "webp" else "image/png")
+        data_urls.append("data:%s;base64,%s" % (mime, base64.b64encode(data).decode()))
     async with httpx.AsyncClient(timeout=300) as client:
-        if images:
+        async def gen_json(extra=None):
+            body = {"model": model, "prompt": prompt, "n": 1, "size": size}
+            if negative:
+                body["negative_prompt"] = negative
+            if extra:
+                body.update(extra)
+            return await client.post(gen_url, headers=headers, json=body)
+
+        async def gen_edits():
             files = []
-            for i, s in enumerate(images):
+            for i, s in enumerate(images or []):
                 data, ext = _dataurl_bytes(s)
                 if not data:
                     continue
@@ -141,18 +166,34 @@ async def _api_image(provider, model, prompt, opts, images):
                 files.append(("image", (f"ref{i}.{ext}", data, mime)))
             if not files:
                 raise RuntimeError("参考图数据无效")
-            url = llm.image_url(provider["base_url"]).replace("/generations", "/edits")
+            url = gen_url.replace("/generations", "/edits")
             form = {"model": model, "prompt": prompt, "n": "1"}
-            if opts.get("size"):
-                form["size"] = opts["size"]
-            r = await client.post(url, headers=headers, data=form, files=files)
+            if size:
+                form["size"] = size
+            return await client.post(url, headers=headers, data=form, files=files)
+
+        r = None
+        alt_err = ""
+        if images:
+            if not data_urls:
+                raise RuntimeError("参考图数据无效")
+            img_field = data_urls if len(data_urls) > 1 else data_urls[0]
+            if _is_ark_image(provider, model):
+                # 火山方舟 Seedream：单图 / 多参考图都通过 /images/generations 的 image 参数
+                r = await gen_json({"image": img_field})
+            else:
+                # 先走 OpenAI 标准 /images/edits；不支持编辑端点的兼容服务（千问图像 / 中转）回退到 /images/generations + image
+                r = await gen_edits()
+                if r.status_code in (400, 404, 405, 415, 422):
+                    alt = await gen_json({"image": img_field})
+                    if alt.status_code < 400:
+                        r = alt
+                    else:
+                        alt_err = alt.text[:200]
         else:
-            body = {"model": model, "prompt": prompt, "n": 1, "size": opts.get("size") or "1024x1024"}
-            if opts.get("negative"):
-                body["negative_prompt"] = opts["negative"]
-            r = await client.post(llm.image_url(provider["base_url"]), headers=headers, json=body)
+            r = await gen_json()
         if r.status_code >= 400:
-            raise RuntimeError(f"图片接口返回 {r.status_code}: {r.text[:300]}")
+            raise RuntimeError(f"图片接口返回 {r.status_code}: {(r.text or alt_err)[:300]}")
         data = r.json()
         item = (data.get("data") or [{}])[0]
         if item.get("b64_json"):

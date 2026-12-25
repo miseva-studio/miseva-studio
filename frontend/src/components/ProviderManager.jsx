@@ -20,11 +20,18 @@ export const PRESETS = [
   { key: 'ark-seedance', name: '火山方舟 · Seedance 视频', base_url: 'https://ark.cn-beijing.volces.com/api/v3', kind: 'video', model: 'doubao-seedance-2-6-261215', models: ['doubao-seedance-2-6-261215', 'doubao-seedance-2-5-260628', 'doubao-seedance-2-5-flash-261115'], hint: '官方渠道 · 豆包 Seedance 2.6 / 2.5 / 2.5-flash：文生视频、首帧/首尾帧、全模态参考（图片/视频/音频）、视频编辑、视频延长、有声/无声、4–30 秒、多比例与分辨率。API Key 在火山方舟控制台创建。' },
   { key: 'bailian-happywan', name: '阿里云百炼 · HappyWan', base_url: 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com', kind: 'video', model: 'happywan-prime', models: ['happywan-prime', 'happywan', 'happywan-prime-us'], hint: '官方渠道 · 阿里云百炼 HappyWan / Prime：文生视频、首帧/尾帧/首尾帧、参考图/视频/音频、视频编辑、视频延长、有声、2–45 秒；请把 {WorkspaceId} 替换为百炼业务空间 ID（仅支持业务空间专属域名，如新加坡区域用 ap-southeast-1）。' },
   { key: 'credit-video', name: '自定义视频接口', base_url: '', kind: 'video', hint: '其他积分 / 中转视频接口（预留：后续按对应平台协议适配）。' },
+  { key: 'ark-seedream', name: '火山方舟 · 即梦 Seedream 5.5', base_url: 'https://ark.cn-beijing.volces.com/api/v3', kind: 'image', model: 'doubao-seedream-5-5-261028', models: ['doubao-seedream-5-5-261028'], hint: '官方渠道 · 即梦（Doubao-Seedream）5.5：文生图、单图/多图参考生图与图像编辑，支持多轮编辑一致性、原生 RGBA；API Key 在火山方舟控制台创建；也可点「拉取可用模型」选 5.0 系列等其他 Seedream 模型。参考图会自动走 /images/generations 的 image 参数。' },
+  { key: 'bailian-qwen-image', name: '阿里云百炼 · 通义千问图像 Qwen-Image', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', kind: 'image', model: 'qwen-image-3.0-pro', models: ['qwen-image-3.0-pro', 'qwen-image-3.0', 'qwen-image-2.1-pro', 'qwen-image-2.1-turbo'], hint: '官方渠道 · 通义千问图像（Qwen-Image）：3.0 Pro / 3.0、2.1 Pro / 2.1 Turbo，OpenAI 兼容图像接口（/images/generations）；API Key 在阿里云百炼控制台创建（与通义千问共用）。' },
+  { key: 'openai-image', name: 'OpenAI · GPT-Image', base_url: 'https://api.openai.com/v1', kind: 'image', model: 'gpt-image-2', models: ['gpt-image-2', 'gpt-image-1'], hint: '官方渠道 · OpenAI GPT-Image：文生图 /images/generations、参考图编辑 /images/edits；API Key 在 platform.openai.com 创建。模型名以账号可用为准，可点「拉取可用模型」。' },
+  { key: 'autodl-image', name: 'AutoDL 大模型 · 热门生图', base_url: 'https://www.autodl.art/api/v1', kind: 'image', model: 'Qwen-Image', models: ['Qwen-Image', 'Z-Image-Turbo', 'gpt-image-2', 'gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gemini-2.5-flash-image', 'gemini-3.1-flash-image-preview', 'nano-banana-2'], hint: 'AutoDL 大模型广场生图 API（与参考实例同源）：Qwen-Image、Z-Image-Turbo、gpt-image-2 / 2.5 sunburst/flare、gemini flash image、nano-banana-2 等；令牌用 AutoDL「大模型 › 令牌管理」的 Key，端点统一为 /api/v1/images/generations。' },
+  { key: 'siliconflow-image', name: '硅基流动 · 图片生成', base_url: 'https://api.siliconflow.cn/v1', kind: 'image', model: 'Qwen/Qwen-Image', models: ['Qwen/Qwen-Image', 'black-forest-labs/FLUX.1-schnell', 'Kwai-Kolors/Kolors'], hint: '硅基流动 OpenAI 兼容图片接口：Qwen-Image、FLUX.1-schnell、Kolors 等；模型名以「拉取可用模型」为准。' },
+  { key: 'zhipu-image', name: '智谱 · CogView', base_url: 'https://open.bigmodel.cn/api/paas/v4', kind: 'image', model: 'cogview-4-250304', models: ['cogview-4-250304', 'cogview-4-flash-250304'], hint: '智谱 CogView 4 图片生成接口（/images/generations）；模型名以控制台 / 拉取列表为准。' },
+  { key: 'custom-image', name: '自定义图片接口', base_url: '', kind: 'image', hint: '其他 OpenAI 兼容图片接口（即梦 / 可灵 / 海螺中转、自建网关等）：填接口地址、Key 和模型后保存。' },
   { key: 'custom', name: '自定义', base_url: '' },
 ]
 
 const kindOf = (p) => (p && p.kind) || 'llm'
-const isPlaceholder = (key) => key === 'custom' || key === 'credit-video'
+const isPlaceholder = (key) => key === 'custom' || key === 'credit-video' || key === 'custom-image'
 const KIND_TAG = { video: '视频', image: '图片', audio: '音频' }
 const EMPTY_FORM = { id: '', name: '', kind: 'llm', base_url: '', api_key: '', model: '', models: [], thinking: '' }
 
