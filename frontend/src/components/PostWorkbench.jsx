@@ -383,8 +383,13 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   }
 
   /* ---------- 混音导出 ---------- */
+  /* 当前筛选范围：筛选非「全部」时只混音筛选出的段（与交付页一致，后端 shot_ids 过滤）；空范围不提交 */
+  const mixScopeIds = filter === 'all' ? null : filtered.map(s => s.id)
+  const mixScopeName = (FILTERS.find(([k]) => k === filter) || ['', ''])[1] || filter
+  const mixScopeEmpty = !!mixScopeIds && !mixScopeIds.length
   const runMix = async () => {
     if (!sid || genBusy) return
+    if (mixScopeEmpty) { toast('当前筛选没有可混音的段：请切换筛选或选「全部」'); return }
     setGenBusy('mix')
     try {
       const body = {
@@ -394,8 +399,9 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
         orig_volume: Number(mix.orig_volume) || 0.35, voice_volume: Number(mix.voice_volume) || 1,
         music_volume: Number(mix.music_volume) || 0.35, ambience_volume: Number(mix.ambience_volume) || 0.5,
       }
+      if (mixScopeIds) body.shot_ids = mixScopeIds
       const r = await post(`/api/scripts/${enc(sid)}/post/mix`, body)
-      toast(`已提交混音（${r.count} 段${r.skipped ? '，跳过 ' + r.skipped + ' 段' : ''}），正在合成…`)
+      toast(`已提交混音（${r.count} 段${r.skipped ? '，跳过 ' + r.skipped + ' 段' : ''}${mixScopeIds ? ' · 按当前筛选' : ''}），正在合成…`)
       const t = await pollTask(r.task_id)
       const res = t.result || {}
       const nm = (res.assets && res.assets[0] && res.assets[0].name) || '混音成片.mp4'
@@ -838,6 +844,12 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             <span className="po-hint">按段顺序把采纳成片串接后混入：逐句配音（按配音时间点延后叠加）+ 生效的配乐 + 环境音；输出 MP4 到项目素材。字幕可选不处理 / 嵌入可开关的软字幕轨（不烧录画面）/ 按项目字幕样式烧录硬字幕（重新编码，中文由服务端字体渲染）。</span>
           </div>
           <div className="po-row">
+            <span className={'po-tag ' + (mixScopeIds ? (mixScopeEmpty ? 'warn' : 'ok') : '')} title="混音范围跟随段落筛选：筛选非「全部」时只混音筛选出的段（按整集顺序）">
+              {mixScopeIds ? `当前筛选「${mixScopeName}」：仅混音 ${filtered.length} 段（其余段不参与）` : '范围：整集全部段落'}
+            </span>
+            {mixScopeEmpty ? <span className="po-hint">当前筛选没有段落，无法提交混音；请切换筛选或选「全部」。</span> : null}
+          </div>
+          <div className="po-row">
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.only_accepted} onChange={e => setMix(m => ({ ...m, only_accepted: e.target.checked }))} /> 仅已通过审核的段</label>
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={!!mix.keep_original} onChange={e => setMix(m => ({ ...m, keep_original: e.target.checked }))} /> 保留原声（有配音/配乐/环境音时压低）</label>
             <label className="po-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="不勾时统一按 1280×720@24 输出；勾选时按第一段成片的分辨率输出"><input type="checkbox" checked={!!mix.keep_resolution} onChange={e => setMix(m => ({ ...m, keep_resolution: e.target.checked }))} /> 保留原片分辨率（不勾=1280×720）</label>
@@ -863,7 +875,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             <input className="po-inp" style={{ width: 64 }} type="number" step="0.05" min="0" max="2" value={mix.ambience_volume} onChange={e => setMix(m => ({ ...m, ambience_volume: e.target.value }))} />
           </div>
           <div className="po-row">
-            <button className="po-btn primary" disabled={!!genBusy || !!busy} onClick={runMix}>{genBusy === 'mix' ? '混音中…' : '开始混音导出'}</button>
+            <button className="po-btn primary" disabled={!!genBusy || !!busy || mixScopeEmpty} onClick={runMix} title={mixScopeEmpty ? '当前筛选没有段落' : (mixScopeIds ? `按当前筛选「${mixScopeName}」混音 ${filtered.length} 段` : '把整集采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4')}>{genBusy === 'mix' ? '混音中…' : (mixScopeIds ? `开始混音导出（筛选 ${filtered.length} 段）` : '开始混音导出')}</button>
             <button className="po-btn" onClick={() => setMixOpen(false)}>取消</button>
             <span className="po-hint">当前素材：有字幕 {stats.sub} 段 · 配乐 {stats.mus} 段 · 环境音 {stats.amb} 段 · 已配音 {stats.vc} 句</span>
           </div>

@@ -33,7 +33,7 @@ const fmtTime = (ms) => {
 export default function ServicesRegistry({ onGoto }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [expBusy, setExpBusy] = useState(false)
+  const [expBusy, setExpBusy] = useState('')
   const [err, setErr] = useState('')
   const load = async (probe = 1) => {
     setBusy(true); setErr('')
@@ -44,22 +44,22 @@ export default function ServicesRegistry({ onGoto }) {
     finally { setBusy(false) }
   }
   useEffect(() => { load(1) }, [])
-  /* 导出清单：GET /api/services/export（密钥已脱敏；附件 JSON 下载） */
-  const exportList = async () => {
+  /* 导出清单：probe=0 只看本地配置秒开；probe=1 实时探测 ComfyUI / Local AI / 显卡后导出（密钥已脱敏） */
+  const exportList = async (probe = 0) => {
     if (expBusy) return
-    setExpBusy(true)
+    setExpBusy(probe ? '1' : '0')
     try {
-      const r = await get('/api/services/export?probe=0')
+      const r = await get('/api/services/export?probe=' + (probe ? '1' : '0'))
       const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json;charset=utf-8' })
       const url = URL.createObjectURL(blob); const a = document.createElement('a')
       const d = new Date(); const p = (x) => String(x).padStart(2, '0')
-      a.href = url; a.download = `miseva-services-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`
+      a.href = url; a.download = `miseva-services-${probe ? 'live-' : ''}${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`
       document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1200)
       const n = Object.keys((r && r.registry && r.registry.services) || {}).length
-      toast(`已导出服务清单 JSON（${n} 个服务 · 密钥零回显）`)
+      toast(`已导出${probe ? '实时探测' : ''}服务清单 JSON（${n} 个服务 · 密钥零回显）`)
     } catch (e) { toast('导出清单失败：' + (e.message || e)) }
-    finally { setExpBusy(false) }
+    finally { setExpBusy('') }
   }
 
   if (err) return (
@@ -86,7 +86,8 @@ export default function ServicesRegistry({ onGoto }) {
         <span className="sr-grow" />
         <button className="sr-btn pri" disabled={busy} onClick={() => load(1)} title="实时探测 ComfyUI / Local AI / 显卡并刷新状态">{busy ? '刷新中…' : '刷新'}</button>
         <button className="sr-btn" disabled={busy} onClick={() => load(0)} title="跳过网络与显卡探测，只看本地配置，秒开">快速查看</button>
-        <button className="sr-btn" disabled={busy || expBusy} onClick={exportList} title="导出服务注册表 JSON 清单（附件下载；仅配置摘要与状态，密钥已脱敏、零回显，便于排障 / 交接）">{expBusy ? '导出中…' : '导出清单 JSON'}</button>
+        <button className="sr-btn" disabled={busy || !!expBusy} onClick={() => exportList(0)} title="导出服务注册表 JSON 清单（附件下载；仅配置摘要与状态，密钥已脱敏、零回显；快速查看不探测）">{expBusy === '0' ? '导出中…' : '导出清单 JSON'}</button>
+        <button className="sr-btn" disabled={busy || !!expBusy} onClick={() => exportList(1)} title="实时探测 ComfyUI / Local AI / 显卡后导出清单（可能稍慢；密钥同样脱敏零回显）">{expBusy === '1' ? '探测并导出中…' : '导出实时清单'}</button>
       </div>
 
       <div className="sr-guides">

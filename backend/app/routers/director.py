@@ -551,7 +551,7 @@ def shot_thumb(sid: str, k: str = "", take_id: str = ""):
     cache = os.path.join(tdir, "%s_%s_%d.jpg" % (_safe_name(sid), _safe_name(take.get("id"), 40), int(st.st_mtime)))
     headers = {"Cache-Control": "public, max-age=300"}
     if not os.path.isfile(cache) or os.path.getsize(cache) < 200:
-        tmp = cache + ".%d.tmp.jpg" % os.getpid()
+        tmp = cache + ".%d_%d.tmp.jpg" % (os.getpid(), random.randint(1000, 999999))
         def _run(args):
             try:
                 pr = subprocess.run(args, capture_output=True, timeout=25)

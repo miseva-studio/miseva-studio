@@ -134,7 +134,7 @@ async def _resolve_update(app_s, explicit_url=""):
         mm = await _fetch_manifest(url)
     except Exception as e:
         if pub_err:
-            raise RuntimeError("公共文件：" + pub_err + "；在线源：" + str(e)[:100])
+            raise RuntimeError("公共文件：" + pub_err + "；在线源：" + (str(e)[:100] or e.__class__.__name__))
         raise
     return {"source": "remote", "manifest": mm if isinstance(mm, dict) else {}, "manifest_ref": url}
 
@@ -157,7 +157,7 @@ async def update_check():
                     "source": res.get("source") or "", "pkg_file": res.get("pkg_name") or "",
                     "manifest": res.get("manifest_ref") or url, "public_dir": res.get("public_dir") or ""})
     except Exception as e:
-        out["error"] = "检查更新失败：" + str(e)[:200]
+        out["error"] = "检查更新失败：" + (str(e)[:200] or e.__class__.__name__)
     return out
 
 

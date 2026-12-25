@@ -68,7 +68,7 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def build(source, out_dir, version, title="", notes="", base_url="", access_password="", with_workflows=False):
+def build(source, out_dir, version, title="", notes="", base_url="", access_password="", with_workflows=False, write_version=True):
     source = os.path.abspath(source)
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
@@ -104,8 +104,9 @@ def build(source, out_dir, version, title="", notes="", base_url="", access_pass
         "published_at": int(time.time() * 1000),
     }
     try:
-        with open(os.path.join(source, "VERSION"), "w", encoding="utf-8") as vf:
-            vf.write(version + "\n")
+        if write_version:
+            with open(os.path.join(source, "VERSION"), "w", encoding="utf-8") as vf:
+                vf.write(version + "\n")
     except Exception:
         pass
     mpath = os.path.join(out_dir, "update-manifest.json")
@@ -124,8 +125,9 @@ def main(argv=None):
     ap.add_argument("--source", default="/opt/aistudio")
     ap.add_argument("--access-password", default="")
     ap.add_argument("--with-workflows", action="store_true")
+    ap.add_argument("--no-write-version", action="store_true", help="不写回 source/VERSION（测试或外部已管理版本时用）")
     a = ap.parse_args(argv)
-    r = build(a.source, a.out, a.version, a.title, a.notes, a.base_url, a.access_password, a.with_workflows)
+    r = build(a.source, a.out, a.version, a.title, a.notes, a.base_url, a.access_password, a.with_workflows, not a.no_write_version)
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0
 

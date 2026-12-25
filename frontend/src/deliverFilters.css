@@ -67,6 +67,12 @@ body.light .scr-deliver-focus-note{color:#a16207;background:rgba(230,185,106,.14
 .scr-pedit-ta{flex:1 1 auto;min-height:220px;width:100%;resize:vertical;border-radius:9px;border:1px solid #22344f;background:#0b0f1a;color:#eaf3ff;font-size:12.5px;line-height:1.65;padding:10px 11px;outline:none;font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap}
 .scr-pedit-ta:focus{border-color:#4c8dff}
 .scr-pedit-ta:disabled{opacity:.65;cursor:not-allowed}
+/* 中文对照（可折叠） */
+.scr-pedit-cn{border:1px solid #1b2a41;border-radius:8px;background:#0b0f1a;font-size:11.5px}
+.scr-pedit-cn summary{cursor:pointer;padding:5px 8px;color:#9fc0ff;font-weight:600;user-select:none}
+.scr-pedit-cn summary:hover{color:#cfe3ff}
+.scr-pedit-cn-ta{display:block;width:100%;min-height:70px;max-height:130px;resize:vertical;border:0;border-top:1px solid #16233a;border-radius:0 0 8px 8px;background:#0e1220;color:#eaf3ff;font-size:12px;line-height:1.6;padding:7px 9px;outline:none;font-family:inherit;white-space:pre-wrap}
+.scr-pedit-cn-ta:disabled{opacity:.65;cursor:not-allowed}
 .scr-pedit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 .scr-pedit-tools .sbx-btn{height:24px;padding:0 9px;font-size:11px}
 .scr-pedit-cnt{font-size:10.5px;color:#8c9bb2;white-space:nowrap}
@@ -100,3 +106,20 @@ body.light .scr-pedit-cnt{color:#5b6b84}
 body.light .scr-pedit-cnt.ok{color:#1d7a4f}
 body.light .scr-pedit-cnt.warn{color:#a16207}
 body.light .scr-pedit-ver-p{color:#5b6b84}
+body.light .scr-pedit-cn{background:#f8fafd;border-color:#e1e6ef}
+body.light .scr-pedit-cn-ta{background:#fff;border-top-color:#e5eaf2;color:#16213a}
+/* 历史版本差异对比 */
+.scr-pedit-diff{margin-top:4px;padding:5px 6px;border:1px solid #16233a;border-radius:7px;background:#0b0f1a;max-height:160px;overflow:auto;display:flex;flex-direction:column;gap:1px}
+.scr-pedit-diff-h{font-size:10.5px;color:#8c9bb2;padding:0 0 3px;position:sticky;top:-5px;background:#0b0f1a}
+.scr-pedit-diff-h .del{color:#ff9b9e}
+.scr-pedit-diff-h .add{color:#8fd6b1}
+.scr-pedit-dl{display:flex;gap:4px;font-size:10.5px;line-height:1.5;font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word;color:#b8c6da;border-radius:3px;padding:0 3px}
+.scr-pedit-dl-t{flex:0 0 8px;text-align:center;font-weight:700;color:#7d889c}
+.scr-pedit-dl.add{background:rgba(63,200,130,.1);color:#a9ecd0}
+.scr-pedit-dl.add .scr-pedit-dl-t{color:#8fd6b1}
+.scr-pedit-dl.del{background:rgba(255,107,111,.1);color:#ffb3b5}
+.scr-pedit-dl.del .scr-pedit-dl-t{color:#ff9b9e}
+body.light .scr-pedit-diff{background:#f8fafd;border-color:#e1e6ef}
+body.light .scr-pedit-diff-h{background:#f8fafd}
+body.light .scr-pedit-dl.add{background:rgba(63,200,130,.12);color:#1d7a4f}
+body.light .scr-pedit-dl.del{background:rgba(229,72,77,.1);color:#b3262b}

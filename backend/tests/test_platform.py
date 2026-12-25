@@ -80,7 +80,7 @@ def test_make_release_manifest(tmp_path):
     script = os.path.join(os.environ.get("AISTUDIO_HOME", "/opt/aistudio"), "deploy", "make_release.py")
     r = subprocess.run([sys.executable, script, "--version", "9.9.9", "--notes", "n1",
                         "--base-url", "https://example.com/rel/", "--out", str(out),
-                        "--access-password", "pw-x"], capture_output=True, text=True)
+                        "--access-password", "pw-x", "--no-write-version"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     m = json.loads((out / "update-manifest.json").read_text(encoding="utf-8"))
     assert m["version"] == "9.9.9" and m["title"] == "觅映 Miseva 9.9.9"

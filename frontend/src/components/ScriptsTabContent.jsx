@@ -275,10 +275,41 @@ const fmtVerTime = (ms) => {
   const p = (x) => String(x).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
+/* 行级差异：fromText（历史稿）→ toText（当前稿）；'-' 为历史稿有而当前稿没有，'+' 为当前稿新增/修改 */
+const lineDiff = (fromText, toText) => {
+  const A = String(fromText || '').split('\n'), B = String(toText || '').split('\n')
+  const out = []
+  if (A.length > 300 || B.length > 300) {
+    const n = Math.max(A.length, B.length)
+    for (let i = 0; i < n; i++) {
+      if (A[i] === B[i]) { if (A[i] !== undefined) out.push({ t: ' ', s: A[i] }) }
+      else { if (A[i] !== undefined) out.push({ t: '-', s: A[i] }); if (B[i] !== undefined) out.push({ t: '+', s: B[i] }) }
+    }
+    return out
+  }
+  const dp = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1))
+  for (let i = A.length - 1; i >= 0; i--) {
+    for (let j = B.length - 1; j >= 0; j--) {
+      dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+    }
+  }
+  let i = 0, j = 0
+  while (i < A.length && j < B.length) {
+    if (A[i] === B[j]) { out.push({ t: ' ', s: A[i] }); i++; j++ }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ t: '-', s: A[i] }); i++ }
+    else { out.push({ t: '+', s: B[j] }); j++ }
+  }
+  while (i < A.length) { out.push({ t: '-', s: A[i++] }) }
+  while (j < B.length) { out.push({ t: '+', s: B[j++] }) }
+  return out
+}
 
 /* 提示词抽屉：交付页风险段快捷查看 / 编辑提示词（无需跳转导演台；锁稿段只读；含检查 / 一键修正 / 历史版本） */
 function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
   const [val, setVal] = useState(String(shot.prompt || ''))
+  const [cn, setCn] = useState(String(shot.prompt_cn || ''))
+  const [cnOpen, setCnOpen] = useState(() => !!String(shot.prompt_cn || '').trim())
+  const [diffId, setDiffId] = useState('')
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [issues, setIssues] = useState(null)
@@ -341,6 +372,7 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
       const r = await post(`/api/shots/${encodeURIComponent(shot.id)}/prompt/fix`, { prompt: val })
       if (r && r.prompt) {
         setVal(r.prompt); setDirty(false); setIssues(r.issues || [])
+        if (r.prompt_cn !== undefined) { setCn(String(r.prompt_cn || '')); if (r.prompt_cn) setCnOpen(true) }
         toast('已一键修正并保存本段提示词（旧稿已存入历史版本）' + (r.quality != null ? `，质量 ${r.quality}` : '') + (r.issues && r.issues.length ? `，提醒 ${r.issues.length} 项` : ''))
         if (onSaved) await onSaved()
         if (verOpen) await loadVersions()
@@ -355,7 +387,7 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
     setRestoreBusy(v.id)
     try {
       await post(`/api/shots/${encodeURIComponent(shot.id)}/prompt/restore`, { version_id: v.id })
-      setVal(String(v.prompt || '')); setDirty(false); setIssues(null)
+      setVal(String(v.prompt || '')); setCn(''); setDirty(false); setIssues(null); setDiffId('')
       toast('已恢复历史版本')
       await loadVersions()
       if (onSaved) await onSaved()
@@ -367,7 +399,7 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
     if (busy || locked) return
     setBusy(true)
     try {
-      await patch('/api/shots/' + encodeURIComponent(shot.id), { prompt: val })
+      await patch('/api/shots/' + encodeURIComponent(shot.id), { prompt: val, prompt_cn: cn })
       toast('已保存本段提示词')
       setDirty(false)
       if (onSaved) await onSaved()
@@ -383,7 +415,7 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
           <button type="button" className="scr-pedit-x" onClick={onClose} disabled={lockClose} title="关闭">×</button>
         </div>
         <div className="scr-pedit-meta">
-          <span>{val.trim() ? `${val.trim().length} 字符` : '还没有提示词'}{dirty ? ' · 未保存' : ''}</span>
+          <span>{val.trim() ? `${val.trim().length} 字符` : '还没有提示词'}{cn.trim() ? ` · 中文对照 ${cn.trim().length} 字` : ''}{dirty ? ' · 未保存' : ''}</span>
           {locked ? <span className="scr-pedit-tag warn" title="提示词已锁定：需先到导演台解除锁定再编辑">已锁稿</span> : null}
           {stale ? <span className="scr-pedit-tag warn" title={stale}>提示词待更新</span> : null}
           {shot.video_stale ? <span className="scr-pedit-tag warn" title={shot.video_stale}>成片需更新</span> : null}
@@ -417,9 +449,25 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
                   <span className="scr-pedit-tag">{VER_SRC_LABEL[v.source] || v.source || '历史'}</span>
                   <span className="scr-pedit-ver-len">{String(v.prompt || '').trim().length} 字符</span>
                   <span className="scr-pedit-grow" />
+                  <button type="button" className={'sbx-btn' + (diffId === v.id ? ' primary' : '')} onClick={() => setDiffId(diffId === v.id ? '' : v.id)} title="与此版本对比当前编辑稿的差异（- 历史稿 / + 当前稿）">{diffId === v.id ? '收起对比' : '对比当前'}</button>
                   <button type="button" className="sbx-btn" disabled={locked || !!restoreBusy || !!fixBusy || !!busy} onClick={() => doRestore(v)} title={locked ? '提示词已锁定，需先去导演台解除锁定' : '把提示词恢复为此版本（当前稿会先存入历史版本）'}>{restoreBusy === v.id ? '恢复中…' : '恢复'}</button>
                 </div>
                 <div className="scr-pedit-ver-p" title={v.prompt || ''}>{String(v.prompt || '').slice(0, 120)}{String(v.prompt || '').length > 120 ? '…' : ''}</div>
+                {diffId === v.id ? (() => {
+                  const dl = lineDiff(v.prompt || '', val)
+                  const addN = dl.filter(x => x.t === '+').length
+                  const delN = dl.filter(x => x.t === '-').length
+                  return (
+                    <div className="scr-pedit-diff">
+                      <div className="scr-pedit-diff-h">与当前编辑稿对比：<span className="del">- 历史稿 {delN} 行</span> / <span className="add">+ 当前稿 {addN} 行</span>{addN === 0 && delN === 0 ? ' · 内容相同' : ''}</div>
+                      {dl.map((x, k) => (
+                        <div key={k} className={'scr-pedit-dl' + (x.t === '+' ? ' add' : (x.t === '-' ? ' del' : ''))}>
+                          <span className="scr-pedit-dl-t">{x.t === ' ' ? ' ' : x.t}</span>{x.s || ' '}
+                        </div>
+                      ))}
+                    </div>
+                  )
+                })() : null}
               </div>
             ))}
           </div>
@@ -427,6 +475,14 @@ function PromptEditDrawer({ shot, pad2, onClose, onSaved }) {
         <textarea className="scr-pedit-ta" value={val} disabled={busy || locked} spellCheck={false}
           placeholder="输入本段英文镜头提示词…"
           onChange={e => { setVal(e.target.value); setDirty(true) }} />
+        <details className="scr-pedit-cn" open={cnOpen} onToggle={e => setCnOpen(e.currentTarget.open)}>
+          <summary>中文对照（可选，保存时一并写入）{cn.trim() ? ` · ${cn.trim().length} 字` : ''}</summary>
+          {cnOpen ? (
+          <textarea className="scr-pedit-cn-ta" value={cn} disabled={busy || locked} spellCheck={false}
+            placeholder="本段提示词的中文对照 / 中文版（可选）…"
+            onChange={e => { setCn(e.target.value); setDirty(true) }} />
+          ) : null}
+        </details>
         <div className="scr-pedit-foot">
           <span className="scr-pedit-hint">保存后自动刷新交付列表；不跳转导演台即可修改本段提示词（保存会记录历史版本，并按规则标记成片待更新）</span>
           <span className="scr-pedit-grow" />
