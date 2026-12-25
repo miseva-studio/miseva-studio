@@ -30,17 +30,22 @@ def _prompt_ver_ensure():
 
 
 def _reset_project_transitions(pid, prune=True):
-    """剧集/段落变化后清理失效的镜头衔接记录，并重置确认状态。"""
+    """剧集/段落变化后清理失效的镜头衔接记录；按集确认：仅清理快照已失效的集，不影响其它集。"""
     try:
-        key = "transitions_" + (pid or "")
-        d = db.get_setting(key, {}) or {}
+        from .segments import _trans_load, _trans_persist, _trans_all_segments
+        d = _trans_load(pid)
         links = d.get("links") or {}
         if prune:
             ids = {r["id"] for r in (db.query("SELECT id FROM script_segments WHERE project_id=?", (pid,)) or [])}
             links = {k: v for k, v in links.items() if k in ids}
         d["links"] = links
-        d["confirmed"] = False
-        db.set_setting(key, d)
+        cur = _trans_all_segments(pid)
+        cs = d.setdefault("confirmed_by_script", {})
+        for sid_ in list(cs.keys()):
+            rec = cs.get(sid_)
+            if sid_ not in cur or not isinstance(rec, dict) or rec.get("ids") != list(cur.get(sid_) or []):
+                cs.pop(sid_, None)
+        _trans_persist(pid, d)
     except Exception:
         pass
 

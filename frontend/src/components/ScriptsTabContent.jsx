@@ -1072,7 +1072,8 @@ export default function ScriptsTabContent(P) {
         <div className="scr-tabpane dd-links-pane">
           <LinkPreviewModal
             inline
-            segments={segments || []}
+            segments={curSegments}
+            scopeLabel={'第' + epNo + '集'}
             linkMap={linkMap || {}}
             linkConfirmed={!!linkConfirmed}
             linkBusy={linkBusy || ''}

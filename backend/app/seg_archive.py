@@ -142,16 +142,17 @@ def restore(aid):
         if not db.one("SELECT id FROM shot_takes WHERE id=?", (row.get("id"),)):
             _insert("shot_takes", row)
     try:
-        # 只清理已不存在的段落衔接，不整表清空（避免影响项目里其它集的衔接记录）
-        key = "transitions_" + pid
-        d = db.get_setting(key, {}) or {}
+        # 只清理已不存在的段落衔接，不整表清空（避免影响项目里其它集的衔接记录）；
+        # 按集确认：只重置被恢复这一集的确认，不影响其它集
+        from .routers.segments import _trans_load, _trans_persist
+        d = _trans_load(pid)
         ids = {r["id"] for r in (db.query("SELECT id FROM script_segments WHERE project_id=?", (pid,)) or [])}
         old_links = d.get("links") or {}
         links = {k: v for k, v in old_links.items() if k in ids}
         d["links"] = links
-        if len(links) != len(old_links):
-            d["confirmed"] = False
-        db.set_setting(key, d)
+        cs = d.setdefault("confirmed_by_script", {})
+        cs.pop(sid, None)
+        _trans_persist(pid, d)
     except Exception:
         pass
     try:

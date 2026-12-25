@@ -19,11 +19,92 @@ def _seg_ensure():
     db.execute("CREATE TABLE IF NOT EXISTS script_segments (id TEXT PRIMARY KEY, project_id TEXT, script_id TEXT, idx INTEGER, title TEXT, content TEXT, duration INTEGER, status TEXT, created_at INTEGER)")
 
 
-def _seg_prune_transitions(pid, reset_confirmed=True, remove_ids=None):
-    """段落变化后清理已失效的镜头衔接记录；重置确认状态，避免新段落直接跳过后面的镜头衔接。"""
+def _trans_all_segments(pid):
+    """按集返回当前段落 id 列表（按 idx / rowid 排序）。"""
+    rows = db.query("SELECT id, script_id FROM script_segments WHERE project_id=? ORDER BY script_id, idx, rowid", (pid,)) or []
+    out = {}
+    for r in rows:
+        sid = r.get("script_id") or ""
+        out.setdefault(sid, []).append(r.get("id"))
+    return out
+
+
+def _trans_load(pid):
+    """读取并规范化镜头衔接状态；旧版全项目 confirmed 惰性迁移为按集确认快照。"""
+    key = "transitions_" + (pid or "")
+    d = db.get_setting(key, {}) or {}
+    if not isinstance(d, dict):
+        d = {}
+    if not d.get("per_script"):
+        cur = _trans_all_segments(pid)
+        cs = {}
+        if d.get("confirmed"):
+            now_t = db.now()
+            for sid_, ids_ in cur.items():
+                if ids_:
+                    cs[sid_] = {"ids": list(ids_), "at": now_t}
+        d["confirmed_by_script"] = cs
+        d["per_script"] = True
+        db.set_setting(key, d)
+    if not isinstance(d.get("confirmed_by_script"), dict):
+        d["confirmed_by_script"] = {}
+    return d
+
+
+def _trans_public(pid, d):
+    """对外的镜头衔接状态：confirmed 为全项目兼容字段（需要确认的集全部已确认），confirmed_scripts 为按集状态。"""
+    cur = _trans_all_segments(pid)
+    cs = d.get("confirmed_by_script") or {}
+    eff = {}
+    for sid_, ids_ in cur.items():
+        rec = cs.get(sid_)
+        eff[sid_] = bool(isinstance(rec, dict) and rec.get("ids") == list(ids_))
+    need = [sid_ for sid_, ids_ in cur.items() if len(ids_) > 1]
+    return {
+        "links": d.get("links") or {},
+        "confirmed": bool(need) and all(eff.get(sid_) for sid_ in need),
+        "confirmed_scripts": eff,
+        "auto": bool(d.get("auto")),
+        "mode": d.get("mode") or "",
+    }
+
+
+def _trans_persist(pid, d):
+    pub = _trans_public(pid, d)
+    d["confirmed"] = pub["confirmed"]
+    d["per_script"] = True
+    db.set_setting("transitions_" + (pid or ""), d)
+    return pub
+
+
+def _trans_set_confirm(pid, d, script_id, val):
+    """按集写入 / 清除确认快照；script_id 为空时按旧接口语义作用于全部集。"""
+    cs = d.setdefault("confirmed_by_script", {})
+    if script_id:
+        if val:
+            ids = _trans_all_segments(pid).get(script_id) or []
+            if ids:
+                cs[script_id] = {"ids": list(ids), "at": db.now()}
+            else:
+                cs.pop(script_id, None)
+        else:
+            cs.pop(script_id, None)
+        return
+    if val:
+        cur = _trans_all_segments(pid)
+        now_t = db.now()
+        cs.clear()
+        for sid_, ids_ in cur.items():
+            if ids_:
+                cs[sid_] = {"ids": list(ids_), "at": now_t}
+    else:
+        cs.clear()
+
+
+def _seg_prune_transitions(pid, reset_confirmed=True, remove_ids=None, script_id=None):
+    """段落变化后清理失效的镜头衔接记录；按集确认：只重置受影响集的确认，不影响其它集。"""
     try:
-        key = "transitions_" + (pid or "")
-        d = db.get_setting(key, {}) or {}
+        d = _trans_load(pid)
         links = d.get("links") or {}
         ids = {r["id"] for r in (db.query("SELECT id FROM script_segments WHERE project_id=?", (pid,)) or [])}
         links = {k: v for k, v in links.items() if k in ids}
@@ -31,8 +112,17 @@ def _seg_prune_transitions(pid, reset_confirmed=True, remove_ids=None):
             links.pop(k, None)
         d["links"] = links
         if reset_confirmed:
-            d["confirmed"] = False
-        db.set_setting(key, d)
+            cs = d.setdefault("confirmed_by_script", {})
+            if script_id:
+                cs.pop(script_id, None)
+            else:
+                # 未指定集：只清掉快照已失效的确认，其它集保持不变
+                cur = _trans_all_segments(pid)
+                for sid_ in list(cs.keys()):
+                    rec = cs.get(sid_)
+                    if sid_ not in cur or not isinstance(rec, dict) or rec.get("ids") != list(cur.get(sid_) or []):
+                        cs.pop(sid_, None)
+        _trans_persist(pid, d)
     except Exception:
         pass
 
@@ -208,7 +298,7 @@ async def gen_segments(sid: str, req: Request):
                    (db.uid(), sc["project_id"], sid, sg["idx"], str(sg["title"])[:20], sg["content"], sg["duration"], "待制作", now_i))
     _llm_done(_tid_seg, {"count": len(segs), "titles": mode, "episode": sc.get("title")})
     _seg_shot_sync(sc["project_id"])
-    _seg_prune_transitions(sc["project_id"], True)
+    _seg_prune_transitions(sc["project_id"], True, script_id=sid)
     return {"count": len(segs), "titles": mode, "segments": db.query("SELECT * FROM script_segments WHERE script_id=? ORDER BY idx", (sid,))}
 
 
@@ -351,7 +441,7 @@ async def add_segment(sid: str, req: Request):
     db.execute("INSERT INTO script_segments(id,project_id,script_id,idx,title,content,duration,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                (gid, sc["project_id"], sid, mx + 1, title[:30], content, max(3, min(30, dur)), "待制作", int(time.time())))
     _seg_shot_sync(sc["project_id"])
-    _seg_prune_transitions(sc["project_id"], True)
+    _seg_prune_transitions(sc["project_id"], True, script_id=sid)
     return db.one("SELECT * FROM script_segments WHERE id=?", (gid,))
 
 
@@ -372,7 +462,7 @@ async def update_segment(gid: str, req: Request):
             pass
         if any(k in b for k in ("title", "content", "idx")):
             try:
-                _seg_prune_transitions(row["project_id"], True)
+                _seg_prune_transitions(row["project_id"], True, script_id=row.get("script_id") or "")
             except Exception:
                 pass
         if any(k in b and str(b.get(k) if k != "duration" else b.get(k) or "") != str(old.get(k) if k != "duration" else old.get(k) or "") for k in ("title", "content", "duration")):
@@ -409,7 +499,7 @@ def delete_segment(gid: str):
         for i, r in enumerate(rest, 1):
             db.execute("UPDATE script_segments SET idx=? WHERE id=?", (i, r["id"]))
         try:
-            _seg_prune_transitions(row.get("project_id") or "", True, [gid])
+            _seg_prune_transitions(row.get("project_id") or "", True, [gid], script_id=row.get("script_id") or "")
         except Exception:
             pass
         try:
@@ -452,7 +542,7 @@ async def duplicate_segment(gid: str):
         if str(old_sh.get("prompt") or "").strip():
             stale.mark_prompt_stale(new_sh["id"], "由复制段生成，请核对提示词")
     try:
-        _seg_prune_transitions(sg.get("project_id") or "", True)
+        _seg_prune_transitions(sg.get("project_id") or "", True, script_id=sg.get("script_id") or "")
     except Exception:
         pass
     return {"ok": True, "segment_id": new_id}
@@ -504,7 +594,7 @@ async def split_segment(gid: str, req: Request):
     stale.mark_segment_stale(gid, "本段已拆分，请重新生成提示词")
     stale.mark_segment_stale(new_id, "本段由拆分生成，请生成提示词")
     try:
-        _seg_prune_transitions(sg.get("project_id") or "", True)
+        _seg_prune_transitions(sg.get("project_id") or "", True, script_id=script_id)
     except Exception:
         pass
     return {"ok": True, "segment_id": gid, "new_segment_id": new_id}
@@ -554,7 +644,7 @@ async def merge_segment_next(gid: str, req: Request):
     _seg_shot_sync(sg.get("project_id") or "")
     stale.mark_segment_stale(gid, "本段已合并下一段，请重新生成提示词")
     try:
-        _seg_prune_transitions(sg.get("project_id") or "", True)
+        _seg_prune_transitions(sg.get("project_id") or "", True, script_id=script_id)
         kb_sync.sync_storyboard(sg.get("project_id") or "")
     except Exception:
         pass
@@ -594,7 +684,7 @@ async def move_segment(gid: str, req: Request):
         db.execute("UPDATE script_segments SET idx=? WHERE id=?", (k, sid_))
     _seg_shot_sync(sg.get("project_id") or "")
     try:
-        _seg_prune_transitions(sg.get("project_id") or "", True)
+        _seg_prune_transitions(sg.get("project_id") or "", True, script_id=sg.get("script_id") or "")
     except Exception:
         pass
     return {"ok": True, "segment_id": gid, "moved": direction}
@@ -602,22 +692,22 @@ async def move_segment(gid: str, req: Request):
 
 @router.get("/api/projects/{pid}/transitions")
 def get_transitions(pid: str):
-    d = db.get_setting("transitions_" + pid, {}) or {}
-    return {"links": d.get("links") or {}, "confirmed": bool(d.get("confirmed")), "auto": bool(d.get("auto"))}
+    d = _trans_load(pid)
+    return _trans_public(pid, d)
 
 
 @router.post("/api/projects/{pid}/transitions")
 async def save_transitions(pid: str, req: Request):
     b = await req.json()
-    d = db.get_setting("transitions_" + pid, {}) or {}
+    d = _trans_load(pid)
     if "links" in b:
         d["links"] = b.get("links") or {}
+    sid = str(b.get("script_id") or "").strip()
     if "confirmed" in b:
-        d["confirmed"] = bool(b.get("confirmed"))
+        _trans_set_confirm(pid, d, sid, bool(b.get("confirmed")))
     if "auto" in b:
         d["auto"] = bool(b.get("auto"))
-    db.set_setting("transitions_" + pid, d)
-    return {"links": d.get("links") or {}, "confirmed": bool(d.get("confirmed")), "auto": bool(d.get("auto"))}
+    return _trans_persist(pid, d)
 
 
 def _trans_scene(text):
@@ -769,25 +859,30 @@ async def auto_transitions(pid: str, req: Request):
                 note = "大模型判定失败，已回退规则判定：" + str(e)[:120]
     _chk_cancel(_tid_tr)
     valid_ids = {r["id"] for r in rows}
-    old_d = db.get_setting("transitions_" + pid, {}) or {}
+    d = _trans_load(pid)
     if b.get("script_id"):
-        merged = {k: v for k, v in (old_d.get("links") or {}).items() if k not in valid_ids}
+        merged = {k: v for k, v in (d.get("links") or {}).items() if k not in valid_ids}
         merged.update({k: v for k, v in links.items() if k in valid_ids})
         links = merged
     else:
         links = {k: v for k, v in links.items() if k in valid_ids}
-    d = old_d
     d["links"] = links
-    d["confirmed"] = False
+    cs = d.setdefault("confirmed_by_script", {})
+    if b.get("script_id"):
+        # 只清除本集确认（按集独立确认）
+        cs.pop(str(b.get("script_id")), None)
+    else:
+        cs.clear()
     d["auto"] = True
     d["mode"] = mode_used
-    db.set_setting("transitions_" + pid, d)
+    pub = _trans_persist(pid, d)
     if _tid_tr:
         if mode_used == "llm":
             _llm_done(_tid_tr, {"count": len(links), "mode": mode_used, "note": note})
         else:
             _llm_fail(_tid_tr, note or "大模型未返回有效判定")
-    return {"links": links, "confirmed": False, "auto": True, "mode": mode_used, "note": note}
+    pub["note"] = note
+    return pub
 
 
 _PG_CN_SYS = (

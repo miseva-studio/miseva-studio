@@ -34,12 +34,12 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [toCvBusy, setToCvBusy] = useState(false)
-  const [tab, setTab] = useState('script')
+  const [tab, setTabState] = useState('script')
   const [shots, setShots] = useState([])
   const [assets, setAssets] = useState([])
   const [segments, setSegments] = useState([])
   const [linkMap, setLinkMap] = useState({})
-  const [linkConfirmed, setLinkConfirmed] = useState(false)
+  const [linkConfirmedByScript, setLinkConfirmedByScript] = useState({})
   const [linkBusy, setLinkBusy] = useState('')
   const [linkTip, setLinkTip] = useState('')
   const [plan, setPlan] = useState('')
@@ -59,14 +59,24 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   const menuRef = useRef(null)
   const curRef = useRef(null)
   const dirtyRef = useRef({ title: '', content: '' })
+  const pidRef = useRef(pid)
+  const queryTabRef = useRef('')
+  const tabTouchedRef = useRef(false)
 
   dirtyRef.current = { title, content }
   curRef.current = cur
+  pidRef.current = pid
+  /* 点击 / 切页签算用户主动切页；自动默认页（有剧本→概览，无剧本→剧本）只在用户没主动切过时生效 */
+  const setTab = (t) => { tabTouchedRef.current = true; setTabState(t) }
+  /* 镜头衔接确认按集独立：当前集是否已确认 */
+  const linkConfirmed = !!(cur && cur.id && linkConfirmedByScript[cur.id])
 
   const load = async () => {
     if (!pid) return
+    const forPid = pid
     try {
-      const l = await get(`/api/projects/${pid}/scripts`)
+      const l = await get(`/api/projects/${forPid}/scripts`)
+      if (pidRef.current !== forPid) return
       const arr = Array.isArray(l) ? l : []
       // fix-F7: 保留本地未保存的新建草稿
       setList(prev => [...arr, ...((prev || []).filter(x => x && x.__draft && !arr.some(y => y.id === x.id)))])
@@ -76,43 +86,58 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
         const fresh = arr.find(x => x.id === curNow.id)
         if (fresh && !dirtyRef.current.content) { setTitle(fresh.title); setContent(fresh.content) }
       }
+      /* 进入短剧工作室 / 切换项目：有剧本默认看概览，无剧本默认去剧本页（上传或新建） */
+      if (!tabTouchedRef.current && !queryTabRef.current) setTabState(arr.length ? 'overview' : 'script')
     } catch (e) {}
   }
   const loadProjectData = async () => {
     if (!pid) return
+    const forPid = pid
     try {
       const [sh, as, sg, tr] = await Promise.all([
-        get(`/api/projects/${pid}/shots`),
-        get('/api/assets?project_id=' + pid),
-        get(`/api/projects/${pid}/segments`),
-        get(`/api/projects/${pid}/transitions`),
+        get(`/api/projects/${forPid}/shots`),
+        get('/api/assets?project_id=' + forPid),
+        get(`/api/projects/${forPid}/segments`),
+        get(`/api/projects/${forPid}/transitions`),
       ])
+      if (pidRef.current !== forPid) return
       setShots(Array.isArray(sh) ? sh : [])
       setAssets(Array.isArray(as) ? as : [])
       setSegments(Array.isArray(sg) ? sg : [])
       setLinkMap((tr && tr.links) || {})
-      setLinkConfirmed(!!(tr && tr.confirmed))
+      setLinkConfirmedByScript((tr && tr.confirmed_scripts) || {})
     } catch (e) {}
   }
   useEffect(() => {
     curRef.current = null
+    setList([])
     setCur(null); setTitle(''); setContent('')
-    setSegments([]); setLinkMap({}); setLinkConfirmed(false)
-    setTab('script'); setFlow({ uploaded: '', parsed: false, shots: 0, done: 0 })
+    setSegments([]); setLinkMap({}); setLinkConfirmedByScript({})
+    setTabState(queryTabRef.current || 'script')
+    tabTouchedRef.current = !!queryTabRef.current
+    setFlow({ uploaded: '', parsed: false, shots: 0, done: 0 })
     load()
     /* 切换项目 / 离开本页前，把当前集未保存的编辑静默写回，避免丢失 */
     return () => { flushCurrent(true) }
   }, [pid])
   useEffect(() => {
     const m = new URLSearchParams(query || '').get('tab')
-    if (m && SCRIPTS_TABS.some(t => t[0] === m)) setTab(m)
+    if (m && SCRIPTS_TABS.some(t => t[0] === m)) {
+      queryTabRef.current = m
+      tabTouchedRef.current = true
+      setTabState(m)
+    } else {
+      queryTabRef.current = ''
+    }
   }, [query])
   const loadKbInfo = async () => {
     if (!pid) { setKbInfo(null); return }
+    const forPid = pid
     try {
-      const list = (await get('/api/kb')) || []
-      setKbInfo(list.find(k => k.project_id === pid) || null)
-    } catch (e) { setKbInfo(null) }
+      const kbList = (await get('/api/kb')) || []
+      if (pidRef.current !== forPid) return
+      setKbInfo(kbList.find(k => k.project_id === forPid) || null)
+    } catch (e) { if (pidRef.current === forPid) setKbInfo(null) }
   }
   useEffect(() => { loadProjectData(); loadKbInfo() }, [pid])
   useEffect(() => {
@@ -495,13 +520,16 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     } catch (e) { toast('恢复失败：' + (e.message || e)) }
   }
 
-  /* ---------- 镜头衔接 ---------- */
+  /* ---------- 镜头衔接（按集独立确认，操作只影响当前集） ---------- */
   const saveLinks = async (next, confirmed) => {
     setLinkMap(next)
+    const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
+    if (!sidNow) return
+    const forPid = pid
     const cf = confirmed !== undefined ? confirmed : linkConfirmed
-    if (confirmed !== undefined) setLinkConfirmed(confirmed)
-    try { await post(`/api/projects/${pid}/transitions`, { links: next, confirmed: cf }) }
-    catch (e) { setLinkTip('保存失败：' + (e.message || e)) }
+    if (confirmed !== undefined) setLinkConfirmedByScript(m => ({ ...m, [sidNow]: !!confirmed }))
+    try { await post(`/api/projects/${forPid}/transitions`, { links: next, confirmed: cf, script_id: sidNow }) }
+    catch (e) { if (pidRef.current === forPid) setLinkTip('保存失败：' + (e.message || e)) }
   }
   const cycleLink = (id) => {
     const curT = linkMap[id] || '待处理'
@@ -510,31 +538,35 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     saveLinks({ ...linkMap, [id]: next }, false)
   }
   const autoLinks = async () => {
-    setLinkBusy('auto'); setLinkTip('大模型正在判定镜头衔接…')
+    const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
+    const forPid = pid
+    setLinkBusy('auto'); setLinkTip('大模型正在判定本集镜头衔接…')
     try {
-      const r = await post(`/api/projects/${pid}/transitions/auto`, { mode: 'llm' })
-      setLinkMap(r.links || {}); setLinkConfirmed(false)
-      setLinkTip((r.mode === 'llm' ? '大模型已判定' : '规则判定') + (r.note ? '：' + r.note : ''))
-    } catch (e) { setLinkTip('判定失败：' + (e.message || e)) }
+      const r = await post(`/api/projects/${forPid}/transitions/auto`, { mode: 'llm', ...(sidNow ? { script_id: sidNow } : {}) })
+      if (pidRef.current === forPid) {
+        setLinkMap(r.links || {})
+        setLinkConfirmedByScript(prev => ({ ...prev, ...((r && r.confirmed_scripts) || {}), ...(sidNow ? { [sidNow]: false } : {}) }))
+        setLinkTip((r.mode === 'llm' ? '大模型已判定' : '规则判定') + (r.note ? '：' + r.note : ''))
+      }
+    } catch (e) { if (pidRef.current === forPid) setLinkTip('判定失败：' + (e.message || e)) }
     setLinkBusy('')
   }
   const setAllLinks = (type) => {
+    const sidNow = (curRef.current && curRef.current.id) || (cur && cur.id) || ''
     const m = { ...linkMap }
-    const byScript = {}
-    for (const s of segments) { if (!byScript[s.script_id]) byScript[s.script_id] = []; byScript[s.script_id].push(s) }
-    for (const k of Object.keys(byScript)) {
-      byScript[k].sort((a, b) => (a.idx || 0) - (b.idx || 0))
-      byScript[k].forEach((s, i) => { if (i > 0) m[s.id] = type })
-    }
-    saveLinks(m, false); setLinkTip('已全部设为「' + type + '」（首段除外）')
+    const mine = (segments || []).filter(s => s.script_id === sidNow).sort((a, b) => (a.idx || 0) - (b.idx || 0))
+    for (let i = 1; i < mine.length; i++) m[mine[i].id] = type
+    saveLinks(m, false); setLinkTip('已把本集设为「' + type + '」（首段除外）')
   }
-  const confirmLinks = () => { saveLinks({ ...linkMap }, true); setLinkTip('已确认全项目衔接') }
+  const confirmLinks = () => { saveLinks({ ...linkMap }, true); setLinkTip('已确认本集衔接') }
   const refreshLinks = async () => {
+    const forPid = pid
     try {
-      const [sg, tr] = await Promise.all([get(`/api/projects/${pid}/segments`), get(`/api/projects/${pid}/transitions`)])
-      setSegments(Array.isArray(sg) ? sg : []); setLinkMap((tr && tr.links) || {}); setLinkConfirmed(!!(tr && tr.confirmed))
+      const [sg, tr] = await Promise.all([get(`/api/projects/${forPid}/segments`), get(`/api/projects/${forPid}/transitions`)])
+      if (pidRef.current !== forPid) return
+      setSegments(Array.isArray(sg) ? sg : []); setLinkMap((tr && tr.links) || {}); setLinkConfirmedByScript((tr && tr.confirmed_scripts) || {})
       setLinkTip('已刷新')
-    } catch (e) { setLinkTip('刷新失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) setLinkTip('刷新失败：' + (e.message || e)) }
   }
 
   const curSegs = cur ? segments.filter(s => s.script_id === cur.id).sort((a, b) => (a.idx || 0) - (b.idx || 0)) : []
