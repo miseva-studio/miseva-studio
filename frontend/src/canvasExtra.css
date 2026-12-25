@@ -1507,3 +1507,6 @@ body.light .sk-create.sk-fetch { background: #eef2ff; border-color: #c7d2fe; col
 body.light .sk-create.sk-fetch:hover { background: #e0e7ff; color: #1e1b4b; }
 body.light .sk-empty-fetch { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
 body.light .sk-empty-fetch:hover { background: #e0e7ff; color: #1e1b4b; }
+/* 画布首页创作条：展开时允许向上弹层溢出，避免被 .cvs-tools 的 overflow:hidden / max-height 裁掉 */
+.cvs-composer.open .cvs-tools { overflow: visible; }
+.cvs-composer.open .cvs-menu { z-index: 240; }
