@@ -84,7 +84,10 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
     try {
       const s = await get('/api/dispatch/state')
       setState({ ...EMPTY_STATE, ...s })
-    } catch (e) { /* 静默：轮询失败不刷错误 */ }
+    } catch (e) {
+      // 实例 / 后端不可达：立即标记 ComfyUI 离线，不保留上一次在线状态
+      setState(prev => ({ ...(prev || EMPTY_STATE), comfy: { ...((prev && prev.comfy) || {}), online: false }, unreachable: true }))
+    }
   }, [])
   const loadMeta = useCallback(async () => {
     try {

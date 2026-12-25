@@ -46,11 +46,19 @@ export default function useApiConfig({ settings, reloadSettings }) {
   const [newCheck, setNewCheck] = useState({ code: '', title: '', desc: '', level: 'WARN', cat: '自定义', scope: 'prompt', condition: 'contains', terms: '' })
 
   const reloadProviders = async () => { try { setProviders(await get('/api/providers')) } catch (e) {} }
-  const loadSys = async () => { try { setSys(await get('/api/system/status')) } catch (e) {} }
+  const loadSys = async () => {
+    try { setSys(await get('/api/system/status')) } catch (e) {
+      // 实例 / 后端不可达：立即标记离线，不保留旧的在线状态
+      setSys(prev => ({ ...(prev || {}), stale: true, unreachable: true, comfy: { ...((prev && prev.comfy) || {}), online: false } }))
+    }
+  }
 
   useEffect(() => {
     reloadProviders(); loadSys()
-    const loadLocalAi = async () => { try { setLocalAi(await get('/api/local-ai/status')) } catch (e) {} }
+    const loadLocalAi = async () => {
+      try { setLocalAi(await get('/api/local-ai/status')) }
+      catch (e) { setLocalAi({ ok: false, error: '本地 AI 服务不可达' }) }
+    }
     loadLocalAi(); const lt = setInterval(loadLocalAi, 5000); window.__localAiTimer && clearInterval(window.__localAiTimer); window.__localAiTimer = lt
     get('/api/workflows').then(setWfs).catch(() => {})
     const t = setInterval(loadSys, 2500)

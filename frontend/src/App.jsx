@@ -133,9 +133,17 @@ export default function App() {
   }, [])
 
   const loadSys = useCallback(async () => {
-    try { setSys(await get('/api/system/status')) } catch (e) {
-      // 后端短暂重启/请求失败不代表 ComfyUI 掉线，保留上一次在线状态
-      setSys(prev => prev ? { ...prev, stale: true } : prev)
+    try {
+      setSys(await get('/api/system/status'))
+    } catch (e) {
+      // 后端 / 实例不可达：立即标记离线，不得保留上一次在线状态（否则实例关机后 UI 一直绿色）
+      setSys(prev => ({
+        ...(prev || {}),
+        stale: true,
+        unreachable: true,
+        comfy: { ...((prev && prev.comfy) || {}), online: false },
+        queue: prev && prev.queue ? prev.queue : { running: 0, pending: 0 },
+      }))
     }
   }, [])
   const checkUpd = useCallback(async () => {
@@ -609,7 +617,7 @@ export default function App() {
               onClick={() => setHoverCard(h => h === 'engine' ? null : 'engine')}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setHoverCard(h => h === 'engine' ? null : 'engine') } }}>
               <b><i className="ec-led" /><span className="ec-gear">⚙</span>智能调度</b>
-              <span className="ec-dot">{!sys ? '检测中' : !sys?.comfy?.online ? '引擎离线' : (sys?.queue?.running ? '运行中' : '在线 · 单卡空闲')}</span>
+              <span className="ec-dot">{!sys ? '检测中' : sys.unreachable ? '实例离线' : !sys?.comfy?.online ? '引擎离线' : (sys?.queue?.running ? '运行中' : '在线 · 单卡空闲')}</span>
               {hoverCard === 'engine' && sys && (
                 <div className="telemetry" style={teleStyle()} onClick={e => e.stopPropagation()}>
                   <div className="tm-head">

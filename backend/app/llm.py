@@ -1,5 +1,5 @@
 import ipaddress, json, re
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 import httpx
 from . import db
 
@@ -151,7 +151,291 @@ def _add_thinking(body, thinking):
     return body
 
 
-async def chat_stream(provider, model, messages, temperature=0.7, thinking=None):
+def api_style(provider, model=""):
+    """识别接口协议：openai(默认) / anthropic / gemini / responses。"""
+    base = str((provider or {}).get("base_url") or "").strip().rstrip("/").lower()
+    m = str(model or "").lower()
+    if "/anthropic" in base or "api.anthropic.com" in base or base.endswith("/messages"):
+        return "anthropic"
+    if "/gemini" in base and not base.endswith("/openai"):
+        return "gemini"
+    if base.endswith("/responses") or m.startswith("gpt-5.3-codex"):
+        return "responses"
+    return "openai"
+
+
+def _anthropic_url(base):
+    u = str(base or "").strip().rstrip("/")
+    if u.endswith("/messages"):
+        return u
+    if re.search(r"/v\d+$", u):
+        return u + "/messages"
+    return u + "/v1/messages"
+
+
+def _anthropic_models_url(base):
+    m = _anthropic_url(base)
+    return m[: -len("/messages")] + "/models" if m.endswith("/messages") else m + "/models"
+
+
+def _gemini_base(base):
+    u = str(base or "").strip().rstrip("/")
+    if not re.search(r"/v1(beta)?$", u):
+        u += "/v1beta"
+    return u
+
+
+def _responses_url(base):
+    u = str(base or "").strip().rstrip("/")
+    if u.endswith("/responses"):
+        return u
+    if re.search(r"/v\d+$", u):
+        return u + "/responses"
+    return u + "/v1/responses"
+
+
+def _models_base(base):
+    u = str(base or "").strip().rstrip("/")
+    for suf in ("/responses", "/chat/completions", "/messages"):
+        if u.endswith(suf):
+            u = u[: -len(suf)]
+            break
+    return u
+
+
+def _split_system(messages):
+    """OpenAI messages → (system_text, [{'role','content'}])；兼容 list 内容块。"""
+    sys, msgs = [], []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        content = m.get("content")
+        if isinstance(content, list):
+            content = "".join(str(p.get("text") or "") if isinstance(p, dict) else str(p) for p in content)
+        content = "" if content is None else str(content)
+        if role in ("system", "developer"):
+            if content:
+                sys.append(content)
+        elif role == "tool":
+            msgs.append({"role": "user", "content": "[tool_result] " + content})
+        else:
+            msgs.append({"role": "assistant" if role == "assistant" else "user", "content": content})
+    return "\n\n".join(sys), msgs
+
+
+def _anthropic_body(model, system, msgs, temperature, max_tokens, stream=True):
+    amsgs = []
+    for m in msgs:
+        if m.get("content"):
+            amsgs.append({"role": m["role"], "content": m["content"]})
+    while amsgs and amsgs[0]["role"] != "user":
+        amsgs.pop(0)
+    merged = []
+    for m in amsgs:
+        if merged and merged[-1]["role"] == m["role"]:
+            merged[-1]["content"] += "\n\n" + m["content"]
+        else:
+            merged.append({"role": m["role"], "content": m["content"]})
+    body = {"model": model, "max_tokens": int(max_tokens or 4096), "messages": merged or [{"role": "user", "content": ""}], "stream": bool(stream)}
+    if system:
+        body["system"] = system
+    if temperature is not None:
+        body["temperature"] = temperature
+    return body
+
+
+def _gemini_body(model, system, msgs, temperature, max_tokens):
+    contents = []
+    for m in msgs:
+        role = "model" if m.get("role") == "assistant" else "user"
+        contents.append({"role": role, "parts": [{"text": m.get("content") or ""}]})
+    body = {"contents": contents or [{"role": "user", "parts": [{"text": ""}]}]}
+    if system:
+        body["systemInstruction"] = {"parts": [{"text": system}]}
+    gc = {}
+    if temperature is not None:
+        gc["temperature"] = temperature
+    if max_tokens:
+        gc["maxOutputTokens"] = int(max_tokens)
+    if gc:
+        body["generationConfig"] = gc
+    return body
+
+
+def _responses_body(model, system, msgs, temperature, max_tokens, stream=True):
+    body = {"model": model, "input": msgs or [{"role": "user", "content": ""}], "stream": bool(stream)}
+    if system:
+        body["instructions"] = system
+    if temperature is not None:
+        body["temperature"] = temperature
+    if max_tokens:
+        body["max_output_tokens"] = int(max_tokens)
+    return body
+
+
+async def _other_stream(style, provider, model, messages, temperature, max_tokens, thinking):
+    """Anthropic / Gemini / Responses 流式：yield ('reasoning'|'content', text)。"""
+    timeout = httpx.Timeout(connect=15, read=300, write=30, pool=15)
+    if style == "anthropic":
+        sys, msgs = _split_system(messages)
+        headers = {"x-api-key": provider.get("api_key") or "", "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+        body = _anthropic_body(model, sys, msgs, temperature, max_tokens or 8192, stream=True)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", _anthropic_url(provider.get("base_url")), headers=headers, json=body) as r:
+                if r.status_code >= 400:
+                    txt = (await r.aread()).decode("utf-8", "ignore")[:500]
+                    raise RuntimeError(f"上游返回 {r.status_code}: {txt}")
+                async for line in r.aiter_lines():
+                    line = line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        obj = json.loads(data)
+                    except Exception:
+                        continue
+                    t = obj.get("type")
+                    if t == "content_block_delta":
+                        d = obj.get("delta") or {}
+                        if d.get("type") == "text_delta" and d.get("text"):
+                            yield ("content", d["text"])
+                        elif d.get("type") == "thinking_delta" and d.get("thinking"):
+                            yield ("reasoning", d["thinking"])
+                    elif t == "error":
+                        err = obj.get("error") or {}
+                        raise RuntimeError(str(err.get("message") or "Anthropic 流式返回错误")[:300])
+        return
+    if style == "gemini":
+        sys, msgs = _split_system(messages)
+        headers = {"x-goog-api-key": provider.get("api_key") or "", "Content-Type": "application/json"}
+        body = _gemini_body(model, sys, msgs, temperature, max_tokens or 8192)
+        url = "%s/models/%s:streamGenerateContent?alt=sse" % (_gemini_base(provider.get("base_url")), quote(str(model or ""), safe=""))
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", url, headers=headers, json=body) as r:
+                if r.status_code >= 400:
+                    txt = (await r.aread()).decode("utf-8", "ignore")[:500]
+                    raise RuntimeError(f"上游返回 {r.status_code}: {txt}")
+                async for line in r.aiter_lines():
+                    line = line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        obj = json.loads(data)
+                    except Exception:
+                        continue
+                    if obj.get("error"):
+                        raise RuntimeError(str((obj.get("error") or {}).get("message") or "Gemini 流式返回错误")[:300])
+                    for cand in obj.get("candidates") or []:
+                        for part in ((cand.get("content") or {}).get("parts") or []):
+                            txt = part.get("text")
+                            if not txt:
+                                continue
+                            yield ("reasoning" if part.get("thought") else "content", txt)
+        return
+    # responses（OpenAI Responses API）
+    sys, msgs = _split_system(messages)
+    headers = {"Authorization": f"Bearer {provider.get('api_key') or ''}", "Content-Type": "application/json"}
+    body = _responses_body(model, sys, msgs, temperature, max_tokens or 8192, stream=True)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", _responses_url(provider.get("base_url")), headers=headers, json=body) as r:
+            if r.status_code >= 400:
+                txt = (await r.aread()).decode("utf-8", "ignore")[:500]
+                raise RuntimeError(f"上游返回 {r.status_code}: {txt}")
+            async for line in r.aiter_lines():
+                line = line.strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    continue
+                try:
+                    obj = json.loads(data)
+                except Exception:
+                    continue
+                t = obj.get("type") or ""
+                if t == "response.output_text.delta":
+                    d = obj.get("delta") or ""
+                    if d:
+                        yield ("content", d)
+                elif t in ("response.reasoning_summary_text.delta", "response.reasoning_text.delta", "response.reasoning.delta"):
+                    d = obj.get("delta") or ""
+                    if d:
+                        yield ("reasoning", d)
+                elif t == "response.failed":
+                    err = obj.get("response") or {}
+                    msg = ((err.get("error") or {}).get("message")) or "Responses 流式返回失败"
+                    raise RuntimeError(str(msg)[:300])
+
+
+async def _other_once(style, provider, model, messages, temperature, max_tokens, thinking):
+    """Anthropic / Gemini / Responses 非流式：返回 {'content': str, 'tool_calls': []}。"""
+    timeout = httpx.Timeout(connect=15, read=300, write=30, pool=15)
+    if style == "anthropic":
+        sys, msgs = _split_system(messages)
+        headers = {"x-api-key": provider.get("api_key") or "", "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+        body = _anthropic_body(model, sys, msgs, temperature, max_tokens or 4096, stream=False)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(_anthropic_url(provider.get("base_url")), headers=headers, json=body)
+            if r.status_code >= 400:
+                raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
+            obj = r.json()
+            texts = []
+            for b in obj.get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "text":
+                    texts.append(b.get("text") or "")
+            return {"content": "".join(texts), "tool_calls": []}
+    if style == "gemini":
+        sys, msgs = _split_system(messages)
+        headers = {"x-goog-api-key": provider.get("api_key") or "", "Content-Type": "application/json"}
+        body = _gemini_body(model, sys, msgs, temperature, max_tokens or 4096)
+        url = "%s/models/%s:generateContent" % (_gemini_base(provider.get("base_url")), quote(str(model or ""), safe=""))
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(url, headers=headers, json=body)
+            if r.status_code >= 400:
+                raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
+            obj = r.json()
+            texts = []
+            for cand in obj.get("candidates") or []:
+                for part in ((cand.get("content") or {}).get("parts") or []):
+                    if part.get("text") and not part.get("thought"):
+                        texts.append(part.get("text") or "")
+            return {"content": "".join(texts), "tool_calls": []}
+    # responses
+    sys, msgs = _split_system(messages)
+    headers = {"Authorization": f"Bearer {provider.get('api_key') or ''}", "Content-Type": "application/json"}
+    body = _responses_body(model, sys, msgs, temperature, max_tokens or 4096, stream=False)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(_responses_url(provider.get("base_url")), headers=headers, json=body)
+        if r.status_code >= 400:
+            raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
+        obj = r.json()
+        texts = []
+        out = obj.get("output")
+        if isinstance(out, list):
+            for item in out:
+                if not isinstance(item, dict) or item.get("type") != "message":
+                    continue
+                for c in item.get("content") or []:
+                    if isinstance(c, dict) and c.get("type") in ("output_text", "text"):
+                        texts.append(c.get("text") or "")
+        if not texts and isinstance(obj.get("output_text"), str):
+            texts.append(obj.get("output_text"))
+        return {"content": "".join(texts), "tool_calls": []}
+
+
+async def chat_stream(provider, model, messages, temperature=0.7, thinking=None, max_tokens=8192):
+    style = api_style(provider, model)
+    if style != "openai":
+        async for kind, txt in _other_stream(style, provider, model, messages, temperature, max_tokens, thinking):
+            if kind == "content":
+                yield txt
+        return
     headers = {"Authorization": f"Bearer {provider['api_key']}", "Content-Type": "application/json"}
     th = (provider.get("thinking") if thinking is None else thinking) or ""
     for attempt in range(2):
@@ -183,12 +467,31 @@ async def chat_stream(provider, model, messages, temperature=0.7, thinking=None)
                 return
 
 
-async def chat_stream_events(provider, model, messages, temperature=0.7, thinking=None, tools=None, tool_choice=None, state=None):
+async def chat_stream_events(provider, model, messages, temperature=0.7, thinking=None, tools=None, tool_choice=None, state=None, max_tokens=8192):
     """同 chat_stream，但同时返回推理过程：yield ('reasoning'|'content', text)。
 
     tools: OpenAI function tools 列表；若上游不支持会抛出 ToolUnsupported。
     state: 可选 dict，结束后写入 state["content"] / state["reasoning"] / state["tool_calls"]。
     """
+    style = api_style(provider, model)
+    if style != "openai":
+        if tools:
+            raise ToolUnsupported("当前接口（%s 协议）暂不支持工具调用" % style)
+        _content, _reasoning = [], []
+        try:
+            async for kind, txt in _other_stream(style, provider, model, messages, temperature, max_tokens, thinking):
+                if kind == "reasoning":
+                    _reasoning.append(txt)
+                    yield ("reasoning", txt)
+                else:
+                    _content.append(txt)
+                    yield ("content", txt)
+        finally:
+            if state is not None:
+                state["content"] = "".join(_content)
+                state["reasoning"] = "".join(_reasoning)
+                state["tool_calls"] = []
+        return
     headers = {"Authorization": f"Bearer {provider['api_key']}", "Content-Type": "application/json"}
     th = (provider.get("thinking") if thinking is None else thinking) or ""
     _content, _reasoning, _tcs = [], [], {}
@@ -257,6 +560,11 @@ async def chat_stream_events(provider, model, messages, temperature=0.7, thinkin
 
 async def chat_once_raw(provider, model, messages, temperature=0.4, max_tokens=4096, thinking=None, tools=None, tool_choice=None):
     """非流式补全，返回 message 字典：{"content": str, "tool_calls": list}。"""
+    style = api_style(provider, model)
+    if style != "openai":
+        if tools:
+            raise ToolUnsupported("当前接口（%s 协议）暂不支持工具调用" % style)
+        return await _other_once(style, provider, model, messages, temperature, max_tokens, thinking)
     headers = {"Authorization": f"Bearer {provider['api_key']}", "Content-Type": "application/json"}
     th = (provider.get("thinking") if thinking is None else thinking) or ""
     for attempt in range(2):
@@ -287,10 +595,52 @@ async def chat_once(provider, model, messages, temperature=0.4, max_tokens=4096,
     return msg.get("content") or ""
 
 async def test_provider(provider):
-    headers = {"Authorization": f"Bearer {provider['api_key']}", "Content-Type": "application/json"}
+    base = str(provider.get("base_url") or "").strip().rstrip("/")
+    key = provider.get("api_key") or ""
+    style = api_style(provider, (provider.get("models") or [""])[0])
     async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.get(provider["base_url"].strip().rstrip("/").removesuffix("/chat/completions") + "/models", headers=headers)
+        if style == "anthropic":
+            r = await client.get(_anthropic_models_url(base), headers={"x-api-key": key, "anthropic-version": "2023-06-01"})
+        elif style == "gemini":
+            r = await client.get(_gemini_base(base) + "/models", headers={"x-goog-api-key": key})
+        else:
+            u = _models_base(base)
+            if not u.endswith(("/v1", "/v3", "/v4", "/api")) and not re.search(r"/v\d+[a-z0-9]*$", u):
+                u = u + "/v1"
+            r = await client.get(u + "/models", headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         return r.status_code, r.text[:200]
+
+
+async def list_remote_models(base_url, api_key=""):
+    """拉取上游可用模型列表（兼容 OpenAI / Anthropic / Gemini）。"""
+    base = str(base_url or "").strip().rstrip("/")
+    style = api_style({"base_url": base}, "")
+    async with httpx.AsyncClient(timeout=25) as client:
+        if style == "anthropic":
+            r = await client.get(_anthropic_models_url(base), headers={"x-api-key": api_key or "", "anthropic-version": "2023-06-01"})
+            if r.status_code >= 400:
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
+            data = r.json() or {}
+            return [str(m.get("id")) for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")][:200]
+        if style == "gemini":
+            r = await client.get(_gemini_base(base) + "/models", headers={"x-goog-api-key": api_key or ""})
+            if r.status_code >= 400:
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
+            data = r.json() or {}
+            out = []
+            for m in (data.get("models") or []):
+                if isinstance(m, dict) and m.get("name"):
+                    out.append(str(m["name"]).replace("models/", "", 1))
+            return out[:200]
+        u = _models_base(base)
+        if u.endswith("/chat/completions"):
+            u = u[: -len("/chat/completions")]
+        url = u if u.endswith("/models") else (u + "/models" if re.search(r"/v\d+[a-z0-9]*$", u) or u.endswith("/api/paas/v4") else u + "/v1/models")
+        r = await client.get(url, headers={"Authorization": f"Bearer {api_key or ''}"})
+        if r.status_code >= 400:
+            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
+        data = r.json() or {}
+        return [m.get("id") for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")][:200]
 
 
 def backup_model(agent_only=False):

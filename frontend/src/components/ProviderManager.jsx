@@ -6,7 +6,10 @@ import { isLocalProvider, isApiProvider } from '../providerUtil.js'
 export { isLocalProvider, isApiProvider } from '../providerUtil.js'
 
 export const PRESETS = [
-  { key: 'autodl', name: 'AutoDL', base_url: 'https://www.autodl.art/api/v1', model: 'MiniMax-M2.5', models: ['MiniMax-M2.5', 'GLM-5.1', 'GLM-5', 'DeepSeek-V3.2', 'DeepSeek-R1-0528', 'Qwen3.5-397B-A17B', 'Kimi-K2.5', 'gpt-5.5', 'gpt-5.4', 'claude-sonnet-4-6', 'claude-opus-4-6'], hint: 'AutoDL 大模型广场：OpenAI 兼容端点 https://www.autodl.art/api/v1（/chat/completions），令牌在 autodl.art「令牌管理」创建。Claude 系列（/api/v1/anthropic）、Gemini（/api/v1/gemini）、gpt-5.3-codex（/responses）需对应客户端协议，本页按 OpenAI Chat 兼容使用。' },
+  { key: 'autodl', name: 'AutoDL', base_url: 'https://www.autodl.art/api/v1', model: 'MiniMax-M2.5', models: ['MiniMax-M2.5', 'GLM-5.1', 'GLM-5', 'DeepSeek-V3.2', 'DeepSeek-R1-0528', 'Qwen3.5-397B-A17B', 'Kimi-K2.5', 'gpt-5.5', 'gpt-5.4', 'claude-sonnet-4-6', 'claude-opus-4-6'], hint: 'AutoDL 大模型广场：OpenAI 兼容端点 https://www.autodl.art/api/v1（/chat/completions），令牌在 autodl.art「令牌管理」创建。Claude 也可选下方 Anthropic 原生预设；Gemini 选 Gemini 协议预设；gpt-5.3-codex 选 Responses 协议预设。' },
+  { key: 'autodl-claude', name: 'AutoDL · Claude（Anthropic 协议）', base_url: 'https://www.autodl.art/api/v1/anthropic', model: 'claude-sonnet-4-6', models: ['claude-sonnet-4-6', 'claude-opus-4-6'], hint: 'AutoDL Anthropic 原生端点：自动走 /v1/messages（x-api-key + anthropic-version，支持流式与思考内容）。claude-*-cc 仅限 Claude Code 使用，通用场景请用不带 cc 的 claude-sonnet-4-6 / claude-opus-4-6。' },
+  { key: 'autodl-gemini', name: 'AutoDL · Gemini（Gemini 协议）', base_url: 'https://www.autodl.art/api/v1/gemini', model: 'gemini-3.1-pro-preview', models: ['gemini-3.1-pro-preview'], hint: 'AutoDL Gemini 原生端点：自动走 /v1beta/models/{model}:generateContent 与 :streamGenerateContent（x-goog-api-key）。如需 OpenAI 兼容形式可改用下方 Google Gemini 预设。' },
+  { key: 'autodl-responses', name: 'AutoDL · Responses（gpt-5.3-codex 等）', base_url: 'https://www.autodl.art/api/v1/responses', model: 'gpt-5.3-codex', models: ['gpt-5.3-codex', 'gpt-5.4', 'gpt-5.5'], hint: 'OpenAI Responses 协议端点（POST {base}/responses，自动解析 response.output_text.delta）。gpt-5.3-codex 必须用此协议；gpt-5.4 / gpt-5.5 也可用普通 OpenAI 预设。' },
   { key: 'deepseek', name: 'DeepSeek', base_url: 'https://api.deepseek.com/v1' },
   { key: 'qwen', name: '通义千问', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1' },
   { key: 'zhipu', name: '智谱 GLM', base_url: 'https://open.bigmodel.cn/api/paas/v4' },
@@ -16,6 +19,8 @@ export const PRESETS = [
   { key: 'minimax', name: 'MiniMax', base_url: 'https://api.minimaxi.com/v1' },
   { key: 'openai', name: 'OpenAI', base_url: 'https://api.openai.com/v1' },
   { key: 'gemini', name: 'Google Gemini', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+  { key: 'anthropic', name: 'Anthropic 官方 Claude', base_url: 'https://api.anthropic.com', model: 'claude-sonnet-4-6', models: ['claude-sonnet-4-6', 'claude-opus-4-6'], hint: 'Anthropic 官方端点：自动走 /v1/messages（x-api-key + anthropic-version）。也可填自定义中转地址，只要 base_url 包含 /anthropic。' },
+  { key: 'openai-responses', name: 'OpenAI · Responses 协议', base_url: 'https://api.openai.com/v1/responses', model: 'gpt-5.3-codex', models: ['gpt-5.3-codex', 'gpt-5.4', 'gpt-5.5'], hint: 'OpenAI Responses 协议端点（/v1/responses）；模型名含 gpt-5.3-codex 时也会自动走 Responses。' },
   { key: 'openrouter', name: 'OpenRouter', base_url: 'https://openrouter.ai/api/v1' },
   { key: 'ark-seedance', name: '火山方舟 · Seedance 视频', base_url: 'https://ark.cn-beijing.volces.com/api/v3', kind: 'video', model: 'doubao-seedance-2-6-261215', models: ['doubao-seedance-2-6-261215', 'doubao-seedance-2-5-260628', 'doubao-seedance-2-5-flash-261115'], hint: '官方渠道 · 豆包 Seedance 2.6 / 2.5 / 2.5-flash：文生视频、首帧/首尾帧、全模态参考（图片/视频/音频）、视频编辑、视频延长、有声/无声、4–30 秒、多比例与分辨率。API Key 在火山方舟控制台创建。' },
   { key: 'bailian-happywan', name: '阿里云百炼 · HappyWan', base_url: 'https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com', kind: 'video', model: 'happywan-prime', models: ['happywan-prime', 'happywan', 'happywan-prime-us'], hint: '官方渠道 · 阿里云百炼 HappyWan / Prime：文生视频、首帧/尾帧/首尾帧、参考图/视频/音频、视频编辑、视频延长、有声、2–45 秒；请把 {WorkspaceId} 替换为百炼业务空间 ID（仅支持业务空间专属域名，如新加坡区域用 ap-southeast-1）。' },

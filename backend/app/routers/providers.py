@@ -114,6 +114,17 @@ async def fetch_models(req: Request):
             key = old.get("api_key") or ""
     if base.endswith("/chat/completions"):
         base = base[: -len("/chat/completions")]
+    # Anthropic / Gemini 原生协议：走各自的模型列表接口
+    try:
+        _style = llm.api_style({"base_url": base}, "")
+    except Exception:
+        _style = "openai"
+    if _style in ("anthropic", "gemini"):
+        try:
+            ids = await llm.list_remote_models(base, key)
+            return {"ok": True, "models": ids[:200]}
+        except Exception as e:
+            return {"ok": False, "detail": str(e)[:200]}
     url = base if base.endswith("/models") else (base + "/models" if re.search(r"/v\d+[a-z0-9]*$", base) or base.endswith("/api/paas/v4") else base + "/v1/models")
     try:
         async with httpx.AsyncClient(timeout=25) as client:
