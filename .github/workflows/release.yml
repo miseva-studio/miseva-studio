@@ -23,13 +23,15 @@ jobs:
           set -e
           VERSION="${GITHUB_REF_NAME#v}"
           cat > /tmp/notes.txt <<'EOF'
-          觅映 Miseva 1.1 更新内容：
-          - 服务注册表：新增导出 JSON 清单（密钥脱敏、零回显）
-          - 交付：支持按当前筛选只串接 / 混音选中段；预检与确认弹窗新增可折叠段清单、缩略图、点击定位高亮、风险详情
-          - 提示词：交付行新增「提示词」按钮与右侧抽屉（查看/编辑、规则检查、一键修正、历史版本恢复）
-          - 页签排序：短剧工作室 / 后期工作台 / 项目系统 / 画布 / 素材库按项目记忆；支持导出全部 / 仅当前项目 / 导入、多选复制、记住勾选、只选有内容；素材库视图与类型筛选按项目记忆
-          - 更新弹窗：移除无用的更新源高级设置
-          - 本机 ComfyUI：兼容 0.50.0 版本切换（重载 supervisord、pip 源回退）
+          觅映 Miseva 2.0 更新内容：
+          - 视频工坊：全新页内工作台（选择工作流不再跳转工作流库），按每个工作流适配主模型 / 编码器 / 参考素材槽位 / 时长 / 画幅 / 分辨率 / 二采或低清 / 种子等设置；支持智能优化提示词、检查格式、定向修正、中英对照、引用可视化与点击编辑；满屏铺开布局
+          - 导演台：新增在指定段后插入段落、镜头切点列表、取成片首帧为起始图；实例 / 后端不可达时状态立即显示离线（不再假在线）
+          - 接口协议：新增 Anthropic（Claude）、Gemini、OpenAI Responses（gpt-5.3-codex 等）原生协议适配与预设，检测密钥与拉取模型兼容
+          - 图片：图片生成与编辑接口页重设计（Seedream 5.5、Qwen-Image、GPT-Image、AutoDL、硅基流动、CogView 等预设）；图片工坊适配多接口与本机模型选择；本地出图默认开启
+          - 工作流库：运行面板重设计（提示词、画幅、时长、参考图拖拽、结果预览）
+          - AutoDL：新增「AutoDL 实例」面板（开发者 Token 查看 / 开关机）；视频生成新增 AutoDL ComfyUI API 工作流供应商；AutoDL 预设补全模型列表；Qwen4 写作脑默认 256K 上下文；公共模型库软链与缺失模型补齐，本机 44/44 工作流可运行
+          - 短剧工作室：流程逐步门控；AGENT 通用接口仅显示对话模型
+          - 体验与修复：深浅色主题修复、弹窗 / 菜单裁剪修复、移除页签排序与访问密码、侧栏分组重组、项目库改名等
           EOF
           NOTES="$(cat /tmp/notes.txt)"
           python3 deploy/make_release.py --version "$VERSION" --title "觅映 Miseva $VERSION" --notes "$NOTES" --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" --out "release/$VERSION" --source .
