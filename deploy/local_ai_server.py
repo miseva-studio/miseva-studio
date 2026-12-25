@@ -25,7 +25,7 @@ TEXT_ID = "qwen3-4b"
 VL_ID = "qwen3-vl-4b"
 COMFY_QUEUE_URL = os.environ.get("COMFY_QUEUE_URL", "http://127.0.0.1:6008/queue")
 
-# ---- Qwen4 写作脑（llama.cpp 本机受管，按需加载；默认 IQ4_XS + 8192 上下文 + PLE 懒加载）----
+# ---- Qwen4 写作脑（llama.cpp 本机受管，按需加载；默认 IQ4_XS + 256K 上下文（262144，f16 KV）+ PLE 懒加载）----
 QWEN4_MODEL_ID = "qwen4-local"
 QWEN4_HOME = os.environ.get("QWEN4_HOME", "/opt/aistudio/deploy/qwen4-runtime")
 QWEN4_MODEL_DIR = os.environ.get("QWEN4_MODEL_DIR", "/opt/aistudio/models/qwen4")
@@ -33,10 +33,10 @@ QWEN4_MODEL = os.environ.get("QWEN4_MODEL", os.path.join(QWEN4_MODEL_DIR, "Qwen4
 QWEN4_PLE = os.environ.get("QWEN4_PLE", os.path.join(QWEN4_MODEL_DIR, "ple-Qwen4-35B-A3B-Q4_0.gguf"))
 QWEN4_MMPROJ = os.environ.get("QWEN4_MMPROJ", os.path.join(QWEN4_MODEL_DIR, "mmproj-BF16.gguf"))
 QWEN4_PORT = int(os.environ.get("QWEN4_PORT", "6012"))
-QWEN4_CTX = int(os.environ.get("QWEN4_CTX", "8192"))
+QWEN4_CTX = int(os.environ.get("QWEN4_CTX", "262144"))
 QWEN4_IDLE = int(os.environ.get("QWEN4_IDLE", "900"))
 QWEN4_VISION = os.environ.get("QWEN4_VISION", "1") in ("1", "true", "yes")
-QWEN4_MIN_FREE_MB = int(os.environ.get("QWEN4_MIN_FREE_MB", "20000"))
+QWEN4_MIN_FREE_MB = int(os.environ.get("QWEN4_MIN_FREE_MB", "28000"))
 QWEN4_LOG = os.environ.get("QWEN4_LOG", "/opt/aistudio/logs/qwen4-server.log")
 
 _lock = threading.RLock()
