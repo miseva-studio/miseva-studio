@@ -1,0 +1,8 @@
+/* 选片对比：时间轴关键帧缩略图（点击跳转播放位置） */
+.take-frames{display:flex;gap:4px;margin:5px 0 2px;overflow-x:auto}
+.take-frame{position:relative;flex:1 1 0;min-width:52px;height:44px;padding:0;border:1px solid #22344f;border-radius:6px;background:#0b0c12;cursor:pointer;overflow:hidden}
+.take-frame:hover{border-color:#4c8dff}
+.take-frame img{width:100%;height:100%;object-fit:cover;display:block}
+.take-frame span{position:absolute;left:3px;bottom:2px;font-size:9.5px;line-height:1;color:#eaf3ff;background:rgba(4,6,12,.62);padding:1px 3px;border-radius:3px;pointer-events:none}
+body.light .take-frame{background:#fff;border-color:#dbe2ee}
+body.light .take-frame span{background:rgba(255,255,255,.78);color:#16213a}

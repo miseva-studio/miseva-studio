@@ -515,9 +515,10 @@ def _safe_name(v, n=50):
 
 
 @router.get("/api/shots/{sid}/thumb")
-def shot_thumb(sid: str, k: str = "", take_id: str = ""):
-    """本段视频缩略图（ffmpeg 抽首帧，按 take + mtime 缓存；加 ?k= 可做前端缓存刷新）。
+def shot_thumb(sid: str, k: str = "", take_id: str = "", t: float = 0.0):
+    """本段视频缩略图（ffmpeg 抽帧，按 take + mtime + 时间点 t 缓存；加 ?k= 可做前端缓存刷新）。
     take_id 指定候选版本（选片弹窗 / 对比用，不要求已采用）；不传则取已采用成片（chosenTakeId 或 chosen=1）。
+    t 指定抽帧时间点（秒，0~600），不传或 0 时取 0.1s 首帧。
     找不到 take / 文件不在本机 / 抽帧失败 → 404。"""
     from fastapi.responses import FileResponse
     shot = _shot(sid)
@@ -548,17 +549,23 @@ def shot_thumb(sid: str, k: str = "", take_id: str = ""):
     except Exception:
         raise HTTPException(404, "成片文件不可读")
     tdir = _thumb_dir()
-    cache = os.path.join(tdir, "%s_%s_%d.jpg" % (_safe_name(sid), _safe_name(take.get("id"), 40), int(st.st_mtime)))
+    try:
+        seek = max(0.0, min(600.0, float(t or 0)))
+    except Exception:
+        seek = 0.0
+    t_tag = ("_t%d" % int(round(seek * 10))) if seek > 0.01 else ""
+    cache = os.path.join(tdir, "%s_%s_%d%s.jpg" % (_safe_name(sid), _safe_name(take.get("id"), 40), int(st.st_mtime), t_tag))
     headers = {"Cache-Control": "public, max-age=300"}
     if not os.path.isfile(cache) or os.path.getsize(cache) < 200:
         tmp = cache + ".%d_%d.tmp.jpg" % (os.getpid(), random.randint(1000, 999999))
+        ss_arg = ("%.2f" % seek) if seek > 0.01 else "0.1"
         def _run(args):
             try:
                 pr = subprocess.run(args, capture_output=True, timeout=25)
                 return pr.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 200
             except Exception:
                 return False
-        ok = _run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "0.1", "-i", src,
+        ok = _run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", ss_arg, "-i", src,
                    "-frames:v", "1", "-vf", "scale=160:-2", "-q:v", "6", tmp])
         if not ok and os.path.isfile(tmp):
             try:
@@ -579,12 +586,13 @@ def shot_thumb(sid: str, k: str = "", take_id: str = ""):
             os.replace(tmp, cache)
         except Exception:
             pass
-    # 清理同一镜头的旧缓存（保留最近 6 个）
+    # 清理同一镜头的旧缓存（保留当前 take+mtime 的全部时间点帧；其它版本最多保留 24 个）
     try:
         pre = _safe_name(sid) + "_"
-        olds = [f for f in os.listdir(tdir) if f.startswith(pre) and f.endswith(".jpg")]
+        cur_pre = pre + _safe_name(take.get("id"), 40) + "_" + str(int(st.st_mtime))
+        olds = [f for f in os.listdir(tdir) if f.startswith(pre) and f.endswith(".jpg") and not f.startswith(cur_pre)]
         olds.sort(key=lambda f: os.path.getmtime(os.path.join(tdir, f)))
-        for f in olds[:-6]:
+        for f in olds[:-24]:
             fp = os.path.join(tdir, f)
             if fp != cache:
                 os.remove(fp)

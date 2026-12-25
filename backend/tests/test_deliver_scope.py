@@ -210,6 +210,11 @@ def test_shot_thumb_ffmpeg_cache(client):
         assert r4.content[:2] == b"\xff\xd8" and r4.content != r.content
         assert len(glob.glob(os.path.join(tdir, "%s_*.jpg" % sh))) == 2
         assert client.get("/api/shots/%s/thumb" % sh).content == r.content  # 不传 take_id 仍取已采用版
+        # 时间轴抽帧：?t= 秒偏移 → 额外缓存一帧，内容为合法 JPEG
+        r5 = client.get("/api/shots/%s/thumb?take_id=%s&t=0.5" % (sh, tk))
+        assert r5.status_code == 200 and r5.content[:2] == b"\xff\xd8" and len(r5.content) > 200
+        caches = glob.glob(os.path.join(tdir, "%s_*.jpg" % sh))
+        assert len(caches) == 3 and any("_t5.jpg" in os.path.basename(f) for f in caches)
         # 指定不存在 / 其它镜头的 take → 404（不回退已采用版）
         assert client.get("/api/shots/%s/thumb?take_id=nope_take" % sh).status_code == 404
         assert client.get("/api/shots/%s/thumb?take_id=%s" % (sh2, tk2)).status_code == 404

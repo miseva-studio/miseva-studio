@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
+import '../takeFrames.css'
 
 /* 导演台 · 选片：同一段多版本视频 A/B 对比、备选、暂时不用、采用、再试 2 版、前后段连看、从素材库/电脑添加视频、整理搁置候选 */
 const fmtBytes = (n) => {
@@ -297,6 +298,26 @@ export default function TakeCompareModal({ shotId, title, prompt, params, pid, o
                       ) : (
                         <div className="take-video-ph">{t ? (STATUS[t.status] || '无视频') : '选择版本'}</div>
                       )}
+                      {t && t.url && t.status === 'done' ? (() => {
+                        const dur = Number(t.duration) || 0
+                        const fracs = dur > 0.4 ? [0, 0.25, 0.5, 0.75, 1] : [0]
+                        return (
+                          <div className="take-frames" title="时间轴关键帧（点击跳转到对应播放位置）">
+                            {fracs.map((f, i) => {
+                              const sec = Math.round(dur * f * 100) / 100
+                              return (
+                                <button type="button" key={i} className="take-frame"
+                                  onClick={() => { const v = side.ref.current; if (v) { try { v.currentTime = sec; if (v.play) v.play().catch(() => {}) } catch (e) {} } }}
+                                  title={dur > 0 ? `跳到 ${sec}s（${Math.round(f * 100)}%）` : '跳到开头'}>
+                                  <img src={`/api/shots/${encodeURIComponent(shotId)}/thumb?take_id=${encodeURIComponent(t.id)}&t=${sec}`} alt="" loading="lazy"
+                                    onError={e => { try { e.currentTarget.style.display = 'none' } catch (x) {} }} />
+                                  <span>{dur > 0 ? sec + 's' : '首帧'}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )
+                      })() : null}
                       {t && (
                         <>
                           <div className="take-meta">
