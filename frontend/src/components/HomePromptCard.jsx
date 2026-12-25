@@ -20,7 +20,11 @@ export default function HomePromptCard(P) {
 
   const skillsP = { addCustomSkill, customSkills, insert, manageSkills, nav, saveCustom, setManageSkills, setPop, setSkillQ, shownSkills, skillQ, loadExpertSkills, skillsBusy, skillsErr }
   const amBtnRef = useRef(null)
+  const amLeaveRef = useRef(null)
   const [amPos, setAmPos] = useState({})
+  const clearAmLeave = () => { if (amLeaveRef.current) { clearTimeout(amLeaveRef.current); amLeaveRef.current = null } }
+  const delayCloseAm = () => { clearAmLeave(); amLeaveRef.current = setTimeout(() => { setModelOpen(false); amLeaveRef.current = null }, 200) }
+  useEffect(() => () => clearAmLeave(), [])
   const toggleAmMenu = () => {
     if (!modelOpen) {
       const r = amBtnRef.current ? amBtnRef.current.getBoundingClientRect() : null
@@ -273,12 +277,12 @@ export default function HomePromptCard(P) {
 
         <div className="spacer" />
         {type === 'agent' && (
-          <div className="am-wrap" ref={modelRef}>
+          <div className="am-wrap" ref={modelRef} onMouseEnter={clearAmLeave} onMouseLeave={delayCloseAm}>
             <span ref={amBtnRef} className={'opt am-chip' + (modelOpen ? ' accent' : '')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）" onClick={toggleAmMenu}>
               <span className="am-ic">✦</span> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span>
             </span>
             {modelOpen && (
-              <div className="am-menu am-fixed" style={amPos}>
+              <div className="am-menu am-fixed" style={amPos} onMouseEnter={clearAmLeave} onMouseLeave={() => { clearAmLeave(); setModelOpen(false) }}>
                 <div className="am-title">AGENT 模式通用接口</div>
                 {curAgent ? (
                   <div className="am-item active">
