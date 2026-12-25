@@ -5910,3 +5910,19 @@ body.light .psys-link-eptab.pend .psys-link-epst{background:#fef3c7;color:#b4530
 .seg-ep-seam.ok{background:rgba(34,197,94,.16);color:#4ade80}
 body.light .seg-ep-seam{background:#fef3c7;color:#b45309}
 body.light .seg-ep-seam.ok{background:#dcfce7;color:#15803d}
+
+/* 更新弹窗 · 多源更新 / 官方版本在线升级 */
+.upd-src-list{display:flex;flex-direction:column;gap:4px}
+.upd-src{display:flex;align-items:center;gap:8px;padding:5px 9px;border-radius:8px;border:1px solid #1e2b42;background:#111a2a;font-size:12px;color:#a9b8cf}
+.upd-src.on{border-color:#3b82f6;background:#172544;color:#e2edff}
+.upd-src.bad{opacity:.7;border-color:#3a2a2a}
+.upd-src .us-name{font-weight:600;min-width:118px}
+.upd-src .us-meta{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8fa4c4;font-size:11.5px}
+.upd-src .us-pick{flex:none;font-size:10.5px;padding:1px 6px;border-radius:999px;background:rgba(59,130,246,.2);color:#93c5fd}
+.upd-src-tip{font-size:11px;color:#7d8ba5;line-height:1.5;margin-top:2px}
+.upd-vitem .upd-vmeta{font-style:normal;color:#7f8da6;font-size:11px;margin-left:6px}
+.upd-ofitem{font-family:inherit}
+body.light .upd-src{background:#f6f8fc;border-color:#e3e8f1;color:#475569}
+body.light .upd-src.on{background:#e8effd;border-color:#93b4f5;color:#0f172a}
+body.light .upd-src-tip,body.light .upd-vitem .upd-vmeta{color:#64748b}
+body.light .upd-src .us-meta{color:#64748b}
