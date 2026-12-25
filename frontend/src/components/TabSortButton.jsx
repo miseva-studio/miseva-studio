@@ -26,6 +26,7 @@ export default function TabSortButton({
   label = '⇅', wrapClass = '', btnClass = '', popClass = '', extraOps = [], defaultsByScope = {}, labelsByScope = {},
 }) {
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState({})
   const [msg, setMsg] = useState('')
   const [copyOpen, setCopyOpen] = useState(false)
   const [projects, setProjects] = useState(null)
@@ -34,11 +35,33 @@ export default function TabSortButton({
   const ref = useRef(null)
   const fileRef = useRef(null)
   const keys = effectiveOrder(order || [], defaults)
+  /* 弹层用 fixed 定位锚定按钮：避免被横向滚动容器（如 .scr-tabs overflow:auto）裁掉、被其他层遮住 */
+  const computePos = () => {
+    const el = ref.current && ref.current.querySelector('.tabord-btn')
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const vw = window.innerWidth, vh = window.innerHeight
+    const st = { '--tb-top': 'auto', '--tb-bottom': 'auto', '--tb-left': 'auto', '--tb-right': 'auto', '--tb-maxh': Math.max(220, vh - 16) + 'px' }
+    if (el.closest('.psys-rail, .cxe-rail')) {
+      st['--tb-left'] = Math.round(r.right + 6) + 'px'
+      st['--tb-top'] = Math.max(8, Math.min(Math.round(r.top), Math.max(8, vh - 380))) + 'px'
+    } else {
+      st['--tb-right'] = Math.max(8, Math.round(vw - r.right)) + 'px'
+      const below = vh - r.bottom - 6, above = r.top - 6
+      if (below >= 380 || below >= above) { st['--tb-top'] = Math.round(r.bottom + 6) + 'px'; st['--tb-maxh'] = Math.max(220, below) + 'px' }
+      else { st['--tb-bottom'] = Math.round(vh - r.top + 6) + 'px'; st['--tb-maxh'] = Math.max(220, above) + 'px' }
+    }
+    setPos(st)
+  }
+  const toggleOpen = () => { if (!open) computePos(); setOpen(v => !v) }
   useEffect(() => {
     if (!open) return
     const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    const onView = () => setOpen(false)
     document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
+    window.addEventListener('resize', onView)
+    window.addEventListener('scroll', onView, true)
+    return () => { document.removeEventListener('mousedown', h); window.removeEventListener('resize', onView); window.removeEventListener('scroll', onView, true) }
   }, [open])
   /* 切换项目：清掉复制面板里的旧项目列表 */
   useEffect(() => { setCopyOpen(false); setProjects(null); setCopySel([]) }, [scope, pid])
@@ -136,9 +159,9 @@ export default function TabSortButton({
 
   return (
     <span className={'tabord-wrap ' + (wrapClass || '')} ref={ref}>
-      <button type="button" className={'tabord-btn ' + (btnClass || '') + (open ? ' on' : '')} title={title} onClick={() => setOpen(v => !v)}>{label}</button>
+      <button type="button" className={'tabord-btn ' + (btnClass || '') + (open ? ' on' : '')} title={title} onClick={toggleOpen}>{label}</button>
       {open && (
-        <div className={'tabord-pop ' + (popClass || '')} onClick={e => e.stopPropagation()}>
+        <div className={'tabord-pop tabord-fixed ' + (popClass || '')} style={pos} onClick={e => e.stopPropagation()}>
           <div className="tabord-h"><b>{title}</b><button type="button" onClick={() => setOpen(false)} title="关闭">×</button></div>
           {tip ? <div className="tabord-tip">{tip}</div> : null}
           {keys.map((k, i) => (

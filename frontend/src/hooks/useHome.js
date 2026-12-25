@@ -32,6 +32,28 @@ export default function useHome({ pid, settings, ensureProject, now }) {
   const [customSkills, setCustomSkills] = useState(() => {
     try { return JSON.parse(localStorage.getItem('aistudio_custom_skills') || '[]') } catch (e) { return [] }
   })
+  /* 首页 Agent 的技能 = 「专家SKILL」里各专家挂载的技能（来自后端 /api/skills） */
+  const [expertSkills, setExpertSkills] = useState([])
+  const [skillsBusy, setSkillsBusy] = useState(false)
+  const [skillsErr, setSkillsErr] = useState('')
+  const loadExpertSkills = async () => {
+    setSkillsBusy(true); setSkillsErr('')
+    try {
+      const rows = await get('/api/skills')
+      const list = (Array.isArray(rows) ? rows : []).map(s => {
+        const name = s.name_cn || s.name_en || s.slug || '未命名技能'
+        const desc = (s.brief_cn || s.descr || '').replace(/\s+/g, ' ').trim()
+        return {
+          id: s.id, ic: s.emoji || '🧩', name, desc,
+          expert_id: s.expert_id || '', expert_name: s.expert_name || '',
+          text: `使用技能「${name}」：`,
+        }
+      })
+      setExpertSkills(list)
+    } catch (e) { setSkillsErr('读取专家技能失败：' + (e.message || e)); setExpertSkills([]) }
+    setSkillsBusy(false)
+  }
+  useEffect(() => { loadExpertSkills() }, [])
   const [providers, setProviders] = useState([])
   const [agentModel, setAgentModel] = useState(() => {
     try { return JSON.parse(localStorage.getItem('aistudio_agent_model') || 'null') } catch (e) { return null }
@@ -382,8 +404,12 @@ export default function useHome({ pid, settings, ensureProject, now }) {
     return true
   })
 
-  const allSkills = [...DEFAULT_SKILLS, ...customSkills]
-  const shownSkills = allSkills.filter(s => !skillQ.trim() || (s.name + ' ' + (s.desc || '')).toLowerCase().includes(skillQ.trim().toLowerCase()))
+  const allSkills = expertSkills
+  const shownSkills = allSkills.filter(s => {
+    const q = skillQ.trim().toLowerCase()
+    if (!q) return true
+    return [s.name, s.desc, s.expert_name].join(' ').toLowerCase().includes(q)
+  })
 
   return {
     prompt, setPrompt, assets, setAssets, busy, toast, tab, setTab, q, setQ, type, setType, menuOpen, setMenuOpen,
@@ -393,6 +419,6 @@ export default function useHome({ pid, settings, ensureProject, now }) {
     setEditMention, ctRef, optsRef, fileRef, insert, saveCustom, addCustomSkill, AT_CATS, atItems, createSubject,
     addMention, onPickFiles, flash, nav, imgModel, llmModel, llmReady, localReady, apiImgModel, llmOptions,
     curAgent, pickAgentModel, curType, pickImageModel, imageModelLabel, imgAll, imgLocal, imgApi, imgSelKey, videoLocal, videoApi, videoAll, videoSelKey, videoModelLabel, pickVideoModel, gen, pickType, skills, studios, goStudio,
-    filtered, shownSkills,
+    filtered, shownSkills, expertSkills, loadExpertSkills, skillsBusy, skillsErr,
   }
 }

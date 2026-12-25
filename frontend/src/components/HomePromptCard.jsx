@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import CreateSettings from './CreateSettings.jsx'
 import SkillsPanel from './SkillsPanel.jsx'
 import { useAutoGrow } from '../autoGrow.js'
@@ -14,10 +14,32 @@ export default function HomePromptCard(P) {
     modelOpen, setModelOpen, modelRef, imageModelLabel, setCtTab, imageCfg, setImageCfg, videoCfg, setVideoCfg, musicCfg,
     setMusicCfg, audioCfg, setAudioCfg, nav, curAgent, ctTab, pickImageModel, imgModel, localReady, apiImgModel,
     addCustomSkill, customSkills, insert, manageSkills, saveCustom, setManageSkills, setSkillQ, shownSkills, skillQ,
+    loadExpertSkills, skillsBusy, skillsErr,
     atCat, setAtCat, atItems, addMention, createSubject, imgAll, imgLocal, imgApi, imgSelKey, imgCat, setImgCat, videoLocal, videoApi, videoAll, videoSelKey, videoModelLabel, pickVideoModel, vidCat, setVidCat,
   } = P
 
-  const skillsP = { addCustomSkill, customSkills, insert, manageSkills, nav, saveCustom, setManageSkills, setPop, setSkillQ, shownSkills, skillQ }
+  const skillsP = { addCustomSkill, customSkills, insert, manageSkills, nav, saveCustom, setManageSkills, setPop, setSkillQ, shownSkills, skillQ, loadExpertSkills, skillsBusy, skillsErr }
+  const amBtnRef = useRef(null)
+  const [amPos, setAmPos] = useState({})
+  const toggleAmMenu = () => {
+    if (!modelOpen) {
+      const r = amBtnRef.current ? amBtnRef.current.getBoundingClientRect() : null
+      if (r) {
+        const right = Math.max(8, Math.round(window.innerWidth - r.right))
+        const below = window.innerHeight - r.bottom
+        if (below >= 260) setAmPos({ '--am-top': Math.round(r.bottom + 8) + 'px', '--am-bottom': 'auto', '--am-right': right + 'px' })
+        else setAmPos({ '--am-top': 'auto', '--am-bottom': Math.round(window.innerHeight - r.top + 8) + 'px', '--am-right': right + 'px' })
+      }
+    }
+    setModelOpen(v => !v)
+  }
+  useEffect(() => {
+    if (!modelOpen) return
+    const close = () => setModelOpen(false)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    return () => { window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true) }
+  }, [modelOpen])
   const pk = P.pickers
   const curExp = pk ? (pk.experts || []).find(e => e.id === pk.expertId) : null
   const curKb = pk ? (pk.kbs || []).find(k => k.id === pk.kbId) : null
@@ -213,7 +235,7 @@ export default function HomePromptCard(P) {
             )}
             {!pk && (
               <div className="ct-wrap">
-                <span className={'opt' + (pop === 'skill' ? ' accent' : '')} onClick={() => setPop(pop === 'skill' ? null : 'skill')}>✂ 技能</span>
+                <span className={'opt' + (pop === 'skill' ? ' accent' : '')} onClick={() => { const next = pop === 'skill' ? null : 'skill'; setPop(next); if (next && loadExpertSkills) loadExpertSkills() }}>✂ 技能</span>
                 {pop === 'skill' && renderSkills()}
               </div>
             )}
@@ -252,11 +274,11 @@ export default function HomePromptCard(P) {
         <div className="spacer" />
         {type === 'agent' && (
           <div className="am-wrap" ref={modelRef}>
-            <span className={'opt am-chip' + (modelOpen ? ' accent' : '')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）" onClick={() => setModelOpen(v => !v)}>
+            <span ref={amBtnRef} className={'opt am-chip' + (modelOpen ? ' accent' : '')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）" onClick={toggleAmMenu}>
               <span className="am-ic">✦</span> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span>
             </span>
             {modelOpen && (
-              <div className="am-menu">
+              <div className="am-menu am-fixed" style={amPos}>
                 <div className="am-title">AGENT 模式通用接口</div>
                 {curAgent ? (
                   <div className="am-item active">

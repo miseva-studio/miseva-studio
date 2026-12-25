@@ -390,6 +390,21 @@ def delete_expert(eid: str):
 
 
 # ---------------- 技能 ----------------
+@router.get("/api/skills")
+def list_all_skills():
+    """全部专家携带的技能（首页 Agent 技能面板引用：来自「专家SKILL」页的技能）。"""
+    rows = db.query(
+        "SELECT s.*, e.name AS expert_name FROM skills s LEFT JOIN experts e ON e.id=s.expert_id "
+        "ORDER BY e.created_at, e.rowid, s.created_at, s.rowid"
+    ) or []
+    out = []
+    for r in rows:
+        d = _public_skill(r)
+        d["expert_name"] = r.get("expert_name") or ""
+        out.append(d)
+    return out
+
+
 @router.get("/api/experts/{eid}/skills")
 def list_skills(eid: str):
     rows = db.query("SELECT * FROM skills WHERE expert_id=? ORDER BY created_at, rowid", (eid,)) or []

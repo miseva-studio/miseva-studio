@@ -485,7 +485,8 @@ label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px
 .is-field select, .is-field input { padding: 4px 6px; font-size: 12px; }
 .is-field input { width: 56px; }
 .is-example { padding: 5px 8px; font-size: 12px; }
-.is-prompt { display: flex; flex-direction: column; gap: 4px; }
+.is-prompt { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-height: 0; }
+.is-prompt textarea:first-of-type { flex: 1 1 auto; min-height: 140px; }
 .is-prompt-label { font-size: 12px; color: #8f9bb0; }
 .is-prompt textarea { font-size: 13px; line-height: 1.6; }
 .is-prompt textarea.neg { min-height: 48px; }
@@ -5256,6 +5257,9 @@ body.light .seg-b-chip.empty { color: #15803d; border-color: #86efac; background
 body.light .seg-b-chip.tail { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
 body.light .seg-b-chip.pending { color: #c0392b; border-color: #fca5a5; background: #fef2f2; }
 body.light .seg-b-chip.ok { color: #15803d; border-color: #86efac; background: #f0fdf4; }
+/* 首页/掰映助手 AGENT 接口菜单：fixed 锤定，避免被弹窗/滚动容器裁剪 */
+.prompt-opts .am-menu.am-fixed,
+.jm-chat .jm-home-composer .prompt-opts .am-menu.am-fixed { position: fixed !important; top: var(--am-top, auto) !important; bottom: var(--am-bottom, auto) !important; right: var(--am-right, 8px) !important; left: auto !important; z-index: 2200 !important; max-height: 60vh; overflow-y: auto; }
 body.light .psys-link-hintrow, body.light .psys-link-hintrow span { color: #475569; }
 body.light .psys-link-card span, body.light .psys-link-card { color: #475569; }
 body.light .psys-link-panel, body.light .psys-link-inline { background: #fff; border-color: #dbe3ee; color: #1c2333; }
