@@ -5878,3 +5878,44 @@ body.light .side-swatches { display: none; }
 .scr-kb-chip{cursor:pointer;text-decoration:none}
 .scr-kb-chip:hover{border-color:rgba(122,162,255,.5);background:rgba(106,166,255,.14)}
 body.light .scr-kb-chip:hover{background:#e3eefc;border-color:#b9cbe6}
+
+/* 概览：分集衔接确认徽标 */
+.scr-epseams{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.scr-epseams-lb{font-size:11.5px;color:#8b95aa;margin-right:2px}
+.scr-epseam{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;border:1px solid #262c3b;background:#0b0c12;color:#c6d7f4;font-size:12px;cursor:pointer}
+.scr-epseam b{font-weight:700}
+.scr-epseam em{font-style:normal;color:#8b95aa;font-size:11px}
+.scr-epseam i{font-style:normal;font-size:11px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.06);color:#a9b4c8}
+.scr-epseam:hover{border-color:rgba(122,162,255,.55)}
+.scr-epseam.cur{box-shadow:0 0 0 1px rgba(76,141,255,.75)}
+.scr-epseam.ok i{background:rgba(34,197,94,.16);color:#4ade80}
+.scr-epseam.pend{border-color:rgba(245,158,11,.45)}
+.scr-epseam.pend i{background:rgba(245,158,11,.16);color:#fbbf24}
+.scr-epseam.solo i,.scr-epseam.idle i{color:#8b95aa}
+body.light .scr-epseam{background:#fff;border-color:#d8dee9;color:#334155}
+body.light .scr-epseam.ok i{background:#dcfce7;color:#15803d}
+body.light .scr-epseam.pend i{background:#fef3c7;color:#b45309}
+
+/* 项目系统 · 镜头衔接弹窗：按集切换 / 逐集确认 */
+.psys-link-epbar{display:flex;align-items:center;gap:8px;padding:6px 0 2px;overflow-x:auto}
+.psys-link-epbar-lb{font-size:11.5px;color:#8b95aa;flex-shrink:0}
+.psys-link-eptabs{display:flex;gap:6px;flex-wrap:nowrap}
+.psys-link-eptab{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;border:1px solid #262c3b;background:#0b0c12;color:#c6d7f4;font-size:12px;cursor:pointer;white-space:nowrap}
+.psys-link-eptab.active{border-color:#4c8dff;color:#fff;box-shadow:0 0 0 1px rgba(76,141,255,.35)}
+.psys-link-eptab:hover{border-color:rgba(122,162,255,.55)}
+.psys-link-eptab em{font-style:normal;color:#8b95aa;font-size:11px}
+.psys-link-eptab .psys-link-epst{font-style:normal;font-size:10.5px;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.06);color:#9aa6ba}
+.psys-link-eptab.ok .psys-link-epst{background:rgba(34,197,94,.16);color:#4ade80}
+.psys-link-eptab.pend .psys-link-epst{background:rgba(245,158,11,.16);color:#fbbf24}
+.psys-link-eptab.empty{opacity:.6}
+body.light .psys-link-eptab{background:#fff;border-color:#d8dee9;color:#334155}
+body.light .psys-link-eptab.active{border-color:#2563eb;color:#1d4ed8}
+body.light .psys-link-eptab em{color:#64748b}
+body.light .psys-link-eptab.ok .psys-link-epst{background:#dcfce7;color:#15803d}
+body.light .psys-link-eptab.pend .psys-link-epst{background:#fef3c7;color:#b45309}
+
+/* 项目系统 · 分段页：每集衔接确认徽标 */
+.seg-ep-seam{font-style:normal;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10.5px;background:rgba(245,158,11,.16);color:#fbbf24;white-space:nowrap}
+.seg-ep-seam.ok{background:rgba(34,197,94,.16);color:#4ade80}
+body.light .seg-ep-seam{background:#fef3c7;color:#b45309}
+body.light .seg-ep-seam.ok{background:#dcfce7;color:#15803d}

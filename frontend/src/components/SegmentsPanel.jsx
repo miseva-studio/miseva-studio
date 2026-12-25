@@ -1,7 +1,7 @@
 import React from 'react'
 
 export default function SegmentsPanel(P) {
-  const { activeScript, addSeg, addSegOpen, addSegSubmit, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen } = P
+  const { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen } = P
   return (
     <>
 
@@ -24,6 +24,8 @@ export default function SegmentsPanel(P) {
               const linkCounts = { '硬切': 0, '文字承接': 0, '空镜': 0, '尾帧承接': 0, '待处理': 0 }
               let seams = 0
               for (const e of epTabs) e.list.forEach((sg, idx) => { if (idx > 0) { seams++; const t = linkMap[sg.id] || '待处理'; linkCounts[t] = (linkCounts[t] || 0) + 1 } })
+              const needEps = epTabs.filter(e => e.list.length > 1)
+              const doneEps = needEps.filter(e => confirmedScripts && confirmedScripts[e.sc.id]).length
               return (
                 <div className="seg-wrap">
                   <div className="seg-banner">
@@ -36,7 +38,7 @@ export default function SegmentsPanel(P) {
                       <span className="seg-b-chip empty">空镜 {linkCounts['空镜']}</span>
                       <span className="seg-b-chip tail">尾帧承接 {linkCounts['尾帧承接']}</span>
                       {linkCounts['待处理'] > 0 && <span className="seg-b-chip pending">待处理 {linkCounts['待处理']}</span>}
-                      {linkConfirmed && <span className="seg-b-chip ok">✓ 全项目已确认</span>}
+                      {needEps.length > 0 && <span className={'seg-b-chip ' + (doneEps === needEps.length ? 'ok' : 'pending')}>{doneEps === needEps.length ? '✓ ' : ''}已确认 {doneEps}/{needEps.length} 集</span>}
                     </div>
                     <div className="seg-banner-r">
                       <span className="seg-banner-next">下一步：去「素材」提取全局资产</span>
@@ -52,6 +54,7 @@ export default function SegmentsPanel(P) {
                       {epTabs.map(({ sc, i, list }) => (
                         <button key={sc.id} className={'seg-ep-tab' + (segEp === sc.id ? ' active' : '')} onClick={() => setSegEp(sc.id)}>
                           第{i + 1}集 <span>{sc.title || ''}</span><em> · {list.length}段 · {list.reduce((a, b) => a + (b.duration || 0), 0)}s</em>
+                          {list.length > 1 && <i className={'seg-ep-seam ' + (confirmedScripts && confirmedScripts[sc.id] ? 'ok' : 'pend')}>{(confirmedScripts && confirmedScripts[sc.id]) ? '✓ 已确认' : '待确认'}</i>}
                         </button>
                       ))}
                     </div>

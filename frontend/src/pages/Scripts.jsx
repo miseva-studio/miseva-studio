@@ -44,7 +44,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   const { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading } = studio
   const tabP = { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, project, now, list: studio.list, open: studio.open,
     create: studio.create, createNext: studio.createNext, askResplit: studio.askResplit, resplitting: studio.resplitting, needContent: studio.needContent,
-    segments: studio.segments, linkMap: studio.linkMap, linkConfirmed: studio.linkConfirmed, linkBusy: studio.linkBusy, linkTip: studio.linkTip,
+    segments: studio.segments, linkMap: studio.linkMap, linkConfirmed: studio.linkConfirmed, linkConfirmedByScript: studio.linkConfirmedByScript, linkBusy: studio.linkBusy, linkTip: studio.linkTip,
     cycleLink: studio.cycleLink, autoLinks: studio.autoLinks, setAllLinks: studio.setAllLinks, confirmLinks: studio.confirmLinks, refreshLinks: studio.refreshLinks,
     scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, openScriptHistory: studio.openScriptHistory, restoreScriptHistory: studio.restoreScriptHistory }
 

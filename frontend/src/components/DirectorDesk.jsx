@@ -234,6 +234,11 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   paramsRef.current = params
   const slotsRef = useRef(slots)
   slotsRef.current = slots
+  const pidRef = useRef(pid)
+  pidRef.current = pid
+  const curIdRef = useRef((cur && cur.id) || '')
+  curIdRef.current = (cur && cur.id) || ''
+  const curShotIdRef = useRef('')
 
   /* ---------- 模型目录 / 段落 / 版本 ---------- */
   useEffect(() => {
@@ -248,11 +253,13 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     return () => { alive = false }
   }, [])
   const loadSegments = async () => {
-    if (!pid || !cur?.id) { setSegments([]); return }
+    const forPid = pid, forCur = (cur && cur.id) || ''
+    if (!forPid || !forCur) { setSegments([]); return }
     try {
-      const all = await get(`/api/projects/${encodeURIComponent(pid)}/segments`)
-      setSegments((all || []).filter(x => x.script_id === cur.id))
-    } catch (e) { setSegments([]) }
+      const all = await get(`/api/projects/${encodeURIComponent(forPid)}/segments`)
+      if (pidRef.current !== forPid || curIdRef.current !== forCur) return
+      setSegments((all || []).filter(x => x.script_id === forCur))
+    } catch (e) { if (pidRef.current === forPid && curIdRef.current === forCur) setSegments([]) }
   }
   useEffect(() => { loadSegments() }, [pid, cur?.id])
   useEffect(() => {
@@ -293,6 +300,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const curShot = seg ? (seg._shot || myShots.find(s => s.segment_id === seg.id) || myShots.find(s => s.id === seg.id) || null) : null
   const segNo = seg ? String(seg.idx || (segList.findIndex(x => x.id === seg.id) + 1)).padStart(2, '0') : '--'
   const curShotId = curShot?.id || ''
+  curShotIdRef.current = curShotId
   const skillReceipt = useMemo(() => {
     try {
       const p = parseJ(curShot?.params, {}) || {}
@@ -943,22 +951,26 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const openHistory = async () => {
     if (!curShot) return toast('当前段还没有对应分镜镜头')
+    const forShot = curShot.id, forPid = pid
     setHistOpen(true); setHistBusy(true)
     try {
-      const list = (await get(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/versions`)) || []
+      const list = (await get(`/api/shots/${encodeURIComponent(forShot)}/prompt/versions`)) || []
+      if (pidRef.current !== forPid || curShotIdRef.current !== forShot) return
       setVersions(list)
       setHasVersions(Array.isArray(list) && list.length > 0)
-    } catch (e) { setVersions([]); setHasVersions(false) }
-    finally { setHistBusy(false) }
+    } catch (e) { if (pidRef.current === forPid && curShotIdRef.current === forShot) { setVersions([]); setHasVersions(false) } }
+    finally { if (pidRef.current === forPid && curShotIdRef.current === forShot) setHistBusy(false) }
   }
   /* 历史版本按钮只在当前段确有历史版本时显示于顶栏 */
   const refreshVersionFlag = async (sid) => {
     const id = sid || ''
     if (!id) { setHasVersions(false); return }
+    const forPid = pid
     try {
       const list = (await get(`/api/shots/${encodeURIComponent(id)}/prompt/versions`)) || []
+      if (pidRef.current !== forPid || curShotIdRef.current !== id) return
       setHasVersions(Array.isArray(list) && list.length > 0)
-    } catch (e) { setHasVersions(false) }
+    } catch (e) { if (pidRef.current === forPid && curShotIdRef.current === id) setHasVersions(false) }
   }
   useEffect(() => { setVersions([]); setHistOpen(false); refreshVersionFlag(curShotId) }, [curShotId])
   const restoreVersion = async (v) => {
@@ -973,13 +985,15 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   }
   const runCheck = async (silent = false) => {
     if (!curShot) return
+    const forShot = curShot.id, forPid = pid
     if (!silent) setCheckBusy(true)
     try {
-      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/prompt/check`, { prompt, params: paramsRef.current })
+      const r = await post(`/api/shots/${encodeURIComponent(forShot)}/prompt/check`, { prompt, params: paramsRef.current })
+      if (pidRef.current !== forPid || curShotIdRef.current !== forShot) return null
       setIssues(r.issues || [])
       if (!silent && remOn('prompt')) { setRemOpen(true); toast((r.issues || []).length ? `发现 ${r.issues.length} 项提醒` : '提示词检查通过') }
       return r
-    } catch (e) { if (!silent) toast('检查失败：' + (e.message || e)); return null }
+    } catch (e) { if (!silent && pidRef.current === forPid) toast('检查失败：' + (e.message || e)); return null }
     finally { if (!silent) setCheckBusy(false) }
   }
   useEffect(() => {
@@ -1022,9 +1036,14 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
 
   /* ---------- 视频版本 ---------- */
   const loadTakes = async () => {
-    if (!curShotId) { setTakes({ items: [], chosen_id: '' }); return }
-    try { setTakes((await get(`/api/shots/${encodeURIComponent(curShotId)}/takes`)) || { items: [], chosen_id: '' }) }
-    catch (e) {}
+    const forShot = curShotId
+    if (!forShot) { setTakes({ items: [], chosen_id: '' }); return }
+    const forPid = pid
+    try {
+      const r = await get(`/api/shots/${encodeURIComponent(forShot)}/takes`) || { items: [], chosen_id: '' }
+      if (pidRef.current !== forPid || curShotIdRef.current !== forShot) return
+      setTakes(r)
+    } catch (e) {}
   }
   useEffect(() => { loadTakes() }, [curShotId])
   const takesPending = (takes.items || []).some(t => t.status === 'pending' || t.status === 'running')

@@ -32,6 +32,8 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const [edBusy, setEdBusy] = useState(false)
 
   const say = (s) => { setMsg(s); if (s) setTimeout(() => setMsg(m => m === s ? '' : m), 4500) }
+  const pidRef = useRef(pid)
+  pidRef.current = pid
   const onScrollBar = (e) => {
     const el = e.currentTarget
     el.classList.add('scrolling')
@@ -46,7 +48,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   } = useProjectData({ pid, mode })
   const { outline, setOutline, outlineBusy, outlineTip, queueOutlineSave, saveOutline } = useProjectOutline({ pid, mode, say })
   const {
-    linkOpen, linkMap, linkConfirmed, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
+    linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
   } = useProjectTransitions({ pid, mode, segments, shots, loadShots })
   const chat = useProjectChat({ pid, settings, assets, catOf, kindLabel })
 
@@ -77,9 +79,11 @@ export default function useProjectSystem({ pid, project, settings, now, query })
 
   const sendScriptsToCanvas = async () => {
     if (busy) return
+    const forPid = pid
     setBusy('cv')
     try {
-      const [sh, as] = await Promise.all([get('/api/projects/' + pid + '/shots'), get('/api/assets?project_id=' + pid)])
+      const [sh, as] = await Promise.all([get('/api/projects/' + forPid + '/shots'), get('/api/assets?project_id=' + forPid)])
+      if (pidRef.current !== forPid) { setBusy(''); return }
       const amap = {}; (as || []).forEach(a => { amap[a.id] = a })
       const c = ensureCanvas()
       const old = cvNodes(c.id), oldE = cvEdges(c.id)
@@ -155,30 +159,35 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     const f = e.target.files && e.target.files[0]
     e.target.value = ''
     if (!f) return
+    const forPid = pid
     setUploading(true); say('正在解析文档…')
     try {
       const fd = new FormData(); fd.append('file', f)
       const r = await fetch('/api/uploads/script', { method: 'POST', body: fd })
       const j = await r.json()
+      if (pidRef.current !== forPid) { setUploading(false); return }
       if (!r.ok) throw new Error(j.detail || '上传失败')
       // fix-F7: 解析不出文字的文档不建剧本
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
-      const s = await post('/api/projects/' + pid + '/scripts', { title: j.title || f.name, content: j.content })
+      const s = await post('/api/projects/' + forPid + '/scripts', { title: j.title || f.name, content: j.content })
+      if (pidRef.current !== forPid) { setUploading(false); return }
       await loadScripts()
       setMode('script'); setViewId(s.id); setMenuOpen(false)
       if (now) now()
       try {
         const g = await post(`/api/scripts/${s.id}/segments/generate`, {})
+        if (pidRef.current !== forPid) { setUploading(false); return }
         await loadSegments(); setScriptTab('segments'); setSegEp(s.id)
         say(`已上传「${j.filename || f.name}」· ${j.chars} 字，已自动分为 ${g.count} 段`)
-      } catch (eg) { say(`已上传「${j.filename || f.name}」· ${j.chars} 字（自动分段失败：${eg.message || eg}）`) }
+      } catch (eg) { if (pidRef.current === forPid) say(`已上传「${j.filename || f.name}」· ${j.chars} 字（自动分段失败：${eg.message || eg}）`) }
       if (settings?.rules?.auto_check_upload !== false) {
         try {
-          const ck = await post(`/api/projects/${pid}/scripts/check`, { script_id: s.id, content: j.content })
+          const ck = await post(`/api/projects/${forPid}/scripts/check`, { script_id: s.id, content: j.content })
+          if (pidRef.current !== forPid) { setUploading(false); return }
           if ((ck.duplicates || []).length || ck.repeated || (ck.check_issues || []).length) setUpNotice({ filename: j.filename || f.name, content: j.content, targetId: s.id, dups: ck.duplicates || [], repeated: ck.repeated || 0, samples: ck.repeated_samples || [], checkIssues: ck.check_issues || [] })
         } catch (err2) {}
       }
-    } catch (err) { say('上传失败：' + (err.message || err)) }
+    } catch (err) { if (pidRef.current === forPid) say('上传失败：' + (err.message || err)) }
     setUploading(false)
   }
   const askDelete = (s, ep) => {
@@ -189,85 +198,102 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const doDelete = async () => {
     const t = delTarget
     if (!t) return
+    const forPid = pid
     setDelTarget(null)
     try {
       await del('/api/scripts/' + t.s.id)
+      if (pidRef.current !== forPid) return
       if (viewId === t.s.id) setViewId('')
       await loadScripts(); loadShots(); loadHistory()
       say('已删除第 ' + t.ep + ' 集「' + (t.s.title || '未命名') + '」')
       if (now) now()
-    } catch (e) { say('删除失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('删除失败：' + (e.message || e)) }
   }
   const doResplit = async (content) => {
     const text = (content || '').trim()
     if (!text) { say('剧本内容为空'); return }
+    const forPid = pid
     setBusy('resplit'); setUpNotice(null); say('AI 正在重新分集…')
     try {
-      const r = await post(`/api/projects/${pid}/scripts/resplit`, { content: text })
+      const r = await post(`/api/projects/${forPid}/scripts/resplit`, { content: text })
+      if (pidRef.current !== forPid) { setBusy(''); return }
       await loadScripts(); loadShots(); setMode('script'); setViewId('')
       say(`已重新分为 ${r.count} 集`); if (now) now()
-    } catch (e) { say('重新分集失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('重新分集失败：' + (e.message || e)) }
     setBusy('')
   }
   const genSeg = async (sid) => {
     if (!sid || segBusy) return
+    const forPid = pid
     setSegBusy(sid)
     try {
       const r = await post(`/api/scripts/${sid}/segments/generate`, {})
+      if (pidRef.current !== forPid) { setSegBusy(''); return }
       await loadSegments(); say(`已分为 ${r.count} 段（${String(r.titles || '').startsWith('llm') ? '大模型起标题' : '规则标题'}）`); if (now) now()
-    } catch (e) { say('分段失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('分段失败：' + (e.message || e)) }
     setSegBusy('')
   }
   const genAllSeg = async (force) => {
     if (segBusy) return
+    const forPid = pid
     setSegBusy('all')
     say(force ? '正在重新分段并由大模型起标题，请稍候…' : '正在全部分段并由大模型起标题，请稍候…')
     try {
-      const r = await post(`/api/projects/${pid}/segments/generate-all`, { force: !!force })
+      const r = await post(`/api/projects/${forPid}/segments/generate-all`, { force: !!force })
+      if (pidRef.current !== forPid) { setSegBusy(''); return }
       await loadSegments()
       say(r.count ? `已为 ${r.episodes} 集完成分段，共 ${r.count} 段（${String(r.titles || '').startsWith('llm') ? '大模型起标题' : '规则标题'}）` : (r.note || '所有集都已分段'))
       if (now && r.count) now()
-    } catch (e) { say('分段失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('分段失败：' + (e.message || e)) }
     setSegBusy('')
   }
   const addSegSubmit = async () => {
     const sid = addSeg.script_id || (activeScript ? activeScript.id : (scripts[0] && scripts[0].id))
     if (!sid) { say('请先新建或上传一集剧本'); return }
     if (!addSeg.content.trim()) { say('请填写片段内容'); return }
+    const forPid = pid
     try {
       await post(`/api/scripts/${sid}/segments`, { title: addSeg.title, content: addSeg.content })
+      if (pidRef.current !== forPid) return
       setAddSeg({ script_id: sid, title: '', content: '' }); setAddSegOpen(false)
       setScriptTab('segments'); await loadSegments(); say('已手动补充一段')
-    } catch (e) { say('补充失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('补充失败：' + (e.message || e)) }
   }
   const delSeg = async (gid) => {
-    try { await del('/api/segments/' + gid); await loadSegments(); say('已删除该段') } catch (e) { say('删除失败：' + (e.message || e)) }
+    const forPid = pid
+    try { await del('/api/segments/' + gid); if (pidRef.current === forPid) { await loadSegments(); say('已删除该段') } } catch (e) { if (pidRef.current === forPid) say('删除失败：' + (e.message || e)) }
   }
   const mergeUploadDups = async () => {
     if (!upNotice) return
+    const forPid = pid
     const ids = (upNotice.dups || []).map(d => d.script_id).filter(id => id !== upNotice.targetId)
     for (const id of ids) { try { await del('/api/scripts/' + id) } catch (e) {} }
+    if (pidRef.current !== forPid) return
     const keep = upNotice.targetId
     setUpNotice(null); await loadScripts(); setViewId(keep); say('已合并去重：重复分集已删除')
     if (now) now()
   }
 
   const genShot = async (s) => {
+    const forPid = pid
     try {
       await post('/api/shots/' + s.id + '/generate', {})
+      if (pidRef.current !== forPid) return
       say('已提交第 ' + ((s.idx || 0) + 1) + ' 镜的画面生成任务')
       setTimeout(loadShots, 2000)
-    } catch (e) { say('生成失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('生成失败：' + (e.message || e)) }
   }
   const restoreHist = async (h) => {
     if (!(await uiConfirm('恢复剧本「' + (h.title || '') + '」到 ' + fmtFull(h.created_at) + ' 的版本？当前内容会先记入历史。'))) return
+    const forPid = pid
     try {
       await patch('/api/scripts/' + h.script_id, { title: h.title || '未命名剧本', content: h.content || '' })
+      if (pidRef.current !== forPid) return
       setContentMap(mp => ({ ...mp, [h.script_id]: h.content || '' }))
       say('已恢复到该版本')
       await Promise.all([loadScripts(), loadHistory()])
       if (now) now()
-    } catch (e) { say('恢复失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('恢复失败：' + (e.message || e)) }
   }
 
   const epLabel = (i, s) => {
@@ -286,22 +312,26 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     if (!activeScript || edBusy) return
     // fix-F7: 空内容不能保存
     if (!String(edC || '').trim()) { say('内容为空，不能保存'); return }
+    const forPid = pid
     setEdBusy(true)
     try {
       let sid = activeScript.id
       if (activeScript.__draft) {
         // 草稿首次保存 → 这时才真正创建剧本
-        const created = await post('/api/projects/' + pid + '/scripts', { title: edT.trim(), content: edC })
+        const created = await post('/api/projects/' + forPid + '/scripts', { title: edT.trim(), content: edC })
+        if (pidRef.current !== forPid) { setEdBusy(false); return }
         sid = created.id
         setScripts(prev => (prev || []).map(x => x.id === activeScript.id ? created : x))
         setViewId(sid)
         setContentMap(mp => { const n = { ...mp }; delete n[activeScript.id]; n[sid] = edC; return n })
       } else {
         await patch('/api/scripts/' + sid, { title: edT.trim(), content: edC })
+        if (pidRef.current !== forPid) { setEdBusy(false); return }
         setContentMap(mp => ({ ...mp, [sid]: edC }))
       }
       setEditing(false)
       await loadScripts()
+      if (pidRef.current !== forPid) { setEdBusy(false); return }
       const _m = String(edT || '').match(/第\s*([0-9]+)\s*[集话章节回]/)
       let _dup = false
       if (_m) {
@@ -310,7 +340,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       }
       say(_dup ? '已保存（注意：存在重复集号，请检查目录顺序）' : '已保存本集标题与正文')
       if (now) now()
-    } catch (e) { say('保存失败：' + (e.message || e)) }
+    } catch (e) { if (pidRef.current === forPid) say('保存失败：' + (e.message || e)) }
     setEdBusy(false)
   }
   const paragraphs = (txt) => String(txt || '').split(/\n+/).map(x => x.trim()).filter(Boolean)
@@ -323,7 +353,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     sendScriptsToCanvas,
   }
   const chatP = { ...chat, AGENT_SKILLS, QUICK_CARDS, kindLabel }
-  const segP = { activeScript, addSeg, addSegOpen, addSegSubmit, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen }
+  const segP = { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen }
   const assetsP = { addAssetsToCanvas, assets, catOf, kindLabel, loadAssets }
   const editP = { addAssetsToCanvas, assets, catOf, kindLabel, openCanvas, sendEditToCanvas }
   const dirP = { activeScript, createScript, epLabel, scripts, setViewId, upRef, uploading, viewId }
@@ -333,7 +363,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   return {
     mode, setMode, msg, onScrollBar, busy, uploading, upRef, onUploadScript,
     outlineTip, outlineBusy, saveOutline, outlineP,
-    linkOpen, linkMap, linkConfirmed, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
+    linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
     scripts, loading, shots, assets, history, sbScript, setSbScript, segments, activeScript, contentMap, setContentMap,
     activeContent, contentLoading, fetchContent, loadScripts, loadShots, loadSegments, loadAssets, loadHistory,
     assetMap, epLabel, parseAssets, genShot, restoreHist, histOpen, setHistOpen,

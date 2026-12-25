@@ -59,6 +59,12 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const refUpRef = useRef(null)
   const uploadSpk = useRef('')
   const uploadIdx = useRef(0)
+  const ctxRef = useRef({ pid, sid })
+  ctxRef.current = { pid, sid }
+  const selRef = useRef(selId)
+  selRef.current = selId
+  const ctxKey = (p, s) => String(p || '') + '|' + String(s || '')
+  const sameCtx = (p, s) => ctxKey(ctxRef.current.pid, ctxRef.current.sid) === ctxKey(p, s)
 
   const applyView = (r) => {
     if (!r || !r.shot_id) return
@@ -87,23 +93,32 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
 
   const loadOverview = async (autoPick = true) => {
     if (!sid) return
+    const forPid = pid, forSid = sid
     try {
-      const r = await get(`/api/scripts/${enc(sid)}/post`)
+      const r = await get(`/api/scripts/${enc(forSid)}/post`)
+      if (!sameCtx(forPid, forSid)) return
       setOv(r || null)
       if (autoPick) {
         const ids = ((r && r.shots) || []).map(x => x.id)
         setSelId(prev => (prev && ids.includes(prev)) ? prev : (ids[0] || ''))
       }
-    } catch (e) { toast('读取后期概览失败：' + (e.message || e)) }
+    } catch (e) { if (sameCtx(forPid, forSid)) toast('读取后期概览失败：' + (e.message || e)) }
   }
   const loadShot = async (id) => {
     const target = id || selId
     if (!target) { setView(null); return }
-    try { applyView(await get(`/api/shots/${enc(target)}/post`)) } catch (e) { setView(null); toast('读取本段后期设置失败：' + (e.message || e)) }
+    const forPid = pid, forSid = sid
+    try {
+      const r = await get(`/api/shots/${enc(target)}/post`)
+      if (!sameCtx(forPid, forSid) || (selRef.current && selRef.current !== target)) return
+      applyView(r)
+    } catch (e) {
+      if (sameCtx(forPid, forSid) && (!selRef.current || selRef.current === target)) { setView(null); toast('读取本段后期设置失败：' + (e.message || e)) }
+    }
   }
   const refresh = async () => { await loadOverview(false); if (selId) await loadShot(selId) }
 
-  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); setSubStyle(null); loadOverview(true) }, [sid])
+  useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); setSubStyle(null); loadOverview(true) }, [pid, sid])
   useEffect(() => {
     if (ov && ov.subtitle_style) setSubStyle(s => s || ov.subtitle_style)
   }, [ov])

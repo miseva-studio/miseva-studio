@@ -24,6 +24,8 @@ export default function useProjectChat({ pid, settings, assets, catOf, kindLabel
   const [libSel, setLibSel] = useState([])
   const [libAssets, setLibAssets] = useState([])
   const [libLoading, setLibLoading] = useState(false)
+  const pidRef = useRef(pid)
+  pidRef.current = pid
 
   useEffect(() => { boxRef.current?.scrollTo(0, boxRef.current.scrollHeight) }, [msgs])
 
@@ -106,6 +108,7 @@ export default function useProjectChat({ pid, settings, assets, catOf, kindLabel
   const send = async () => {
     const text = input.trim()
     if ((!text && !refs.length) || sending) return
+    const forPid = pid
     const atts = refs
     const imgs = atts.filter(r => r.kind === 'img').map(r => r.url)
     const docs = atts.filter(r => r.kind === 'doc')
@@ -117,22 +120,25 @@ export default function useProjectChat({ pid, settings, assets, catOf, kindLabel
     setMsgs(m => [...m, { role: 'user', content: text || '（已发送附件）', atts }, { role: 'assistant', content: '', _stream: true }])
     try {
       const mOverride = selModel ? { provider_id: selModel.provider_id, model: selModel.model } : {}
-      await streamChat({ project_id: pid, conversation_id: cid || undefined, content: full, images: imgs.length ? imgs : undefined, ...mOverride }, (ev, d) => {
+      await streamChat({ project_id: forPid, conversation_id: cid || undefined, content: full, images: imgs.length ? imgs : undefined, ...mOverride }, (ev, d) => {
+        if (pidRef.current !== forPid) return
         if (ev === 'start' && d.conversation_id && !cid) setCid(d.conversation_id)
         if (ev === 'delta') setMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + d.text }; return c })
         if (ev === 'error') setErr(d.message || '生成失败')
       })
-    } catch (e) { setErr(e.message || '发送失败') }
-    setSending(false)
+    } catch (e) { if (pidRef.current === forPid) setErr(e.message || '发送失败') }
+    if (pidRef.current === forPid) setSending(false)
   }
 
   const loadLib = async (scope) => {
+    const forPid = pid
     setLibLoading(true)
     try {
-      const list = await get(scope === 'short' ? ('/api/assets?project_id=' + pid) : '/api/assets') || []
+      const list = await get(scope === 'short' ? ('/api/assets?project_id=' + forPid) : '/api/assets') || []
+      if (pidRef.current !== forPid) return
       setLibAssets(Array.isArray(list) ? list : [])
-    } catch (e) { setLibAssets([]) }
-    setLibLoading(false)
+    } catch (e) { if (pidRef.current === forPid) setLibAssets([]) }
+    if (pidRef.current === forPid) setLibLoading(false)
   }
   const openLib = async () => {
     setPickOpen(''); setLibOpen(true); setLibSel([]); setLibQ(''); setLibTab('image'); setLibScope('lib')
@@ -164,8 +170,9 @@ export default function useProjectChat({ pid, settings, assets, catOf, kindLabel
   const modelName = selModel?.model || (settings?.purposes?.agent?.provider_id ? (settings.purposes.agent.model || '已配置 AGENT 接口') : '未配置 AGENT 接口')
   const openModelMenu = async () => {
     if (pickOpen === 'model') { setPickOpen(''); return }
+    const forPid = pid
     setPickOpen('model')
-    try { setProvs(await get('/api/providers') || []) } catch (e) { setProvs([]) }
+    try { const r = await get('/api/providers') || []; if (pidRef.current === forPid) setProvs(r) } catch (e) { if (pidRef.current === forPid) setProvs([]) }
   }
   const pickModel = (p, m) => {
     const v = p && m ? { provider_id: p.id, provider_name: p.name, model: m } : null

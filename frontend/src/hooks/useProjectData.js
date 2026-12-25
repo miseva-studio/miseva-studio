@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { get } from '../api.js'
 
 /* 项目页核心数据：剧本 / 分镜 / 素材 / 历史 / 分段 / 正文缓存 */
@@ -15,6 +15,8 @@ export default function useProjectData({ pid, mode }) {
   const [segEp, setSegEp] = useState('')
   const [contentMap, setContentMap] = useState({})
   const [contentLoading, setContentLoading] = useState(false)
+  const pidRef = useRef(pid)
+  pidRef.current = pid
 
   const resetData = () => {
     setViewId(''); setLoading(true); setScripts([]); setShots([]); setAssets([]); setHistory([])
@@ -23,8 +25,10 @@ export default function useProjectData({ pid, mode }) {
 
   const loadScripts = async () => {
     if (!pid) return
+    const forPid = pid
     try {
-      const l = await get('/api/projects/' + pid + '/scripts?light=1')
+      const l = await get('/api/projects/' + forPid + '/scripts?light=1')
+      if (pidRef.current !== forPid) return
       const raw = (Array.isArray(l) ? l : []).slice().sort((a, b) => (a.created_at || 0) - (b.created_at || 0))
       const numOf = (s, i) => {
         const m = String(s.title || '').match(/第\s*([0-9]+)\s*[集话章节回]/)
@@ -35,35 +39,47 @@ export default function useProjectData({ pid, mode }) {
       setScripts(prev => [...arr, ...((prev || []).filter(s => s && s.__draft && !arr.some(x => x.id === s.id)))])
       setSbScript(prev => (prev && arr.some(s => s.id === prev)) ? prev : (arr[0]?.id || ''))
       setViewId(prev => (prev && (arr.some(s => s.id === prev) || String(prev).startsWith('draft-'))) ? prev : (arr[0]?.id || ''))
-    } catch (e) { setScripts([]) }
-    setLoading(false)
+    } catch (e) { if (pidRef.current === forPid) setScripts([]) }
+    if (pidRef.current === forPid) setLoading(false)
   }
   const loadShots = async (scriptId) => {
     if (!pid) return
+    const forPid = pid
     try {
       const sid = scriptId !== undefined ? scriptId : sbScript
       const qs = '?segmented=1' + (sid ? ('&script_id=' + encodeURIComponent(sid)) : '')
-      setShots(await get('/api/projects/' + pid + '/shots' + qs) || [])
-    } catch (e) { setShots([]) }
+      const r = await get('/api/projects/' + forPid + '/shots' + qs) || []
+      if (pidRef.current === forPid) setShots(r)
+    } catch (e) { if (pidRef.current === forPid) setShots([]) }
   }
   const loadSegments = async () => {
-    if (!pid) return
+    if (!pid) return []
+    const forPid = pid
     try {
-      const arr = await get('/api/projects/' + pid + '/segments')
+      const arr = await get('/api/projects/' + forPid + '/segments')
+      if (pidRef.current !== forPid) return []
       const list = Array.isArray(arr) ? arr : []
       setSegments(list)
       setSegEp(prev => prev || (list[0] ? list[0].script_id : ''))
       setScriptTab(prev => prev === '__init' ? (list.length ? 'segments' : 'text') : prev)
       return list
-    } catch (e) { setSegments([]); return [] }
+    } catch (e) { if (pidRef.current === forPid) setSegments([]); return [] }
   }
   const loadAssets = async () => {
     if (!pid) return
-    try { setAssets(await get('/api/assets?project_id=' + pid) || []) } catch (e) { setAssets([]) }
+    const forPid = pid
+    try {
+      const r = await get('/api/assets?project_id=' + forPid) || []
+      if (pidRef.current === forPid) setAssets(r)
+    } catch (e) { if (pidRef.current === forPid) setAssets([]) }
   }
   const loadHistory = async () => {
     if (!pid) return
-    try { setHistory(await get('/api/projects/' + pid + '/script-history') || []) } catch (e) { setHistory([]) }
+    const forPid = pid
+    try {
+      const r = await get('/api/projects/' + forPid + '/script-history') || []
+      if (pidRef.current === forPid) setHistory(r)
+    } catch (e) { if (pidRef.current === forPid) setHistory([]) }
   }
 
   useEffect(() => {
@@ -83,7 +99,9 @@ export default function useProjectData({ pid, mode }) {
   const activeId = activeScript ? activeScript.id : ''
   const activeContent = activeId && contentMap[activeId] !== undefined ? contentMap[activeId] : null
   const fetchContent = async (sid) => {
+    const forPid = pid
     const r = await get('/api/scripts/' + sid)
+    if (pidRef.current !== forPid) return ''
     const c = (r && typeof r.content === 'string') ? r.content : ''
     setContentMap(mp => ({ ...mp, [sid]: c }))
     return c

@@ -20,7 +20,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
   if (!pid) return <div className="page"><div className="empty-tip">先在左侧新建或选择一个项目</div></div>
 
   const { mode, setMode, msg, onScrollBar, busy, uploading, upRef, onUploadScript, outlineTip, outlineBusy, saveOutline, outlineP,
-    linkOpen, linkMap, linkConfirmed, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
+    linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
     shots, sbScript, setSbScript, epLabel, parseAssets, assetMap, genShot, history, histOpen, setHistOpen, restoreHist, fmtFull, loadHistory,
     scriptP, chatP, segP, assetsP, editP, dirP, railP, delTarget, setDelTarget, doDelete, Icon, ICONS,
   } = sys
@@ -64,6 +64,8 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
       {linkOpen && (
         <LinkPreviewModal
           segments={segP.segments} linkMap={linkMap} linkConfirmed={linkConfirmed} linkBusy={linkBusy} linkTip={linkTip}
+          episodes={(segP.scripts || []).map((sc, i) => ({ id: sc.id, label: '第' + (i + 1) + '集', title: sc.title || '' }))}
+          confirmedScripts={confirmedScripts || {}}
           onClose={closeLinks} onConfirm={confirmLinks} onCycle={cycleLink} onAuto={autoLinks} onSetAll={setAllLinks} onRefresh={openLinks} onParseAssets={parseAssets}
         />
       )}

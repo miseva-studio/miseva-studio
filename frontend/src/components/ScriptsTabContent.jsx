@@ -949,7 +949,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
 
 export default function ScriptsTabContent(P) {
   const { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, list, open, create, createNext, askResplit, resplitting, needContent, project, now,
-    segments, linkMap, linkConfirmed, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory } = P
+    segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory } = P
 
   const [shotsOpen, setShotsOpen] = useState(false)
   useEffect(() => { setShotsOpen(false) }, [cur && cur.id])
@@ -1003,6 +1003,22 @@ export default function ScriptsTabContent(P) {
               </div>
             ))}
           </div>
+          {list.length > 0 && (
+            <div className="scr-epseams" title="各集镜头衔接确认状态（点击切换当前集）">
+              <span className="scr-epseams-lb">分集衔接</span>
+              {list.map((sc, i) => {
+                const n = (segments || []).filter(g => g.script_id === sc.id).length
+                const ok = !!(linkConfirmedByScript && linkConfirmedByScript[sc.id])
+                const st = n > 1 ? (ok ? ' ok' : ' pend') : (n === 1 ? ' solo' : ' idle')
+                const lb = n > 1 ? (ok ? '✓ 已确认' : '待确认') : (n === 1 ? '无需衔接' : '未分段')
+                return (
+                  <button key={sc.id} type="button" className={'scr-epseam' + st + (cur && cur.id === sc.id ? ' cur' : '')} onClick={() => { if (open && (!cur || sc.id !== cur.id)) open(sc) }} title={'第' + (i + 1) + '集 · ' + (sc.title || '') + ' · ' + (n ? n + ' 段' : '未分段') + ' · ' + lb + '（点击切换当前集）'}>
+                    <b>第{i + 1}集</b><em>{n ? n + ' 段' : '未分段'}</em><i>{lb}</i>
+                  </button>
+                )
+              })}
+            </div>
+          )}
           <div className="scr-stat-grid">
             <div className="scr-stat"><b>{chars}</b><span>剧本字数</span></div>
             <div className="scr-stat"><b>{myShots.length}</b><span>分镜镜头</span></div>
