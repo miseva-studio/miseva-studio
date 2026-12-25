@@ -52,14 +52,15 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
   const [busy, setBusy] = useState('')
 
   const rows = useMemo(() => {
-    const out = PRESETS.map(p => {
+    // AGENT 模式只展示对话模型（非 llm 的预设 / 已保存服务商不列出）
+    const out = PRESETS.filter(p => mode !== 'agent' || (p.kind || 'llm') === 'llm').map(p => {
       const pk = p.kind || 'llm'
       const saved = providers.find(x => (x.kind || 'llm') === pk && (((p.base_url && !p.base_url.includes('{')) && x.base_url === p.base_url) || (!isPlaceholder(p.key) && x.name === p.name)))
       return { ...p, saved }
     })
     for (const p of providers) {
-      // AGENT 模式只能使用 API 模型：列表中过滤本机服务商
-      if (mode === 'agent' && isLocalProvider(p)) continue
+      // AGENT 模式只能使用 API 模型：列表中过滤本机服务商与非对话模型（图片 / 视频 / 音频）
+      if (mode === 'agent' && (isLocalProvider(p) || (p.kind || 'llm') !== 'llm')) continue
       if (!PRESETS.some(x => (x.kind || 'llm') === (p.kind || 'llm') && (((x.base_url && !x.base_url.includes('{')) && p.base_url === x.base_url) || (!isPlaceholder(x.key) && p.name === x.name)))) {
         out.push({ key: 'saved-' + p.id, name: p.name, base_url: p.base_url, kind: p.kind || 'llm', saved: p })
       }
@@ -222,8 +223,8 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
           </div>
           <div className="ac-fld">
             <label>类型</label>
-            <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}>
-              <option value="llm">对话模型</option><option value="image">图片模型</option><option value="video">视频模型（含积分接口）</option><option value="audio">音频模型</option>
+            <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })} disabled={mode === 'agent'}>
+              <option value="llm">对话模型</option>{mode !== 'agent' && <><option value="image">图片模型</option><option value="video">视频模型（含积分接口）</option><option value="audio">音频模型</option></>}
             </select>
           </div>
           <div className="ac-fld full">
