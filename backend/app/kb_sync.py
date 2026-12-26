@@ -561,6 +561,14 @@ def cascade_delete_project(pid):
         db.execute("DELETE FROM shot_takes WHERE project_id=?", (pid,))
     except Exception:
         pass
+    try:
+        db.execute("DELETE FROM shot_keyframes WHERE project_id=?", (pid,))
+    except Exception:
+        pass
+    try:
+        db.execute("DELETE FROM shot_keyframes WHERE shot_id IN (SELECT id FROM shots WHERE project_id=?)", (pid,))
+    except Exception:
+        pass
     for t in ("conversations", "scripts", "shots", "script_history", "script_segments", "tasks"):
         try:
             db.execute(f"DELETE FROM {t} WHERE project_id=?", (pid,))
@@ -596,6 +604,12 @@ def cascade_delete_project(pid):
                 os.remove(fp)
             except Exception:
                 pass
+    # 删除项目素材目录残留（含未登记到 assets 表的临时片段/关键帧）
+    try:
+        import shutil as _sh
+        _sh.rmtree(os.path.join(asset_dir, pid), ignore_errors=True)
+    except Exception:
+        pass
     for _k in ("transitions_" + pid, "outline_" + pid):
         try:
             db.execute("DELETE FROM settings WHERE key=?", (_k,))

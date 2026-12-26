@@ -65,7 +65,7 @@ function buildDefaults(wf) {
   }
   const p = {
     unetFile: '', clipFile: '', ratio, resolution: mp, duration: dur != null ? String(dur) : '',
-    seedMode: '固定', seed: String(randSeed()),
+    seedMode: '固定', seed: String(randSeed()), upscale: '', audioMode: 'native',
   }
   const chain = res.chain
   if (chain) {
@@ -88,7 +88,7 @@ function makeSlots(wf) {
 }
 
 /* 视频工坊工作台：按当前工作流适配参考素材槽位 / 模型 / 编码器 / 时长 / 画幅 / 分辨率 / 二采低清 / 种子 */
-export default function VideoStudioWorkbench({ wf, workflows, gpu, onSwitch, onBack, now }) {
+export default function VideoStudioWorkbench({ wf, workflows, gpu, upscaleCap, onSwitch, onBack, now }) {
   const res = wf.resolution || {}
   const [params, setParams] = useState(() => buildDefaults(wf))
   const [slots, setSlots] = useState(() => makeSlots(wf))
@@ -379,6 +379,7 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, onSwitch, onB
         unetFile: params.unetFile || '', clipFile: params.clipFile || '',
         finalScale: params.finalScale, lowresScale: params.lowresScale,
         lowresSteps: params.lowresSteps, pass2Steps: params.pass2Steps, refImageSize: params.refImageSize,
+        upscale: params.upscale || '', audioMode: params.audioMode || 'native',
       }
       const body = {
         prompt: prompt.trim(),
@@ -612,6 +613,15 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, onSwitch, onB
               {choiceList(ex.choices).map(o => <option key={o.value} value={o.value}>{`${ex.label} ${o.label}`}</option>)}
             </select>
           ))}
+
+          <select className="vs-sel" value={params.upscale || ''} onChange={e => setP('upscale', e.target.value)} title={upscaleCap && upscaleCap.available === false ? `本机未安装超分引擎（${(upscaleCap.missing || []).join('、') || '缺依赖'}）` : `成片超分：${(upscaleCap && upscaleCap.label) || '2× 超分'}（耗时较长、占用显存）`}>
+            <option value="">成片超分：关闭</option>
+            <option value="2x" disabled={!!(upscaleCap && upscaleCap.available === false)}>成片超分：{((upscaleCap && upscaleCap.label) || '2× 超分')}</option>
+          </select>
+          <select className="vs-sel" value={params.audioMode || 'native'} onChange={e => setP('audioMode', e.target.value)} title="原生音频：保留工作流生成的音频；静音：生成后去掉音轨（ffmpeg）">
+            <option value="native">音频：原生音频（推荐）</option>
+            <option value="mute">音频：静音（去音轨）</option>
+          </select>
 
           <div className="vs-seed">
             <select className="vs-sel" value={params.seedMode} onChange={e => setP('seedMode', e.target.value)} title="种子模式">

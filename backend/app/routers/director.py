@@ -602,46 +602,41 @@ def shot_thumb(sid: str, k: str = "", take_id: str = "", t: float = 0.0):
     return FileResponse(cache, media_type="image/jpeg", headers=headers)
 
 
-@router.post("/api/shots/{sid}/start-frame")
-async def shot_start_frame(sid: str, req: Request):
-    """取本段已采用成片的首帧（默认 0.1s，可用 t 指定时间点）保存为资产，并写入资产卡第 1 张（起始图）。
-    入参可选：{"t": 0.1} 时间点（秒）；{"take_id": "..."} 指定候选版本（默认已采用成片）。"""
-    shot = _shot(sid)
-    _takes_ensure()
+def _kf_ensure():
     try:
-        b = await req.json()
+        db.execute("CREATE TABLE IF NOT EXISTS shot_keyframes (id TEXT PRIMARY KEY, shot_id TEXT, project_id TEXT, take_id TEXT, t REAL DEFAULT 0, asset_id TEXT, active INTEGER DEFAULT 0, created_at INTEGER)")
     except Exception:
-        b = {}
-    take_id = str(b.get("take_id") or "").strip()
+        pass
+
+
+def _resolve_take_for_shot(shot, sid, take_id=""):
+    _takes_ensure()
     if take_id:
-        take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (take_id, sid))
-    else:
-        p = _params(shot)
-        ch = str(p.get("chosenTakeId") or "").strip()
-        take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sid)) if ch else None
-        if not take:
-            take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sid,))
-    if not take or str(take.get("status") or "") != "done":
-        raise HTTPException(400, "本段还没有已采用成片，无法提取首帧")
+        return db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (take_id, sid))
+    p = _params(shot)
+    ch = str(p.get("chosenTakeId") or "").strip()
+    take = db.one("SELECT * FROM shot_takes WHERE id=? AND shot_id=?", (ch, sid)) if ch else None
+    if not take:
+        take = db.one("SELECT * FROM shot_takes WHERE shot_id=? AND chosen=1 ORDER BY number DESC LIMIT 1", (sid,))
+    return take
+
+
+def _take_src(take):
     try:
         from .post import _resolve_media_path
-        src = _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url"))
+        return _resolve_media_path(take.get("file")) or _resolve_media_path(take.get("url")) or ""
     except Exception:
-        src = ""
-    if not src:
-        raise HTTPException(400, "成片文件不在本机")
-    try:
-        seek = max(0.0, float(b.get("t") if b.get("t") is not None else 0.1))
-    except Exception:
-        seek = 0.1
-    project_id = shot.get("project_id") or "common"
-    rel = os.path.join(project_id, "startframes", "sf_%s_%d.jpg" % (_safe_name(sid), int(time.time() * 1000)))
+        return ""
+
+
+def _extract_frame_file(src, seek, project_id, sid, sub, prefix):
+    rel = os.path.join(project_id, sub, "%s_%s_%d.jpg" % (prefix, _safe_name(sid), int(time.time() * 1000)))
     full = os.path.join(cfg.ASSET_DIR, rel)
     os.makedirs(os.path.dirname(full), exist_ok=True)
     tmp = full + ".tmp.jpg"
     ok = False
     try:
-        pr = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "%.2f" % seek,
+        pr = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", "%.2f" % max(0.0, float(seek or 0.1)),
                              "-i", src, "-frames:v", "1", "-q:v", "2", tmp], capture_output=True, timeout=30)
         ok = pr.returncode == 0 and os.path.isfile(tmp) and os.path.getsize(tmp) > 500
     except Exception:
@@ -652,20 +647,274 @@ async def shot_start_frame(sid: str, req: Request):
                 os.remove(tmp)
         except Exception:
             pass
-        raise HTTPException(500, "首帧提取失败（ffmpeg）")
+        raise HTTPException(500, "帧提取失败（ffmpeg）")
     try:
         os.replace(tmp, full)
     except Exception:
         pass
-    from ..common import add_asset as _add_asset
-    name = ((shot.get("title") or "镜头")[:16] + " · 起始图.jpg")
-    aid = _add_asset(project_id, "image", name, rel, "由已采用成片首帧提取的起始图，可用于首帧/首尾帧工作流",
-                     {"kind": "start_frame", "shot_id": sid, "take_id": take.get("id"), "t": seek})
+    return rel
+
+
+def _bind_start_slot(shot, sid, aid):
     sl = _slots(shot)
     imgs = [aid] + [x for x in (sl.get("img") or []) if x and x != aid]
     sl["img"] = (imgs + [""] * 9)[:9]
     db.execute("UPDATE shots SET slots=? WHERE id=?", (json.dumps(sl, ensure_ascii=False), sid))
-    return {"ok": True, "asset_id": aid, "url": "/media/" + rel, "slots": sl}
+    return sl
+
+
+def _kf_public(r):
+    d = dict(r)
+    a = db.one("SELECT path, name FROM assets WHERE id=?", (d.get("asset_id") or "",)) or {}
+    d["url"] = "/media/" + (a.get("path") or "")
+    t = db.one("SELECT number FROM shot_takes WHERE id=?", (d.get("take_id") or "",)) or {}
+    d["take_number"] = t.get("number")
+    d["active"] = bool(d.get("active"))
+    return d
+
+
+@router.post("/api/shots/{sid}/keyframes")
+async def keyframe_create(sid: str, req: Request):
+    """从指定候选版本（默认已采用成片）的指定时间点抽帧，保存为关键帧；默认同时设为起始图（写入资产卡图 1）。"""
+    shot = _shot(sid)
+    _kf_ensure()
+    try:
+        b = await req.json()
+    except Exception:
+        b = {}
+    take = _resolve_take_for_shot(shot, sid, str(b.get("take_id") or "").strip())
+    if not take or str(take.get("status") or "") != "done":
+        raise HTTPException(400, "本段还没有已完成成片，无法抽取关键帧")
+    src = _take_src(take)
+    if not src:
+        raise HTTPException(400, "成片文件不在本机")
+    try:
+        seek = max(0.0, float(b.get("t") if b.get("t") is not None else 0.1))
+    except Exception:
+        seek = 0.1
+    project_id = shot.get("project_id") or "common"
+    rel = _extract_frame_file(src, seek, project_id, sid, "keyframes", "kf")
+    from ..common import add_asset as _add_asset
+    name = ((shot.get("title") or "镜头")[:14] + " · 关键帧 %.2fs.jpg" % seek)
+    aid = _add_asset(project_id, "image", name, rel, "关键帧（可用于起始图/首尾帧工作流）",
+                     {"kind": "keyframe", "shot_id": sid, "take_id": take.get("id"), "t": seek})
+    kid = db.uid()
+    activate = not (b.get("activate") is False or b.get("activate") == 0)
+    now = int(time.time())
+    if activate:
+        db.execute("UPDATE shot_keyframes SET active=0 WHERE shot_id=?", (sid,))
+    db.execute("INSERT INTO shot_keyframes(id,shot_id,project_id,take_id,t,asset_id,active,created_at) VALUES(?,?,?,?,?,?,?,?)",
+               (kid, sid, project_id, take.get("id") or "", seek, aid, 1 if activate else 0, now))
+    sl = _bind_start_slot(shot, sid, aid) if activate else _slots(shot)
+    row = _kf_public(db.one("SELECT * FROM shot_keyframes WHERE id=?", (kid,)))
+    return {"ok": True, "keyframe": row, "asset_id": aid, "url": "/media/" + rel, "slots": sl}
+
+
+@router.get("/api/shots/{sid}/keyframes")
+def keyframe_list(sid: str):
+    _kf_ensure()
+    rows = db.query("SELECT * FROM shot_keyframes WHERE shot_id=? ORDER BY created_at DESC", (sid,)) or []
+    items = [_kf_public(r) for r in rows]
+    active = next((x for x in items if x.get("active")), None)
+    return {"items": items, "active_id": (active or {}).get("id") or ""}
+
+
+@router.post("/api/shots/{sid}/keyframes/{kid}/activate")
+def keyframe_activate(sid: str, kid: str):
+    shot = _shot(sid)
+    _kf_ensure()
+    row = db.one("SELECT * FROM shot_keyframes WHERE id=? AND shot_id=?", (kid, sid))
+    if not row:
+        raise HTTPException(404, "关键帧不存在")
+    db.execute("UPDATE shot_keyframes SET active=0 WHERE shot_id=?", (sid,))
+    db.execute("UPDATE shot_keyframes SET active=1 WHERE id=?", (kid,))
+    sl = _bind_start_slot(shot, sid, row.get("asset_id") or "")
+    return {"ok": True, "slots": sl, "active_id": kid}
+
+
+@router.delete("/api/shots/{sid}/keyframes/{kid}")
+def keyframe_delete(sid: str, kid: str):
+    shot = _shot(sid)
+    _kf_ensure()
+    row = db.one("SELECT * FROM shot_keyframes WHERE id=? AND shot_id=?", (kid, sid))
+    if not row:
+        raise HTTPException(404, "关键帧不存在")
+    was_active = bool(row.get("active"))
+    db.execute("DELETE FROM shot_keyframes WHERE id=?", (kid,))
+    aid = row.get("asset_id") or ""
+    sl = _slots(shot)
+    if was_active and aid:
+        ids = [x for x in (sl.get("img") or []) if x and x != aid]
+        sl["img"] = (ids + [""] * 9)[:9]
+        db.execute("UPDATE shots SET slots=? WHERE id=?", (json.dumps(sl, ensure_ascii=False), sid))
+    if aid:
+        try:
+            a = db.one("SELECT path FROM assets WHERE id=?", (aid,))
+            db.execute("DELETE FROM assets WHERE id=?", (aid,))
+            if a and a.get("path"):
+                fp = os.path.join(cfg.ASSET_DIR, a["path"])
+                if os.path.isfile(fp):
+                    os.remove(fp)
+        except Exception:
+            pass
+    return {"ok": True, "slots": sl}
+
+
+@router.post("/api/shots/{sid}/start-frame")
+async def shot_start_frame(sid: str, req: Request):
+    """兼容旧接口：取成片首帧 → 关键帧表 + 资产卡图 1（起始图）。"""
+    return await keyframe_create(sid, req)
+
+
+@router.post("/api/shots/{sid}/partial-reshoot")
+async def partial_reshoot(sid: str, req: Request):
+    """局部补拍：按时间范围 [start, end] 用新生成片段替换基准成片对应片段，生成新候选版本。"""
+    _takes_ensure()
+    shot = _shot(sid)
+    b = {}
+    try:
+        b = await req.json()
+    except Exception:
+        b = {}
+    pid = shot.get("project_id") or ""
+    base_take = _resolve_take_for_shot(shot, sid, str(b.get("base_take_id") or b.get("take_id") or "").strip())
+    if not base_take or str(base_take.get("status") or "") != "done":
+        raise HTTPException(400, "请先选择一个已完成的基准成片版本")
+    base_src = _take_src(base_take)
+    if not base_src or not os.path.isfile(base_src):
+        raise HTTPException(400, "基准成片文件不在本机")
+    params = dict(_params(shot))
+    if isinstance(b.get("params"), dict):
+        params.update(b.get("params") or {})
+    try:
+        from .. import video_post as _vpost
+        info = _vpost.ffprobe_info(base_src)
+    except Exception as e:
+        raise HTTPException(400, "读取基准成片失败：" + str(e)[:160])
+    bd = float(info.get("duration") or 0)
+    try:
+        start = max(0.0, float(b.get("start") if b.get("start") is not None else 0))
+        end = float(b.get("end") if b.get("end") is not None else bd)
+    except Exception:
+        raise HTTPException(400, "请填写正确的开始/结束秒数")
+    if bd > 0:
+        end = min(end, bd)
+    if end <= start + 0.1:
+        raise HTTPException(400, "补拍时间范围无效：结束需大于开始（成片总长 %.2fs）" % bd)
+    need = end - start
+    wid = str(b.get("workflowId") or params.get("workflowId") or "cinecore-v24").strip()
+    wf_entry = _wf_entry(wid)
+    if not wf_entry or wf_entry.get("use") != "video":
+        raise HTTPException(400, "请选择可用的本机视频工作流")
+    lo = wf_entry.get("durationMin"); hi = wf_entry.get("durationMax")
+    try: lo_f = float(lo) if lo is not None else max(1.0, need)
+    except Exception: lo_f = max(1.0, need)
+    try: hi_f = float(hi) if hi is not None else max(need, lo_f)
+    except Exception: hi_f = max(need, lo_f)
+    gen_d = min(max(need, lo_f), hi_f) if hi_f >= lo_f else need
+    gen_d = int(gen_d) if float(gen_d) == int(gen_d) else round(gen_d, 2)
+    images = _image_refs(shot)
+    req_ref = wf_entry.get("required") or {}
+    try: need_img = int(req_ref.get("images") or 0)
+    except Exception: need_img = 0
+    if need_img and len(images) < need_img:
+        raise HTTPException(400, "工作流「%s」至少需要 %d 张参考图" % (wf_entry.get("name") or wid, need_img))
+    clip_prompt = str(b.get("prompt") or "").strip()
+    if not clip_prompt:
+        all_prompt = str(shot.get("prompt") or "")
+        m = re.search(r"\[Shot\s+%s\]" % re.escape(str(b.get("shot_no") or "")), all_prompt, re.I) if b.get("shot_no") else None
+        if m:
+            nxt = re.search(r"\[Shot\s+\d+\]", all_prompt[m.end():], re.I)
+            clip_prompt = all_prompt[m.start(): (m.end() + nxt.start() if nxt else len(all_prompt))][:2000]
+        else:
+            clip_prompt = all_prompt[:2000]
+    if not clip_prompt:
+        raise HTTPException(400, "请填写补拍片段提示词")
+    try: seed = int(b.get("seed") or 0)
+    except Exception: seed = 0
+    if seed <= 0:
+        seed = random.randint(1, 2147483646)
+    take_id = db.uid()
+    num = _next_take_no(sid)
+    now = db.now()
+    ratio = params.get("ratio") or "16:9"
+    patch_meta = {"base_take_id": base_take.get("id"), "start": round(start, 3), "end": round(end, 3), "need": round(need, 3),
+                  "gen_duration": gen_d, "workflowId": wid, "patchSeed": seed}
+    db.execute("INSERT INTO shot_takes(id,shot_id,project_id,number,asset_id,file,url,source,duration,status,chosen,starred,shelved,params,prompt,seed,task_id,error,created_at,updated_at) "
+               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+               (take_id, sid, pid, num, "", "", "", "patch", round(need, 2), "pending", 0, 0, 0,
+                json.dumps(patch_meta, ensure_ascii=False), clip_prompt[:4000], seed, "", "", now, now))
+    from ..common import create_task as _ct
+    tid = _ct(pid, "video", {"kind": "partial_reshoot", "shot_id": sid, "take_id": take_id, "workflow": wid, "prompt": clip_prompt[:80], "start": round(start, 2), "end": round(end, 2)})
+    db.execute("UPDATE shot_takes SET task_id=? WHERE id=?", (tid, take_id))
+    asyncio.create_task(_run_partial_take(tid, take_id, sid, pid, wid, clip_prompt, gen_d, ratio, images, params, seed, base_src, start, end, need, base_take.get("id") or "", num))
+    row = db.one("SELECT * FROM shot_takes WHERE id=?", (take_id,))
+    return {"ok": True, "take_id": take_id, "task_id": tid, "item": _take_public(row)}
+
+
+async def _run_partial_take(tid, take_id, sid, pid, wid, clip_prompt, gen_d, ratio, images, params, seed, base_src, start, end, need, base_take_id, take_num):
+    from ..common import create_task as _ct, update_task as _ut
+    from .. import video_post as _vpost
+    temp_tid = ""
+    try:
+        p2 = {**params, "seed": seed, "seedMode": "固定"}
+        wp = {
+            "prompt": clip_prompt, "seed": seed, "seconds": gen_d, "aspect": ratio, "images": images,
+            "unetFile": params.get("unetFile") or "", "clipFile": params.get("clipFile") or "",
+            "steps": params.get("steps") or "",
+            "graphSets": model_catalog.resolution_overrides(wid, p2),
+        }
+        temp_tid = _ct(pid, "workflow", {"workflow": wid, "kind": "partial_clip", "shot_id": sid, "take_id": take_id, "prompt": clip_prompt[:80]})
+        _ut(tid, status="running", progress=10)
+        db.execute("UPDATE shot_takes SET status='running', updated_at=? WHERE id=?", (db.now(), take_id))
+        await workflows.run_workflow(temp_tid, wid, pid, wp)
+        t = db.one("SELECT * FROM tasks WHERE id=?", (temp_tid,)) or {}
+        if t.get("status") != "done":
+            raise RuntimeError("片段生成失败：" + str(t.get("error") or "未知错误")[:300])
+        res = _jobj(t.get("result"), {}) or {}
+        tassets = res.get("assets") or []
+        vid = next((a for a in tassets if a.get("kind") == "video" and a.get("url")), None)
+        if not vid:
+            raise RuntimeError("片段生成完成但没有视频输出")
+        clip_rel = vid["url"].replace("/media/", "")
+        clip_path = os.path.join(cfg.ASSET_DIR, clip_rel)
+        if not os.path.isfile(clip_path):
+            raise RuntimeError("片段文件不存在")
+        _ut(tid, progress=70)
+        out_rel = os.path.join(pid or "common", f"patch_{take_id}.mp4")
+        out_full = os.path.join(cfg.ASSET_DIR, out_rel)
+        await asyncio.to_thread(_vpost.splice_partial, base_src, clip_path, start, end, out_full)
+        final_dur = float(_vpost.ffprobe_info(out_full).get("duration") or need)
+        from ..common import add_asset as _add_asset
+        name = f"局部补拍_第{take_num}版.mp4"
+        aid = _add_asset(pid, "video", name, out_rel, clip_prompt[:200],
+                         {"kind": "partial_reshoot", "shot_id": sid, "take_id": take_id, "base_take_id": base_take_id,
+                          "patch_start": round(start, 3), "patch_end": round(end, 3), "workflow": wid})
+        p_meta = {"base_take_id": base_take_id, "start": round(start, 3), "end": round(end, 3), "need": round(need, 3),
+                  "gen_duration": gen_d, "workflowId": wid, "patchSeed": seed}
+        db.execute("UPDATE shot_takes SET status='done', asset_id=?, file=?, url=?, duration=?, params=?, updated_at=? WHERE id=?",
+                   (aid, out_rel, "/media/" + out_rel, round(final_dur, 2), json.dumps(p_meta, ensure_ascii=False), db.now(), take_id))
+        _ut(tid, status="done", progress=100, result=json.dumps({"assets": [{"id": aid, "kind": "video", "url": "/media/" + out_rel}], "take_id": take_id}, ensure_ascii=False))
+        try:
+            for a in tassets:
+                if a.get("id"):
+                    ar = db.one("SELECT path FROM assets WHERE id=?", (a["id"],)) or {}
+                    db.execute("DELETE FROM assets WHERE id=?", (a["id"],))
+                    fp = os.path.join(cfg.ASSET_DIR, ar.get("path") or "")
+                    if ar.get("path") and os.path.isfile(fp):
+                        os.remove(fp)
+            db.execute("DELETE FROM tasks WHERE id=?", (temp_tid,))
+        except Exception:
+            pass
+    except Exception as e:
+        try:
+            db.execute("UPDATE shot_takes SET status='failed', error=?, updated_at=? WHERE id=?", (str(e)[:500], db.now(), take_id))
+        except Exception:
+            pass
+        try:
+            _ut(tid, status="failed", progress=100, error=str(e)[:500])
+        except Exception:
+            pass
 
 
 @router.post("/api/shots/{sid}/takes/import")

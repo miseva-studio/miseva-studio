@@ -563,6 +563,42 @@ async def run_workflow(task_id, wid, project_id, params):
                         result["postproc_error"] = pp["error"]
                 except Exception as ex:
                     result["postproc_error"] = str(ex)[:200]
+            # 视频工坊后处理：成片超分（FlashVSR 2×） + 原生音频（静音去音轨）
+            _st = params.get("studio") if isinstance(params.get("studio"), dict) else {}
+            _up_opt = str(params.get("upscale") or _st.get("upscale") or "").strip().lower()
+            _aud_mode = str(params.get("audioMode") or _st.get("audioMode") or "").strip().lower()
+            try:
+                from . import video_post as _vpost
+                if _up_opt in ("2x", "2", "on", "true") and any(a.get("kind") == "video" and a.get("url") for a in assets):
+                    appmain.update_task(task_id, progress=85)
+                    base_video = next((a for a in assets if a.get("kind") == "video" and a.get("url")), None)
+                    srcp = os.path.join(appmain.ASSET_DIR, base_video["url"].replace("/media/", "")) if base_video else ""
+                    if srcp and os.path.isfile(srcp):
+                        try:
+                            up = await _vpost.upscale_video(srcp, base_url=_base(), task_id=task_id, scale=2)
+                            ext = up.get("ext") or "mp4"
+                            rel_u = os.path.join(project_id or "common", f"{task_id}_upscaled.{ext}")
+                            full_u = os.path.join(appmain.ASSET_DIR, rel_u)
+                            os.makedirs(os.path.dirname(full_u), exist_ok=True)
+                            with open(full_u, "wb") as f:
+                                f.write(up["content"])
+                            aid_u = appmain.add_asset(project_id, "video", f"超分_2x_{task_id[:6]}.{ext}", rel_u, params.get("prompt") or "",
+                                                      {"workflow": wid, "task_id": task_id, "upscaled": True, "source_asset": base_video.get("id"), "scale": 2, "engine": "SeedVR2-3B"})
+                            assets.append({"id": aid_u, "kind": "video", "url": "/media/" + rel_u, "upscaled": True})
+                            result["upscale"] = {"asset_id": aid_u, "url": "/media/" + rel_u, "scale": 2}
+                        except Exception as ex:
+                            result["upscale_error"] = str(ex)[:300]
+                if _aud_mode in ("mute", "off", "none", "silent"):
+                    for a in assets:
+                        if a.get("kind") == "video" and a.get("url"):
+                            fp = os.path.join(appmain.ASSET_DIR, a["url"].replace("/media/", ""))
+                            if os.path.isfile(fp):
+                                try:
+                                    _vpost.strip_audio(fp)
+                                except Exception:
+                                    pass
+            except Exception as ex:
+                result["postproc2_error"] = str(ex)[:200]
             appmain.update_task(task_id, status="done", progress=100, result=json.dumps(result, ensure_ascii=False))
             if token:
                 await _dispatch.release(token)

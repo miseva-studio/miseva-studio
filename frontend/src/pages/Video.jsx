@@ -34,6 +34,7 @@ export default function Video({ query, ensureProject, now, pid, settings }) {
         workflows={wfs}
         gpu={cat?.gpu}
         gpuPlan={cat?.gpuPlan}
+        upscaleCap={cat?.upscale}
         onSwitch={(id) => setSelId(id)}
         onBack={() => setSelId('')}
         ensureProject={ensureProject}

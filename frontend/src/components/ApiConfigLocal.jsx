@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { post } from '../api.js'
+import React, { useEffect, useState } from 'react'
+import { get, post } from '../api.js'
 import { uiConfirm } from '../ui.js'
 import AcademicDialog from './AcademicDialog.jsx'
 
@@ -8,6 +8,26 @@ export default function ApiConfigLocal(P) {
   const { loadSys, localUrl, msg, saveSetting, setLocalUrl, settings, sys } = P
   const [acOpen, setAcOpen] = useState(false)
   const up = sys?.upscale
+  const curQ4Ctx = Number(settings?.qwen4?.ctx) || 262144
+  const [q4Sel, setQ4Sel] = useState(String(curQ4Ctx))
+  useEffect(() => { setQ4Sel(String(curQ4Ctx)) }, [curQ4Ctx])
+  const Q4_OPTS = [
+    ['32768', '32K（≈2.5 万字）'],
+    ['65536', '64K（≈5 万字）'],
+    ['131072', '128K（≈10 万字）'],
+    ['262144', '256K（推荐 · ≈20 万字 · f16 KV）'],
+    ['524288', '512K（≈40 万字 · 自动 q4_0 KV）'],
+    ['1048576', '1M（≈80 万字 · 自动 q4_0 KV）'],
+  ]
+  const saveQ4Ctx = async () => {
+    const ok = await saveSetting('qwen4', { ctx: Number(q4Sel) }, 'Qwen4 上下文已保存，已释放当前模型（下次调用按新上下文加载）')
+    if (!ok) return
+    try { await post('/api/local-ai/unload', {}) } catch (e) {}
+    let st = null
+    try { st = await get('/api/local-ai/status') } catch (e) {}
+    if (st && st.qwen4) setQ4Sel(String(st.qwen4.ctx || q4Sel))
+    loadSys && loadSys()
+  }
   return (
     <>
       <div className="ac-section">
@@ -48,6 +68,20 @@ export default function ApiConfigLocal(P) {
           }}>重启引擎</button>
         </div>
         {msg && <div className="ac-msg">{msg}</div>}
+      </div>
+
+      <div className="ac-section" style={{ marginTop: 12 }}>
+        <h3>Qwen4 写作脑 · 上下文长度</h3>
+        <div className="ac-inline">
+          <select value={q4Sel} onChange={e => setQ4Sel(e.target.value)} style={{ maxWidth: 320 }}>
+            {Q4_OPTS.map(([v, lb]) => <option key={v} value={v}>{lb}</option>)}
+          </select>
+          <button className="btn primary" disabled={Number(q4Sel) === curQ4Ctx} onClick={saveQ4Ctx}>保存并应用</button>
+        </div>
+        <div className="hint" style={{ marginTop: 8 }}>
+          当前保存：{curQ4Ctx}（≈{Math.round(curQ4Ctx * 0.75 / 1000)} 千汉字）。保存后会释放已加载的 Qwen4，下次调用按新上下文加载：
+          256K 及以下使用 f16 KV（无损）；512K / 1M 自动切换 q4_0 KV + FlashAttention（1M 实测占用 ~30.5GB 显存，建议 32GB 卡）。
+        </div>
       </div>
 
       <div className="ac-section" style={{ marginTop: 12 }}>

@@ -475,14 +475,14 @@ async def chat_stream_events(provider, model, messages, temperature=0.7, thinkin
     """
     style = api_style(provider, model)
     if style != "openai":
-        if tools:
-            raise ToolUnsupported("当前接口（%s 协议）暂不支持工具调用" % style)
-        _content, _reasoning = [], []
+        _content, _reasoning, _tcs = [], [], []
         try:
-            async for kind, txt in _other_stream(style, provider, model, messages, temperature, max_tokens, thinking):
+            async for kind, txt in _other_stream(style, provider, model, messages, temperature, max_tokens, thinking, tools=tools, tool_choice=tool_choice):
                 if kind == "reasoning":
                     _reasoning.append(txt)
                     yield ("reasoning", txt)
+                elif kind == "tool_calls":
+                    _tcs = txt if isinstance(txt, list) else []
                 else:
                     _content.append(txt)
                     yield ("content", txt)
@@ -490,7 +490,7 @@ async def chat_stream_events(provider, model, messages, temperature=0.7, thinkin
             if state is not None:
                 state["content"] = "".join(_content)
                 state["reasoning"] = "".join(_reasoning)
-                state["tool_calls"] = []
+                state["tool_calls"] = _tcs
         return
     headers = {"Authorization": f"Bearer {provider['api_key']}", "Content-Type": "application/json"}
     th = (provider.get("thinking") if thinking is None else thinking) or ""
@@ -562,9 +562,7 @@ async def chat_once_raw(provider, model, messages, temperature=0.4, max_tokens=4
     """非流式补全，返回 message 字典：{"content": str, "tool_calls": list}。"""
     style = api_style(provider, model)
     if style != "openai":
-        if tools:
-            raise ToolUnsupported("当前接口（%s 协议）暂不支持工具调用" % style)
-        return await _other_once(style, provider, model, messages, temperature, max_tokens, thinking)
+        return await _other_once(style, provider, model, messages, temperature, max_tokens, thinking, tools=tools, tool_choice=tool_choice)
     headers = {"Authorization": f"Bearer {provider['api_key']}", "Content-Type": "application/json"}
     th = (provider.get("thinking") if thinking is None else thinking) or ""
     for attempt in range(2):
@@ -641,6 +639,471 @@ async def list_remote_models(base_url, api_key=""):
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
         data = r.json() or {}
         return [m.get("id") for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")][:200]
+
+
+# ================= 协议工具调用（Anthropic / Gemini / Responses，支持 tools / tool_calls）=================
+def _parse_json_maybe(v, default=None):
+    if isinstance(v, dict):
+        return v
+    if isinstance(v, str) and v.strip():
+        try:
+            x = json.loads(v)
+            return x if isinstance(x, dict) else (default if default is not None else {})
+        except Exception:
+            return default if default is not None else {}
+    return default if default is not None else {}
+
+
+def _anthropic_tools(tools, tool_choice=None):
+    out = []
+    for t in tools or []:
+        if not isinstance(t, dict):
+            continue
+        fn = t.get("function") if t.get("type") == "function" else t
+        if not isinstance(fn, dict):
+            continue
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        sch = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
+        out.append({"name": name, "description": str(fn.get("description") or "")[:1200], "input_schema": sch})
+    tc = None
+    if isinstance(tool_choice, str):
+        if tool_choice == "auto":
+            tc = {"type": "auto"}
+        elif tool_choice in ("required", "any"):
+            tc = {"type": "any"}
+    elif isinstance(tool_choice, dict) and tool_choice.get("type") == "function":
+        nm = str(((tool_choice.get("function") or {}).get("name")) or "").strip()
+        if nm:
+            tc = {"type": "tool", "name": nm}
+    return out, tc
+
+
+def _anthropic_body(model, messages, temperature, max_tokens, stream=True, tools=None, tool_choice=None):
+    sys_parts, msgs = [], []
+
+    def _push(role, blocks):
+        if not blocks:
+            return
+        if msgs and msgs[-1]["role"] == role:
+            msgs[-1]["content"].extend(blocks)
+        else:
+            msgs.append({"role": role, "content": list(blocks)})
+
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        content = m.get("content")
+        if isinstance(content, list):
+            content = "".join(str(p.get("text") or "") if isinstance(p, dict) else str(p) for p in content)
+        content = "" if content is None else str(content)
+        if role in ("system", "developer"):
+            if content.strip():
+                sys_parts.append(content)
+        elif role == "tool":
+            tid = str(m.get("tool_call_id") or "")
+            _push("user", [{"type": "tool_result", "tool_use_id": tid, "content": content}])
+        elif role == "assistant":
+            blocks = []
+            if content.strip():
+                blocks.append({"type": "text", "text": content})
+            for tc in (m.get("tool_calls") or []):
+                fn = (tc or {}).get("function") or {}
+                name = str(fn.get("name") or "")
+                tid = str((tc or {}).get("id") or ("toolu_%d" % len(blocks)))
+                blocks.append({"type": "tool_use", "id": tid, "name": name, "input": _parse_json_maybe(fn.get("arguments"), {})})
+            _push("assistant", blocks)
+        else:
+            _push("user", [{"type": "text", "text": content}] if content.strip() else [])
+    cleaned = [m for m in msgs if m.get("content")]
+    while cleaned and cleaned[0]["role"] != "user":
+        cleaned.pop(0)
+    body = {"model": model, "max_tokens": int(max_tokens or 4096), "messages": cleaned or [{"role": "user", "content": [{"type": "text", "text": ""}]}], "stream": bool(stream)}
+    if sys_parts:
+        body["system"] = "\n\n".join(sys_parts)
+    if temperature is not None:
+        body["temperature"] = temperature
+    if tools:
+        ts, tc = _anthropic_tools(tools, tool_choice)
+        if ts:
+            body["tools"] = ts
+        if tc:
+            body["tool_choice"] = tc
+    return body
+
+
+def _gemini_tools(tools, tool_choice=None):
+    decls = []
+    for t in tools or []:
+        if not isinstance(t, dict):
+            continue
+        fn = t.get("function") if t.get("type") == "function" else t
+        if not isinstance(fn, dict):
+            continue
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        sch = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
+        decls.append({"name": name, "description": str(fn.get("description") or "")[:1200], "parameters": sch})
+    cfg = None
+    if tool_choice:
+        mode, allowed = "AUTO", None
+        if isinstance(tool_choice, str):
+            if tool_choice == "required":
+                mode = "ANY"
+            elif tool_choice == "none":
+                mode = "NONE"
+        elif isinstance(tool_choice, dict) and tool_choice.get("type") == "function":
+            nm = str(((tool_choice.get("function") or {}).get("name")) or "").strip()
+            if nm:
+                mode, allowed = "ANY", [nm]
+        cfg = {"functionCallingConfig": {"mode": mode}}
+        if allowed:
+            cfg["functionCallingConfig"]["allowedFunctionNames"] = allowed
+    return ([{"functionDeclarations": decls}] if decls else []), cfg
+
+
+def _gemini_body(model, messages, temperature, max_tokens, tools=None, tool_choice=None):
+    sys_parts, contents, id_names = [], [], {}
+
+    def _push(role, parts):
+        if not parts:
+            return
+        if contents and contents[-1].get("role") == role:
+            contents[-1]["parts"].extend(parts)
+        else:
+            contents.append({"role": role, "parts": list(parts)})
+
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        content = m.get("content")
+        if isinstance(content, list):
+            content = "".join(str(p.get("text") or "") if isinstance(p, dict) else str(p) for p in content)
+        content = "" if content is None else str(content)
+        if role in ("system", "developer"):
+            if content.strip():
+                sys_parts.append(content)
+        elif role == "tool":
+            tid = str(m.get("tool_call_id") or "")
+            _push("user", [{"functionResponse": {"name": id_names.get(tid) or "tool", "response": {"result": content}}}])
+        elif role == "assistant":
+            parts = []
+            if content.strip():
+                parts.append({"text": content})
+            for tc in (m.get("tool_calls") or []):
+                fn = (tc or {}).get("function") or {}
+                name = str(fn.get("name") or "")
+                parts.append({"functionCall": {"name": name, "args": _parse_json_maybe(fn.get("arguments"), {})}})
+                id_names[str((tc or {}).get("id") or "")] = name
+            _push("model", parts)
+        else:
+            if content.strip():
+                _push("user", [{"text": content}])
+    body = {"contents": contents or [{"role": "user", "parts": [{"text": ""}]}]}
+    if sys_parts:
+        body["systemInstruction"] = {"parts": [{"text": "\n\n".join(sys_parts)}]}
+    gc = {}
+    if temperature is not None:
+        gc["temperature"] = temperature
+    if max_tokens:
+        gc["maxOutputTokens"] = int(max_tokens)
+    if gc:
+        body["generationConfig"] = gc
+    if tools:
+        tdefs, cfg = _gemini_tools(tools, tool_choice)
+        if tdefs:
+            body["tools"] = tdefs
+        if cfg:
+            body["toolConfig"] = cfg
+    return body
+
+
+def _responses_tools(tools, tool_choice=None):
+    out = []
+    for t in tools or []:
+        if not isinstance(t, dict):
+            continue
+        fn = t.get("function") if t.get("type") == "function" else t
+        if not isinstance(fn, dict):
+            continue
+        name = str(fn.get("name") or "").strip()
+        if not name:
+            continue
+        sch = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
+        out.append({"type": "function", "name": name, "description": str(fn.get("description") or "")[:1200], "parameters": sch})
+    tc = None
+    if isinstance(tool_choice, str) and tool_choice in ("auto", "none", "required"):
+        tc = tool_choice
+    elif isinstance(tool_choice, dict) and tool_choice.get("type") == "function":
+        nm = str(((tool_choice.get("function") or {}).get("name")) or "").strip()
+        if nm:
+            tc = {"type": "function", "name": nm}
+    return out, tc
+
+
+def _responses_body(model, messages, temperature, max_tokens, stream=True, tools=None, tool_choice=None):
+    sys_parts, items = [], []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        content = m.get("content")
+        if isinstance(content, list):
+            content = "".join(str(p.get("text") or "") if isinstance(p, dict) else str(p) for p in content)
+        content = "" if content is None else str(content)
+        if role in ("system", "developer"):
+            if content.strip():
+                sys_parts.append(content)
+        elif role == "tool":
+            items.append({"type": "function_call_output", "call_id": str(m.get("tool_call_id") or ""), "output": content})
+        elif role == "assistant":
+            if content.strip():
+                items.append({"role": "assistant", "content": content})
+            for tc in (m.get("tool_calls") or []):
+                fn = (tc or {}).get("function") or {}
+                args = fn.get("arguments")
+                if not isinstance(args, str):
+                    args = json.dumps(args or {}, ensure_ascii=False)
+                items.append({"type": "function_call", "call_id": str((tc or {}).get("id") or ""), "name": str(fn.get("name") or ""), "arguments": args})
+        else:
+            items.append({"role": "user", "content": content})
+    body = {"model": model, "input": items or [{"role": "user", "content": ""}], "stream": bool(stream)}
+    if sys_parts:
+        body["instructions"] = "\n\n".join(sys_parts)
+    if temperature is not None:
+        body["temperature"] = temperature
+    if max_tokens:
+        body["max_output_tokens"] = int(max_tokens)
+    if tools:
+        ts, tc = _responses_tools(tools, tool_choice)
+        if ts:
+            body["tools"] = ts
+        if tc:
+            body["tool_choice"] = tc
+    return body
+
+
+async def _other_stream(style, provider, model, messages, temperature, max_tokens, thinking, tools=None, tool_choice=None):
+    """Anthropic / Gemini / Responses 流式：yield ('reasoning'|'content'|'tool_calls', ...)。"""
+    timeout = httpx.Timeout(connect=15, read=300, write=30, pool=15)
+    if style == "anthropic":
+        headers = {"x-api-key": provider.get("api_key") or "", "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+        body = _anthropic_body(model, messages, temperature, max_tokens or 8192, stream=True, tools=tools, tool_choice=tool_choice)
+        tcs = {}
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", _anthropic_url(provider.get("base_url")), headers=headers, json=body) as r:
+                if r.status_code >= 400:
+                    txt = (await r.aread()).decode("utf-8", "ignore")[:500]
+                    if tools and r.status_code in (400, 404, 405, 422, 501):
+                        raise ToolUnsupported(f"上游返回 {r.status_code}: {txt}")
+                    raise RuntimeError(f"上游返回 {r.status_code}: {txt}")
+                async for line in r.aiter_lines():
+                    line = line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        obj = json.loads(data)
+                    except Exception:
+                        continue
+                    t = obj.get("type")
+                    if t == "content_block_start":
+                        blk = obj.get("content_block") or {}
+                        if blk.get("type") == "tool_use":
+                            idx = obj.get("index", 0)
+                            rec = {"id": str(blk.get("id") or ("toolu_%s" % idx)), "name": str(blk.get("name") or ""), "json": ""}
+                            if isinstance(blk.get("input"), dict) and blk.get("input"):
+                                rec["json"] = json.dumps(blk.get("input"), ensure_ascii=False)
+                            tcs[idx] = rec
+                    elif t == "content_block_delta":
+                        d = obj.get("delta") or {}
+                        if d.get("type") == "text_delta" and d.get("text"):
+                            yield ("content", d["text"])
+                        elif d.get("type") == "thinking_delta" and d.get("thinking"):
+                            yield ("reasoning", d["thinking"])
+                        elif d.get("type") == "input_json_delta":
+                            idx = obj.get("index", 0)
+                            if idx in tcs and d.get("partial_json") is not None:
+                                tcs[idx]["json"] += str(d["partial_json"])
+                    elif t == "error":
+                        err = obj.get("error") or {}
+                        raise RuntimeError(str(err.get("message") or "Anthropic 流式返回错误")[:300])
+        if tcs:
+            yield ("tool_calls", [{"id": rec["id"], "type": "function", "function": {"name": rec["name"], "arguments": rec["json"] or "{}"}} for _, rec in sorted(tcs.items())])
+        return
+    if style == "gemini":
+        headers = {"x-goog-api-key": provider.get("api_key") or "", "Content-Type": "application/json"}
+        body = _gemini_body(model, messages, temperature, max_tokens or 8192, tools=tools, tool_choice=tool_choice)
+        url = "%s/models/%s:streamGenerateContent?alt=sse" % (_gemini_base(provider.get("base_url")), quote(str(model or ""), safe=""))
+        tcs = []
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream("POST", url, headers=headers, json=body) as r:
+                if r.status_code >= 400:
+                    txt = (await r.aread()).decode("utf-8", "ignore")[:500]
+                    if tools and r.status_code in (400, 404, 405, 422, 501):
+                        raise ToolUnsupported(f"上游返回 {r.status_code}: {txt}")
+                    raise RuntimeError(f"上游返回 {r.status_code}: {txt}")
+                async for line in r.aiter_lines():
+                    line = line.strip()
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if not data or data == "[DONE]":
+                        continue
+                    try:
+                        obj = json.loads(data)
+                    except Exception:
+                        continue
+                    if obj.get("error"):
+                        raise RuntimeError(str((obj.get("error") or {}).get("message") or "Gemini 流式返回错误")[:300])
+                    for cand in obj.get("candidates") or []:
+                        for part in ((cand.get("content") or {}).get("parts") or []):
+                            if part.get("functionCall"):
+                                fc = part.get("functionCall") or {}
+                                tcs.append({"id": "call_%d" % len(tcs), "type": "function", "function": {"name": str(fc.get("name") or ""), "arguments": json.dumps(fc.get("args") or {}, ensure_ascii=False)}})
+                            txt = part.get("text")
+                            if txt:
+                                yield ("reasoning" if part.get("thought") else "content", txt)
+        if tcs:
+            yield ("tool_calls", tcs)
+        return
+    headers = {"Authorization": f"Bearer {provider.get('api_key') or ''}", "Content-Type": "application/json"}
+    body = _responses_body(model, messages, temperature, max_tokens or 8192, stream=True, tools=tools, tool_choice=tool_choice)
+    tcs = {}
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", _responses_url(provider.get("base_url")), headers=headers, json=body) as r:
+            if r.status_code >= 400:
+                txt = (await r.aread()).decode("utf-8", "ignore")[:500]
+                if tools and r.status_code in (400, 404, 405, 422, 501):
+                    raise ToolUnsupported(f"上游返回 {r.status_code}: {txt}")
+                raise RuntimeError(f"上游返回 {r.status_code}: {txt}")
+            async for line in r.aiter_lines():
+                line = line.strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    continue
+                try:
+                    obj = json.loads(data)
+                except Exception:
+                    continue
+                t = obj.get("type") or ""
+                if t == "response.output_text.delta":
+                    d = obj.get("delta") or ""
+                    if d:
+                        yield ("content", d)
+                elif t in ("response.reasoning_summary_text.delta", "response.reasoning_text.delta", "response.reasoning.delta"):
+                    d = obj.get("delta") or ""
+                    if d:
+                        yield ("reasoning", d)
+                elif t == "response.output_item.added":
+                    item = obj.get("item") or {}
+                    if isinstance(item, dict) and item.get("type") == "function_call":
+                        key = str(item.get("id") or item.get("call_id") or len(tcs))
+                        tcs[key] = {"id": str(item.get("call_id") or item.get("id") or ("call_%d" % len(tcs))), "name": str(item.get("name") or ""), "args": str(item.get("arguments") or "")}
+                elif t == "response.function_call_arguments.delta":
+                    key = str(obj.get("item_id") or obj.get("call_id") or "")
+                    rec = tcs.get(key)
+                    if rec is None:
+                        rec = {"id": str(obj.get("call_id") or key or ("call_%d" % len(tcs))), "name": str(obj.get("name") or ""), "args": ""}
+                        tcs[key] = rec
+                    rec["args"] += str(obj.get("delta") or "")
+                elif t == "response.function_call_arguments.done":
+                    key = str(obj.get("item_id") or obj.get("call_id") or "")
+                    rec = tcs.get(key)
+                    if rec is not None and obj.get("arguments") is not None:
+                        rec["args"] = str(obj.get("arguments") or "")
+                elif t == "response.output_item.done":
+                    item = obj.get("item") or {}
+                    if isinstance(item, dict) and item.get("type") == "function_call":
+                        key = str(item.get("id") or item.get("call_id") or "")
+                        rec = tcs.get(key) or {"id": str(item.get("call_id") or item.get("id") or ("call_%d" % len(tcs))), "name": str(item.get("name") or ""), "args": ""}
+                        if item.get("arguments"):
+                            rec["args"] = str(item.get("arguments"))
+                        if item.get("name"):
+                            rec["name"] = str(item.get("name"))
+                        tcs[key] = rec
+                elif t == "response.failed":
+                    err = obj.get("response") or {}
+                    msg = ((err.get("error") or {}).get("message")) or "Responses 流式返回失败"
+                    raise RuntimeError(str(msg)[:300])
+    if tcs:
+        yield ("tool_calls", [{"id": rec["id"], "type": "function", "function": {"name": rec["name"], "arguments": rec["args"] or "{}"}} for rec in tcs.values()])
+
+
+async def _other_once(style, provider, model, messages, temperature, max_tokens, thinking, tools=None, tool_choice=None):
+    """Anthropic / Gemini / Responses 非流式：返回 {'content': str, 'tool_calls': [...]}。"""
+    timeout = httpx.Timeout(connect=15, read=300, write=30, pool=15)
+    if style == "anthropic":
+        headers = {"x-api-key": provider.get("api_key") or "", "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+        body = _anthropic_body(model, messages, temperature, max_tokens or 4096, stream=False, tools=tools, tool_choice=tool_choice)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(_anthropic_url(provider.get("base_url")), headers=headers, json=body)
+            if r.status_code >= 400:
+                if tools and r.status_code in (400, 404, 405, 422, 501):
+                    raise ToolUnsupported(f"上游返回 {r.status_code}: {r.text[:500]}")
+                raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
+            obj = r.json() or {}
+            texts, tcs = [], []
+            for b in obj.get("content") or []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "text":
+                    texts.append(b.get("text") or "")
+                elif b.get("type") == "tool_use":
+                    tcs.append({"id": str(b.get("id") or ("toolu_%d" % len(tcs))), "type": "function", "function": {"name": str(b.get("name") or ""), "arguments": json.dumps(b.get("input") or {}, ensure_ascii=False)}})
+            return {"content": "".join(texts), "tool_calls": tcs}
+    if style == "gemini":
+        headers = {"x-goog-api-key": provider.get("api_key") or "", "Content-Type": "application/json"}
+        body = _gemini_body(model, messages, temperature, max_tokens or 4096, tools=tools, tool_choice=tool_choice)
+        url = "%s/models/%s:generateContent" % (_gemini_base(provider.get("base_url")), quote(str(model or ""), safe=""))
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            r = await client.post(url, headers=headers, json=body)
+            if r.status_code >= 400:
+                if tools and r.status_code in (400, 404, 405, 422, 501):
+                    raise ToolUnsupported(f"上游返回 {r.status_code}: {r.text[:500]}")
+                raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
+            obj = r.json() or {}
+            texts, tcs = [], []
+            for cand in obj.get("candidates") or []:
+                for part in ((cand.get("content") or {}).get("parts") or []):
+                    if part.get("functionCall"):
+                        fc = part.get("functionCall") or {}
+                        tcs.append({"id": "call_%d" % len(tcs), "type": "function", "function": {"name": str(fc.get("name") or ""), "arguments": json.dumps(fc.get("args") or {}, ensure_ascii=False)}})
+                    elif part.get("text") and not part.get("thought"):
+                        texts.append(part.get("text") or "")
+            return {"content": "".join(texts), "tool_calls": tcs}
+    headers = {"Authorization": f"Bearer {provider.get('api_key') or ''}", "Content-Type": "application/json"}
+    body = _responses_body(model, messages, temperature, max_tokens or 4096, stream=False, tools=tools, tool_choice=tool_choice)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        r = await client.post(_responses_url(provider.get("base_url")), headers=headers, json=body)
+        if r.status_code >= 400:
+            if tools and r.status_code in (400, 404, 405, 422, 501):
+                raise ToolUnsupported(f"上游返回 {r.status_code}: {r.text[:500]}")
+            raise RuntimeError(f"上游返回 {r.status_code}: {r.text[:500]}")
+        obj = r.json() or {}
+        texts, tcs = [], []
+        out = obj.get("output")
+        if isinstance(out, list):
+            for item in out:
+                if not isinstance(item, dict):
+                    continue
+                if item.get("type") == "message":
+                    for c in item.get("content") or []:
+                        if isinstance(c, dict) and c.get("type") in ("output_text", "text"):
+                            texts.append(c.get("text") or "")
+                elif item.get("type") == "function_call":
+                    tcs.append({"id": str(item.get("call_id") or item.get("id") or ("call_%d" % len(tcs))), "type": "function", "function": {"name": str(item.get("name") or ""), "arguments": str(item.get("arguments") or "{}")}})
+        if not texts and isinstance(obj.get("output_text"), str):
+            texts.append(obj.get("output_text"))
+        return {"content": "".join(texts), "tool_calls": tcs}
 
 
 def backup_model(agent_only=False):

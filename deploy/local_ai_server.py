@@ -4,7 +4,7 @@
 - 权重复用公共模型库 /.autodl-model/data，不额外占用本地硬盘。
 - 开机不预热，首次使用时按需加载；空闲 10 分钟或 ComfyUI 有任务时自动释放显存。
 """
-import os, sys, json, time, base64, io, threading, gc, argparse, uuid, re, asyncio, subprocess, atexit
+import os, sys, json, time, base64, io, threading, gc, argparse, uuid, re, asyncio, subprocess, atexit, sqlite3
 
 
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
@@ -38,6 +38,48 @@ QWEN4_IDLE = int(os.environ.get("QWEN4_IDLE", "900"))
 QWEN4_VISION = os.environ.get("QWEN4_VISION", "1") in ("1", "true", "yes")
 QWEN4_MIN_FREE_MB = int(os.environ.get("QWEN4_MIN_FREE_MB", "28000"))
 QWEN4_LOG = os.environ.get("QWEN4_LOG", "/opt/aistudio/logs/qwen4-server.log")
+# 上下文长度可从设置页配置（settings.qwen4.ctx）：≤256K 用 f16 KV；>256K 自动切 q4_0 KV + FlashAttention
+QWEN4_CTX_CHOICES = (8192, 32768, 65536, 131072, 262144, 524288, 1048576)
+_q4_ctx_cache = {"ts": 0.0, "ctx": QWEN4_CTX}
+
+
+def _q4_db_path():
+    data = os.environ.get("AISTUDIO_DATA") or "/opt/aistudio/data"
+    return os.path.join(data, "app.db")
+
+
+def _q4_ctx():
+    now = time.time()
+    if _q4_ctx_cache.get("ctx") and now - _q4_ctx_cache.get("ts", 0.0) < 2.0:
+        return int(_q4_ctx_cache["ctx"])
+    ctx = QWEN4_CTX
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % _q4_db_path(), uri=True, timeout=2)
+        row = con.execute("SELECT value FROM settings WHERE key='qwen4'").fetchone()
+        con.close()
+        if row and row[0]:
+            v = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+            c = int((v or {}).get("ctx") or 0)
+            if c in QWEN4_CTX_CHOICES:
+                ctx = c
+    except Exception:
+        pass
+    _q4_ctx_cache["ts"] = now
+    _q4_ctx_cache["ctx"] = ctx
+    return ctx
+
+
+def _q4_min_free(ctx):
+    # 1M（q4_0 KV）实测需要 ~30GB，阈值提到 31000 MiB，避免加载中途 OOM
+    if int(ctx) > 262144:
+        return max(QWEN4_MIN_FREE_MB, 31000)
+    return QWEN4_MIN_FREE_MB
+
+
+def _q4_kv_argv(ctx):
+    if int(ctx) > 262144:
+        return ["-ctk", "q4_0", "-ctv", "q4_0", "-fa", "on"]
+    return ["-ctk", "f16", "-ctv", "f16"]
 
 _lock = threading.RLock()
 _slot_locks = {"text": threading.RLock(), "vision": threading.RLock()}
@@ -195,13 +237,15 @@ def _q4_argv():
     cu = os.path.join(QWEN4_HOME, "cuda13")
     lib = ":".join([cu, lm, cf, "/usr/lib/x86_64-linux-gnu"])
     exe = os.path.join(lm, "llama-server")
+    ctx = _q4_ctx()
     args = [
         vs, "--library-path", lib, exe,
         "-m", QWEN4_MODEL, "--alias", QWEN4_MODEL_ID,
         "--host", "127.0.0.1", "--port", str(QWEN4_PORT),
-        "-c", str(QWEN4_CTX), "-np", "1", "-ngl", "999", "--fit", "off",
+        "-c", str(ctx), "-np", "1", "-ngl", "999", "--fit", "off",
         "--jinja", "--reasoning", "auto", "--no-context-shift", "-lv", "4",
-        "-ctk", "f16", "-ctv", "f16", "-b", "512", "-ub", "128",
+    ] + _q4_kv_argv(ctx) + [
+        "-b", "512", "-ub", "128",
         "--spec-type", "none",
     ]
     if QWEN4_PLE and os.path.isfile(QWEN4_PLE):
@@ -255,8 +299,9 @@ def _q4_ensure():
             if _comfy_busy():
                 raise RuntimeError("ComfyUI 正在使用显卡，Qwen4 暂不加载，请稍后重试")
             free_mb = _q4_vram_free_mb()
-            if free_mb is not None and free_mb < QWEN4_MIN_FREE_MB:
-                raise RuntimeError("显存不足：当前空闲 %d MiB，至少需要 %d MiB" % (free_mb, QWEN4_MIN_FREE_MB))
+            min_free = _q4_min_free(_q4_ctx())
+            if free_mb is not None and free_mb < min_free:
+                raise RuntimeError("显存不足：当前空闲 %d MiB，至少需要 %d MiB" % (free_mb, min_free))
             args, lib, lm = _q4_argv()
             os.makedirs(os.path.dirname(QWEN4_LOG), exist_ok=True)
             env = dict(os.environ)
@@ -295,8 +340,10 @@ def _q4_ensure():
 def _q4_status():
     alive = _q4_alive()
     phase = "ready" if (alive and _q4.get("phase") != "loading") else (_q4.get("phase") or "stopped")
+    ctx = _q4_ctx()
     return {"model": QWEN4_MODEL_ID, "running": alive, "phase": phase, "loading": bool(_q4.get("loading")),
-            "port": QWEN4_PORT, "error": _q4.get("error") or "", "vision": bool(QWEN4_VISION), "ctx": QWEN4_CTX,
+            "port": QWEN4_PORT, "error": _q4.get("error") or "", "vision": bool(QWEN4_VISION), "ctx": ctx,
+            "kv": "q4_0" if int(ctx) > 262144 else "f16",
             "model_file": os.path.basename(QWEN4_MODEL)}
 
 

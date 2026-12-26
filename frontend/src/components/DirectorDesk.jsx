@@ -203,6 +203,14 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const [cutOpen, setCutOpen] = useState(false)
   const [startFrameBusy, setStartFrameBusy] = useState(false)
   const [insertAfter, setInsertAfter] = useState(false)
+  const [kfOpen, setKfOpen] = useState(false)
+  const [kfList, setKfList] = useState([])
+  const [kfTakeId, setKfTakeId] = useState('')
+  const [kfT, setKfT] = useState('0.1')
+  const [kfBusy, setKfBusy] = useState('')
+  const [kfKey, setKfKey] = useState(0)
+  const [patch, setPatch] = useState(null)
+  const [patchBusy, setPatchBusy] = useState(false)
   const [outSetOpen, setOutSetOpen] = useState(false)
   const [advOpen, setAdvOpen] = useState(false)
   const [hoverAsset, setHoverAsset] = useState(null)
@@ -1545,6 +1553,114 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
     setStartFrameBusy(false)
   }
 
+  /* ---------- 关键帧 / 起始图管理 ---------- */
+  const loadKeyframes = async (sidArg) => {
+    const sid = sidArg || curShotId
+    if (!sid) { setKfList([]); return }
+    try { const r = await get(`/api/shots/${encodeURIComponent(sid)}/keyframes`); setKfList((r && r.items) || []) } catch (e) { setKfList([]) }
+  }
+  const openKf = () => {
+    const doneTakes = (takes.items || []).filter(t => t.status === 'done')
+    const def = chosenTake || doneTakes[0]
+    setKfTakeId(def ? def.id : '')
+    setKfT('0.1'); setKfBusy(''); setKfKey(k => k + 1)
+    setKfOpen(true)
+    loadKeyframes()
+    if (!(takes.items || []).length) loadTakes()
+  }
+  const saveKeyframe = async () => {
+    if (!curShot || kfBusy) return
+    const t = Math.max(0, Number(kfT) || 0.1)
+    setKfBusy('save')
+    try {
+      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/keyframes`, { take_id: kfTakeId || undefined, t, activate: true })
+      if (r && r.slots) updateSlots(normSlots(r.slots), true)
+      toast('已保存关键帧并设为起始图（资产卡图 1）')
+      await loadKeyframes()
+      if (reload) reload()
+    } catch (e) { toast('保存关键帧失败：' + (e.message || e)) }
+    setKfBusy('')
+  }
+  const activateKeyframe = async (kf) => {
+    if (!curShot || kfBusy) return
+    setKfBusy('act:' + kf.id)
+    try {
+      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/keyframes/${encodeURIComponent(kf.id)}/activate`, {})
+      if (r && r.slots) updateSlots(normSlots(r.slots), true)
+      toast('已设为起始图（资产卡图 1）')
+      await loadKeyframes()
+    } catch (e) { toast('启用失败：' + (e.message || e)) }
+    setKfBusy('')
+  }
+  const removeKeyframe = async (kf) => {
+    if (!curShot || kfBusy) return
+    const ok = await uiConfirm('删除这个关键帧？' + (kf.active ? '（当前是起始图，会同时从资产卡图 1 移除）' : ''), '删除')
+    if (!ok) return
+    setKfBusy('del:' + kf.id)
+    try {
+      const r = await del(`/api/shots/${encodeURIComponent(curShot.id)}/keyframes/${encodeURIComponent(kf.id)}`)
+      if (r && r.slots) updateSlots(normSlots(r.slots), true)
+      toast('已删除关键帧')
+      await loadKeyframes()
+    } catch (e) { toast('删除失败：' + (e.message || e)) }
+    setKfBusy('')
+  }
+
+  /* ---------- 局部补拍 ---------- */
+  const openPatch = (p) => {
+    const idx = cutPoints.findIndex(x => x === p || (x.n === p.n && x.t === p.t))
+    const next = cutPoints.slice(idx + 1).find(x => x.t != null)
+    const baseEnd = next ? next.t : Math.round(((Number(p.t) || 0) + 3) * 100) / 100
+    const fullPrompt = String(prompt || '')
+    const nextAt = idx >= 0 && idx + 1 < cutPoints.length ? cutPoints[idx + 1].at : fullPrompt.length
+    const excerpt = idx >= 0 ? fullPrompt.slice(cutPoints[idx].at, nextAt).trim().slice(0, 1500) : (p.desc || '')
+    const doneTakes = (takes.items || []).filter(t => t.status === 'done')
+    const def = chosenTake || doneTakes[0]
+    setPatch({
+      shotNo: p.n, start: p.t != null ? Math.round(p.t * 100) / 100 : 0, end: Math.round(baseEnd * 100) / 100,
+      prompt: excerpt, baseTakeId: def ? def.id : '', workflowId: paramsRef.current?.workflowId || '',
+      takeId: '', status: '', error: '',
+    })
+    setCutOpen(false)
+  }
+  const submitPatch = async () => {
+    if (!curShot || !patch || patchBusy) return
+    const s = Number(patch.start), e = Number(patch.end)
+    if (!(s >= 0) || !(e > s + 0.1)) { toast('请填写正确的开始 / 结束秒数（结束需大于开始）'); return }
+    if (!String(patch.prompt || '').trim()) { toast('请填写补拍片段提示词'); return }
+    setPatchBusy(true)
+    setPatch(p => ({ ...p, status: 'submitting', error: '' }))
+    try {
+      const body = { start: s, end: e, prompt: String(patch.prompt).trim(), shot_no: patch.shotNo }
+      if (patch.baseTakeId) body.base_take_id = patch.baseTakeId
+      if (patch.workflowId) body.workflowId = patch.workflowId
+      const r = await post(`/api/shots/${encodeURIComponent(curShot.id)}/partial-reshoot`, body)
+      if (!r || !r.take_id) throw new Error('提交失败')
+      setPatch(p => ({ ...p, takeId: r.take_id, status: 'pending' }))
+      toast('已提交局部补拍，正在生成片段并拼接…')
+      await loadTakes()
+    } catch (er) {
+      setPatchBusy(false)
+      setPatch(p => ({ ...p, status: 'failed', error: er.message || '提交失败' }))
+      toast('提交局部补拍失败：' + (er.message || er))
+    }
+  }
+  useEffect(() => {
+    if (!patch || !patch.takeId) return
+    const it = (takes.items || []).find(t => t.id === patch.takeId)
+    if (!it) return
+    if (it.status === 'done' && patch.status !== 'done') {
+      setPatch(p => p ? ({ ...p, status: 'done', error: '' }) : p)
+      setPatchBusy(false)
+      toast('局部补拍完成：已新增第 ' + (it.number || '') + ' 版候选，请到「选片」查看')
+    } else if (it.status === 'failed' && patch.status !== 'failed') {
+      setPatch(p => p ? ({ ...p, status: 'failed', error: it.error || '补拍失败' }) : p)
+      setPatchBusy(false)
+    } else if ((it.status === 'running' || it.status === 'pending') && patch.status !== it.status && patch.status !== 'done') {
+      setPatch(p => p ? ({ ...p, status: it.status }) : p)
+    }
+  }, [takes, patch && patch.takeId, patch && patch.status])
+
   /* ---------- 段落操作 ---------- */
   const addSegment = async () => {
     if (!cur) return
@@ -1728,6 +1844,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <button onClick={() => { setTopMenu(''); genPrompt() }}>重新生成本段提示词</button>
                 <button onClick={() => { setTopMenu(''); setCutOpen(true) }}>镜头切点列表（{cutPoints.length} 个切点）</button>
                 <button disabled={startFrameBusy || !chosenTake} onClick={() => { setTopMenu(''); takeStartFrame() }} title={chosenTake ? '取本段已采用成片首帧，写入资产卡图 1（起始图）' : '本段还没有已采用成片'}>{startFrameBusy ? '提取中…' : '取成片首帧为起始图'}</button>
+                <button onClick={() => { setTopMenu(''); openKf() }}>关键帧 / 起始图管理…</button>
               </div>
             )}
           </div>
@@ -2584,11 +2701,99 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                       <span className="dd-cut-no">镜头 {p.n}</span>
                       <span className="dd-cut-t">{p.t != null ? _fmtCutT(p.t) : '—'}</span>
                       <span className="dd-cut-desc" title={p.desc}>{p.desc}</span>
+                      {curShot && <button className="dd-btn dd-cut-patch" disabled={p.t == null} onClick={() => openPatch(p)} title={p.t == null ? '该镜头没有时间码，无法局部补拍' : '局部补拍：重生成该时间段并拼回原片'}>{p.t == null ? '无时间码' : '补拍此镜'}</button>}
                     </div>
                   ))}
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 关键帧 / 起始图管理 */}
+      {kfOpen && curShot && (
+        <div className="dd-mask" onClick={() => { if (!kfBusy) setKfOpen(false) }}>
+          <div className="dd-modal wide dd-kfmodal" onClick={e => e.stopPropagation()}>
+            <div className="dd-modal-head">
+              <b>关键帧 / 起始图 · {segmentTitle}</b>
+              <button className="dd-modal-x" onClick={() => { if (!kfBusy) setKfOpen(false) }}>×</button>
+            </div>
+            <div className="dd-kf-pick">
+              <div className="dd-kf-row">
+                <label>候选版本</label>
+                <select value={kfTakeId} onChange={e => { setKfTakeId(e.target.value); setKfKey(k => k + 1) }}>
+                  {(takes.items || []).filter(t => t.status === 'done').map(t => <option key={t.id} value={t.id}>{`第 ${t.number} 版${t.chosen ? ' · 已采用' : ''}${t.source === 'patch' ? ' · 局部补拍' : ''}`}</option>)}
+                  {!(takes.items || []).some(t => t.status === 'done') && <option value="">（暂无已完成版本）</option>}
+                </select>
+              </div>
+              <div className="dd-kf-row">
+                <label>时间点（秒）</label>
+                <input type="number" step="0.1" min="0" value={kfT} onChange={e => { setKfT(e.target.value); setKfKey(k => k + 1) }} style={{ width: 92 }} />
+                <button className="dd-btn" onClick={() => { setKfT('0.1'); setKfKey(k => k + 1) }}>取首帧 0.1s</button>
+                <button className="dd-btn" onClick={() => { setKfT('1.0'); setKfKey(k => k + 1) }}>1.0s</button>
+                <button className="dd-btn primary" disabled={!!kfBusy || !kfTakeId} onClick={saveKeyframe}>{kfBusy === 'save' ? '保存中…' : '保存为关键帧并设为起始图'}</button>
+              </div>
+              <div className="dd-kf-preview">
+                {kfTakeId ? <img src={`/api/shots/${encodeURIComponent(curShot.id)}/thumb?take_id=${encodeURIComponent(kfTakeId)}&t=${encodeURIComponent(kfT || 0)}&k=${kfKey}`} alt="关键帧预览" /> : <span className="dd-kf-empty">本段还没有已完成的成片版本，先到「试拍与补拍」生成视频</span>}
+              </div>
+            </div>
+            <div className="dd-kf-list">
+              {!kfList.length && <div className="dd-kf-empty">还没有保存的关键帧。选好候选版本与时间点后点「保存为关键帧并设为起始图」。</div>}
+              {kfList.map(k => (
+                <div className={'dd-kf-item' + (k.active ? ' on' : '')} key={k.id}>
+                  <img src={k.url} alt="" />
+                  <div className="dd-kf-info">
+                    <b>{Number(k.t || 0).toFixed(2)}s{k.take_number ? ` · 第 ${k.take_number} 版` : ''}</b>
+                    <span>{k.active ? '当前起始图（资产卡图 1）' : '未启用'}</span>
+                  </div>
+                  <div className="dd-kf-ops">
+                    {!k.active && <button className="dd-btn" disabled={!!kfBusy} onClick={() => activateKeyframe(k)}>{kfBusy === 'act:' + k.id ? '启用中…' : '设为起始图'}</button>}
+                    <button className="dd-btn danger" disabled={!!kfBusy} onClick={() => removeKeyframe(k)}>{kfBusy === 'del:' + k.id ? '删除中…' : '删除'}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 局部补拍 */}
+      {patch && (
+        <div className="dd-mask" onClick={() => { if (!patchBusy) setPatch(null) }}>
+          <div className="dd-modal wide dd-patchmodal" onClick={e => e.stopPropagation()}>
+            <div className="dd-modal-head">
+              <b>局部补拍 · 镜头 {patch.shotNo} · {segmentTitle}</b>
+              <button className="dd-modal-x" onClick={() => { if (!patchBusy) setPatch(null) }}>×</button>
+            </div>
+            <div className="dd-patch-body">
+              <div className="dd-kf-row">
+                <label>基准成片</label>
+                <select value={patch.baseTakeId} onChange={e => setPatch(p => ({ ...p, baseTakeId: e.target.value }))}>
+                  {(takes.items || []).filter(t => t.status === 'done').map(t => <option key={t.id} value={t.id}>{`第 ${t.number} 版${t.chosen ? ' · 已采用' : ''}${t.duration ? ' · ' + Number(t.duration).toFixed(1) + 's' : ''}`}</option>)}
+                </select>
+              </div>
+              <div className="dd-kf-row">
+                <label>替换时间范围（秒）</label>
+                <input type="number" step="0.1" min="0" value={patch.start} onChange={e => setPatch(p => ({ ...p, start: e.target.value }))} style={{ width: 92 }} />
+                <span>→</span>
+                <input type="number" step="0.1" min="0" value={patch.end} onChange={e => setPatch(p => ({ ...p, end: e.target.value }))} style={{ width: 92 }} />
+                <span className="hint">用新生成片段替换原片的这段时间（时长 {Math.max(0, Number(patch.end) - Number(patch.start)).toFixed(2)}s；短于工作流最短时长会自动生成更长片段再裁剪）</span>
+              </div>
+              <div className="dd-fld">
+                <label>补拍提示词（默认取该镜头对应片段，可继续修改）</label>
+                <textarea rows={6} value={patch.prompt} onChange={e => setPatch(p => ({ ...p, prompt: e.target.value }))} />
+              </div>
+              {(patch.status === 'pending' || patch.status === 'running' || patch.status === 'submitting') && (
+                <div className="dd-patch-st"><span className="dd-cut-spin" /> {patch.status === 'running' ? '正在生成补拍片段…' : (patch.status === 'submitting' ? '正在提交…' : '已排队…')}（完成后自动拼回原片生成新候选版本）</div>
+              )}
+              {patch.status === 'done' && <div className="dd-patch-st ok">● 局部补拍完成，已新增候选版本（可在「选片对比」查看 / 采用）</div>}
+              {patch.error && <div className="dd-patch-st bad">● 失败：{patch.error}</div>}
+            </div>
+            <div className="dd-modal-foot">
+              <button className="dd-btn" disabled={patchBusy} onClick={() => setPatch(null)}>{patch.status === 'done' ? '关闭' : '取消'}</button>
+              <button className="dd-btn primary" disabled={patchBusy || !patch.baseTakeId} onClick={submitPatch}>{patchBusy ? '补拍中…' : (patch.status === 'done' ? '再次补拍' : '开始补拍')}</button>
+            </div>
           </div>
         </div>
       )}

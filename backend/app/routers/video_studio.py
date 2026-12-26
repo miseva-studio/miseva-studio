@@ -94,10 +94,16 @@ async def vs_catalog():
             "loraCount": ww.get("loraCount") or 0,
         })
         out.append(row)
+    try:
+        from .. import video_post as _vpost
+        upinfo = _vpost.upscale_available()
+    except Exception as _e:
+        upinfo = {"available": False, "engine": "FlashVSR-v1.1", "label": "2× 超分（FlashVSR）", "missing": [str(_e)[:80]]}
     return {
         "workflows": out,
         "gpu": cat.get("gpu"),
         "gpuPlan": cat.get("gpuPlan"),
+        "upscale": upinfo,
     }
 
 
