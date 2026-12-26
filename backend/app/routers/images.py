@@ -271,6 +271,11 @@ async def _run_image_task(tid, project_id, prompt, opts):
             if not provider or not model:
                 raise RuntimeError("未配置 API 图片模型：请到「设置 → 模型供应商」添加图片模型并设为当前图片模型")
             img_bytes, ext = await _api_image(provider, model, prompt, opts, images)
+            try:
+                from .. import budget as _budget
+                _budget.record(project_id, "image", (provider or {}).get("id") or "", model or "", note="API 图片生成")
+            except Exception:
+                pass
             api_sz = image_caps.api_size(provider, model, opts)
             m = re.match(r"(\d+)\s*[x*×X]\s*(\d+)", api_sz or "")
             if m:
@@ -318,6 +323,16 @@ async def generate_image(req: Request):
     if not prompt:
         raise HTTPException(400, "请输入提示词")
     pid = b.get("project_id")
+    if (b.get("mode") or "") == "api":
+        try:
+            from .. import budget as _budget
+            gate = _budget.precheck("image", pid or "", b)
+            if not gate.get("ok"):
+                raise HTTPException(402, gate.get("detail") or "预算已用完")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
     meta = {k: v for k, v in b.items() if k != "images"}
     if b.get("images"):
         meta["refs"] = len(b.get("images") or [])
@@ -353,6 +368,16 @@ async def generate_video(req: Request):
     meta = _slim({k: v for k, v in b.items()})
     meta["provider_id"] = provider.get("id")
     meta["model"] = model
+    try:
+        from .. import budget as _budget
+        gate = _budget.precheck("video", pid or "", b)
+        if not gate.get("ok"):
+            raise HTTPException(402, gate.get("detail") or "预算已用完")
+        _budget.record(pid, "video", provider.get("id") or "", model or "", note="云端视频生成 · 参考时长 %.1fs" % float(b.get("duration") or 0))
+    except HTTPException:
+        raise
+    except Exception:
+        pass
     tid = create_task(pid, "video", meta)
     asyncio.create_task(video_ai.run_task(tid, pid, provider, model, b))
     return {"task_id": tid}

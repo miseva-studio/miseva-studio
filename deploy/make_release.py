@@ -67,7 +67,7 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def build(source, out_dir, version, title="", notes="", base_url="", with_workflows=False, write_version=True):
+def build(source, out_dir, version, title="", notes="", base_url="", with_workflows=False, write_version=True, sign_key=""):
     source = os.path.abspath(source)
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
@@ -94,6 +94,18 @@ def build(source, out_dir, version, title="", notes="", base_url="", with_workfl
         "size": os.path.getsize(pkg),
         "published_at": int(time.time() * 1000),
     }
+    if sign_key:
+        # 可选：用 Ed25519 私钥对清单签名（客户端若配置了公钥会验签；不签名则沿用 sha256 校验）
+        try:
+            import base64
+            from cryptography.hazmat.primitives.serialization import load_pem_private_key
+            canon = json.dumps({k: v for k, v in manifest.items() if k not in ("signature", "signature_alg")},
+                               ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            key = load_pem_private_key(open(sign_key, "rb").read(), password=None)
+            manifest["signature"] = base64.b64encode(key.sign(canon)).decode("ascii")
+            manifest["signature_alg"] = "ed25519"
+        except Exception as e:
+            raise SystemExit("清单签名失败：%s" % e)
     try:
         if write_version:
             with open(os.path.join(source, "VERSION"), "w", encoding="utf-8") as vf:
@@ -115,9 +127,10 @@ def main(argv=None):
     ap.add_argument("--out", default="/opt/aistudio/release")
     ap.add_argument("--source", default="/opt/aistudio")
     ap.add_argument("--with-workflows", action="store_true")
+    ap.add_argument("--sign-key", default="", help="可选：Ed25519 私钥 PEM 路径，对 update-manifest.json 签名")
     ap.add_argument("--no-write-version", action="store_true", help="不写回 source/VERSION（测试或外部已管理版本时用）")
     a = ap.parse_args(argv)
-    r = build(a.source, a.out, a.version, a.title, a.notes, a.base_url, a.with_workflows, not a.no_write_version)
+    r = build(a.source, a.out, a.version, a.title, a.notes, a.base_url, a.with_workflows, not a.no_write_version, a.sign_key)
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0
 

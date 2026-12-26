@@ -279,6 +279,16 @@ async def update_check():
                     "source": res.get("source") or "", "pkg_file": res.get("pkg_name") or "",
                     "manifest": res.get("manifest_ref") or url, "public_dir": res.get("public_dir") or "",
                     "sources": _update_sources(res, latest)})
+        try:
+            if mm.get("signature"):
+                from .. import release_verify
+                release_verify.verify_manifest_signature(mm)
+                out["signature"] = "ok"
+            else:
+                out["signature"] = "unsigned"
+        except Exception as e:
+            out["signature"] = "bad"
+            out["signature_error"] = str(e)[:140]
     except Exception as e:
         out["error"] = "检查更新失败：" + (str(e)[:200] or e.__class__.__name__)
     return out
@@ -340,6 +350,12 @@ async def update_apply(req: Request):
     sha_req = str(mm.get("sha256") or "").strip().lower()
     if not re.match(r"^[a-f0-9]{64}$", sha_req):
         raise HTTPException(400, "更新清单缺少有效的 sha256，无法校验升级包完整性，已拒绝升级")
+    if mm.get("signature"):
+        try:
+            from .. import release_verify
+            release_verify.verify_manifest_signature(mm)
+        except Exception as e:
+            raise HTTPException(400, "更新清单签名校验失败：" + str(e)[:160])
     tmp = "/tmp/aistudio_update_%d.tgz" % int(time.time())
     if res.get("source") == "public":
         pkg_local = res.get("pkg_path") or ""
@@ -407,6 +423,12 @@ async def update_apply(req: Request):
         raise
     except Exception:
         pass
+    backup_id = ""
+    try:
+        from .. import backup as _upbk
+        backup_id = await asyncio.to_thread(_upbk.snapshot_before_upgrade, cur, latest, mm.get("title") or "")
+    except Exception:
+        backup_id = ""
     def _extract():
         import tarfile
         try:
@@ -431,7 +453,7 @@ async def update_apply(req: Request):
     a = db.get_setting("app", {}) or {}
     hist = a.get("update_history") or []
     hist.insert(0, {"from": cur, "to": latest, "at": int(time.time() * 1000), "ok": True,
-                    "title": mm.get("title") or "", "source": res.get("source") or ""})
+                    "title": mm.get("title") or "", "source": res.get("source") or "", "backup": backup_id})
     a["update_history"] = hist[:30]
     a["version"] = latest
     db.set_setting("app", a)

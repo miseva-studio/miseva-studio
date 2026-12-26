@@ -8,6 +8,7 @@ import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
 import NewProjectWizard from './components/NewProjectWizard.jsx'
 import AcademicDialog from './components/AcademicDialog.jsx'
+import ComfyLivePreview from './components/ComfyLivePreview.jsx'
 import Chat from './pages/Chat.jsx'
 import Images from './pages/Images.jsx'
 import Video from './pages/Video.jsx'
@@ -387,6 +388,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <ComfyLivePreview />
       <aside className={'sidebar' + (collapsed && !mobileNav ? ' collapsed' : '') + (mobileNav ? ' mobile-open' : '')}>
         <div className="side-top">
           <div className="logo" onClick={() => nav('home')}>

@@ -1,0 +1,50 @@
+/* 觅映 · 预算 / 运维 / 实时预览 */
+.bg-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.bg-card { background: #111827; border: 1px solid #1d2940; border-left: 3px solid #4c8dff; border-radius: 10px; padding: 10px 12px; }
+.bg-card.st-warn { border-left-color: #d9a03a; }
+.bg-card.st-over { border-left-color: #e05a5a; }
+.bg-lb { font-size: 12px; color: #8f9bb0; }
+.bg-val { font-size: 21px; font-weight: 700; color: #f2f6ff; margin: 2px 0; }
+.bg-sub { font-size: 11.5px; color: #8f9bb0; }
+.bg-hint { font-size: 11.5px; color: #7d8aa3; line-height: 1.6; }
+.bg-table { display: flex; flex-direction: column; gap: 4px; }
+.bg-tr { display: grid; grid-template-columns: 150px 86px minmax(120px, 1.2fr) 76px 70px minmax(120px, 1.4fr); gap: 8px; font-size: 12px; color: #cfdcf2; background: #111827; border: 1px solid #1d2940; border-radius: 8px; padding: 6px 9px; align-items: center; }
+.bg-tr > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bg-tr.bg-th { background: transparent; border: none; color: #7d8aa3; font-size: 11px; padding: 2px 9px; }
+.bg-amt { color: #ffcc66; font-weight: 600; }
+
+.mt-grid { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.mt-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #cfdcf2; cursor: pointer; }
+.mt-switch input { accent-color: #4c8dff; }
+.mt-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #8f9bb0; }
+.mt-field input { width: 68px; padding: 4px 6px; font-size: 12px; }
+.mt-meta { font-size: 11.5px; color: #7d8aa3; line-height: 1.6; margin-top: 6px; }
+.mt-meta code { background: #17233a; padding: 1px 5px; border-radius: 4px; color: #9fc2ff; font-size: 11px; }
+.mt-list { display: flex; flex-direction: column; gap: 6px; }
+.mt-row, .mt-scan-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #111827; border: 1px solid #1d2940; border-radius: 8px; padding: 6px 9px; font-size: 12px; color: #cfdcf2; }
+.mt-name { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-sub { color: #8f9bb0; font-size: 11.5px; white-space: nowrap; }
+.mt-ops { display: inline-flex; gap: 6px; }
+.mt-tag { font-size: 10.5px; padding: 1px 6px; border-radius: 5px; background: #1a2740; color: #9fb2cf; white-space: nowrap; }
+.mt-tag.ok { background: #0e3229; color: #48e0a0; }
+.mt-tag.media { background: #2a2140; color: #c6a8ff; }
+.mt-tag.bad { background: #351616; color: #ff8e8e; }
+.mt-tops { display: flex; flex-wrap: wrap; gap: 6px; }
+.mt-top { font-size: 11.5px; color: #cfdcf2; background: #131a28; border: 1px solid #1f2b42; border-radius: 8px; padding: 3px 8px; }
+.mt-top b { color: #8fc1ff; margin-right: 4px; }
+.mt-scan { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+
+/* 全局生成实时预览 */
+.cl-preview { position: fixed; right: 16px; bottom: 110px; z-index: 1400; width: 224px; background: #0d1320; border: 1px solid #2b466f; border-radius: 12px; overflow: hidden; box-shadow: 0 14px 40px rgba(0, 0, 0, .5); }
+.cl-preview img { display: block; width: 100%; min-height: 96px; max-height: 200px; object-fit: contain; background: #0a0f18; }
+.cl-empty { padding: 34px 10px; text-align: center; font-size: 12px; color: #8f9bb0; background: repeating-linear-gradient(45deg, #0e1522, #0e1522 10px, #101a2a 10px, #101a2a 20px); }
+.cl-bar { display: flex; align-items: center; justify-content: space-between; padding: 5px 9px; font-size: 11.5px; color: #9fc2ff; background: #0f1a2c; border-top: 1px solid #1e3050; }
+.cl-bar b { color: #48e0a0; }
+
+body.light .bg-card, body.light .mt-row, body.light .mt-scan-row, body.light .bg-tr { background: #f7f9fd; border-color: #e1e6f0; color: #1c2333; }
+body.light .bg-val { color: #1c2333; }
+body.light .bg-lb, body.light .bg-sub, body.light .bg-hint, body.light .mt-meta, body.light .mt-sub { color: #6f7a8e; }
+body.light .mt-switch { color: #1c2333; }
+body.light .mt-top { background: #f2f5fa; border-color: #e1e6f0; color: #3a4457; }
+body.light .cl-preview { background: #fff; border-color: #cbd5e5; }
+body.light .cl-bar { background: #f2f5fa; border-top-color: #e1e6f0; color: #2c4a7a; }

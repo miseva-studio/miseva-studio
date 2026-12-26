@@ -1,7 +1,50 @@
-import asyncio, json, os, time
+import asyncio, base64, json, os, time, uuid
 import httpx
 
 from . import db
+
+# ComfyUI 实时预览（生成中的 latent 预览图 + 进度；由 _run 期间的 WebSocket 监听更新）
+_LIVE = {"n": 0, "active": False, "image": "", "progress": 0, "progress_max": 0, "updated": 0.0}
+
+
+def live_state():
+    return {"active": bool(_LIVE.get("active")), "image": _LIVE.get("image") or "",
+            "progress": int(_LIVE.get("progress") or 0), "progress_max": int(_LIVE.get("progress_max") or 0),
+            "updated": _LIVE.get("updated") or 0}
+
+
+async def _ws_listen(client_id, stop_evt):
+    """监听 ComfyUI WebSocket：type=1 二进制帧为预览图（4 字节头部 + JPEG），文本 progress 为进度。"""
+    try:
+        import websockets
+        base = _base()
+        url = (base.replace("https://", "wss://").replace("http://", "ws://")) + "/ws?clientId=" + client_id
+        async with websockets.connect(url, max_size=16 * 1024 * 1024, open_timeout=5) as ws:
+            while not stop_evt.is_set():
+                try:
+                    msg = await asyncio.wait_for(ws.recv(), timeout=0.4)
+                except asyncio.TimeoutError:
+                    continue
+                if isinstance(msg, (bytes, bytearray)):
+                    if len(msg) > 8 and int.from_bytes(msg[:4], "big") == 1:
+                        _LIVE["image"] = "data:image/jpeg;base64," + base64.b64encode(bytes(msg[4:])).decode("ascii")
+                        _LIVE["updated"] = time.time()
+                else:
+                    try:
+                        m = json.loads(msg)
+                        if m.get("type") == "progress":
+                            d = m.get("data") or {}
+                            _LIVE["progress"] = int(d.get("value") or 0)
+                            _LIVE["progress_max"] = int(d.get("max") or 0)
+                            _LIVE["updated"] = time.time()
+                        elif m.get("type") == "executing" and (m.get("data") or {}).get("node") is None:
+                            _LIVE["progress"] = _LIVE.get("progress_max") or _LIVE.get("progress") or 0
+                    except Exception:
+                        pass
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        pass
 
 
 def _cfg():
@@ -79,6 +122,15 @@ async def upload_image(data: bytes, filename: str):
 async def _run(wf, kind="image", task_id=""):
     from . import dispatch as _dispatch
     token = await _dispatch.acquire(kind, task_id)
+    client_id = "aistudio-" + uuid.uuid4().hex[:10]
+    stop_evt = asyncio.Event()
+    ws_task = asyncio.create_task(_ws_listen(client_id, stop_evt))
+    _LIVE["n"] = int(_LIVE.get("n") or 0) + 1
+    _LIVE["active"] = True
+    _LIVE["image"] = ""
+    _LIVE["progress"] = 0
+    _LIVE["progress_max"] = 0
+    _LIVE["updated"] = time.time()
     try:
         # 提交 ComfyUI 前主动释放本机模型显存，避免同时占用导致 OOM
         try:
@@ -89,7 +141,7 @@ async def _run(wf, kind="image", task_id=""):
             pass
         base = _base()
         async with httpx.AsyncClient(timeout=30) as client:
-            r = await client.post(base + "/prompt", json={"prompt": wf, "client_id": "aistudio"})
+            r = await client.post(base + "/prompt", json={"prompt": wf, "client_id": client_id})
             if r.status_code >= 400:
                 raise RuntimeError(f"ComfyUI 拒绝任务: {r.text[:300]}")
             pid = r.json().get("prompt_id")
@@ -116,6 +168,17 @@ async def _run(wf, kind="image", task_id=""):
                 raise RuntimeError("ComfyUI 任务完成但没有图片输出")
         raise RuntimeError("ComfyUI 生成超时")
     finally:
+        stop_evt.set()
+        try:
+            ws_task.cancel()
+        except Exception:
+            pass
+        _LIVE["n"] = max(0, int(_LIVE.get("n") or 0) - 1)
+        _LIVE["active"] = _LIVE["n"] > 0
+        if not _LIVE["active"]:
+            _LIVE["image"] = ""
+            _LIVE["progress"] = 0
+            _LIVE["progress_max"] = 0
         await _dispatch.release(token)
 
 
