@@ -72,33 +72,37 @@ export default function ApiConfigWriter(P) {
         <h3>按用途单独指定 <span className="hint">默认跟随本页接口；需要时单独改（本机 / API 均可，AGENT 模式仅 API）。</span></h3>
         <div className="ac-purposes">
           {PURPOSES.map(([key, label]) => {
-            // 与默认写作接口相同的用途项（旧数据里“跟随默认”被存成了默认接口 id）按「跟随默认」展示，
-            // 不再额外显示模型下拉，避免同一用途下面出现两个下拉框
+            // 与默认写作接口相同的用途项（旧数据里“跟随默认”被存成了默认接口 id）按「跟随默认」展示；
+            // 每个用途只用一个下拉：选项即「服务商 · 模型」组合，选一项同时提交 provider_id + model
             const rawSel = purposesSel[key] || {}
-            const sel = (rawSel.provider_id && rawSel.provider_id !== chatSel.provider_id) ? rawSel : {}
-            const followLabel = `跟随默认 · 默认写作接口${llmP ? ' · ' + llmP.name + '（' + pTag(llmP) + '）' : ''}`
+            const sameAsDefault = !rawSel.provider_id || (rawSel.provider_id === chatSel.provider_id && (!rawSel.model || rawSel.model === activeLlm.model))
+            const sel = sameAsDefault ? {} : rawSel
+            const followLabel = `跟随默认 · ${llmP ? llmP.name + (activeLlm.model ? ' · ' + activeLlm.model : '') : '默认写作接口'}`
             const selP = sel.provider_id ? providers.find(p => p.id === sel.provider_id) : null
             const effP = selP || llmP
+            const opts = providers.filter(p => p.kind !== 'image')
+              .flatMap(p => (p.models || []).map(m => ({ pid: p.id, model: m, label: `${p.name}（${pTag(p)}） · ${m}` })))
+              .filter(o => !(o.pid === chatSel.provider_id && o.model === activeLlm.model))
+            const curVal = sel.provider_id ? `${sel.provider_id}|${sel.model || ''}` : ''
+            const known = opts.some(o => `${o.pid}|${o.model}` === curVal)
             const savePurpose = (v) => {
               const next = { ...(purposesSel || {}), [key]: v }
               setPurposesSel(next)
-              saveSetting('purposes', next, v.provider_id ? `${label}：已指定` : `${label}：跟随默认（已恢复）`)
+              saveSetting('purposes', next, v.provider_id ? `${label}：已单独指定` : `${label}：跟随默认（已恢复）`)
             }
             return (
               <div className="ac-purpose" key={key}>
                 <label>{label} {effP && <span className={'ac-tag' + (isLocalProvider(effP) ? ' local' : '')}>{selP ? (isLocalProvider(selP) ? '本机模型' : 'API 模型') : ('跟随默认 · ' + pTag(effP))}</span>}</label>
-                <select title="单独指定服务商（默认：跟随默认写作接口）" value={sel.provider_id || ''} onChange={e => {
-                  const p = providers.find(x => x.id === e.target.value)
-                  savePurpose({ provider_id: e.target.value, model: p?.models?.[0] || '' })
+                <select title={curVal ? (selP ? `${selP.name} · ${sel.model}` : '') : followLabel} value={curVal} onChange={e => {
+                  const v = e.target.value
+                  const hit = opts.find(o => `${o.pid}|${o.model}` === v)
+                  if (!hit) savePurpose({ provider_id: '', model: '' })
+                  else savePurpose({ provider_id: hit.pid, model: hit.model })
                 }}>
                   <option value="">{followLabel}</option>
-                  {providers.filter(p => p.kind !== 'image' && p.id !== chatSel.provider_id).map(p => <option key={p.id} value={p.id}>{pOpt(p)}</option>)}
+                  {opts.map(o => <option key={o.pid + '|' + o.model} value={o.pid + '|' + o.model}>{o.label}</option>)}
+                  {sel.provider_id && !known && <option value={curVal}>{`已失效 · ${sel.model || '未知模型'}（服务商已移除）`}</option>}
                 </select>
-                {sel.provider_id && (
-                  <select title="单独指定模型" value={sel.model || ''} onChange={e => savePurpose({ ...sel, model: e.target.value })}>
-                    {modelOpts(sel.provider_id).map(m => <option key={m}>{m}</option>)}
-                  </select>
-                )}
               </div>
             )
           })}
