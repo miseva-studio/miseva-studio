@@ -4,6 +4,7 @@ import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
 import { recommend, modelLabel } from '../director/modelMemory.js'
 import TakeCompareModal from '../director/TakeCompareModal.jsx'
+import DeliveryCenter from './DeliveryCenter.jsx'
 import PromptRichView from './PromptRichView.jsx'
 import SkillPanel from './SkillPanel.jsx'
 import '../directorDesk.css'
@@ -200,6 +201,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
   const [previewOpen, setPreviewOpen] = useState(false)
   const [skillOpen, setSkillOpen] = useState(false)
   const [topMenu, setTopMenu] = useState('')
+  const [dcOpen, setDcOpen] = useState(false)
   const [cutOpen, setCutOpen] = useState(false)
   const [startFrameBusy, setStartFrameBusy] = useState(false)
   const [insertAfter, setInsertAfter] = useState(false)
@@ -1845,6 +1847,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <button onClick={() => { setTopMenu(''); setCutOpen(true) }}>镜头切点列表（{cutPoints.length} 个切点）</button>
                 <button disabled={startFrameBusy || !chosenTake} onClick={() => { setTopMenu(''); takeStartFrame() }} title={chosenTake ? '取本段已采用成片首帧，写入资产卡图 1（起始图）' : '本段还没有已采用成片'}>{startFrameBusy ? '提取中…' : '取成片首帧为起始图'}</button>
                 <button onClick={() => { setTopMenu(''); openKf() }}>关键帧 / 起始图管理…</button>
+                <button onClick={async () => { setTopMenu(''); if (!curShot) return; try { const r = await post('/api/shots/' + encodeURIComponent(curShot.id) + '/tail-frame', {}); if (r && r.ok) { if (r.slots) setSlots(r.slots); toast('已自动接上段尾帧，写入本段图 1（起始图）'); if (reload) reload() } else { toast(r.reason || '无需接尾帧') } } catch (e) { toast('自动接尾帧失败：' + (e.message || e)) } }} title="取同集上一段已采用成片的尾帧，写入本段图 1（起始图）与关键帧">自动接上段尾帧</button>
               </div>
             )}
           </div>
@@ -1869,6 +1872,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
                 <button onClick={() => { setTopMenu(''); setMatrixFilter('all'); setMatrixOpen(true) }}>分镜总览矩阵</button>
               <button onClick={() => { setTopMenu(''); setMatrixFilter(epStats.archiveReview ? 'archive' : (epStats.promptStale ? 'stale' : (epStats.videoStale ? 'video' : 'all'))); setMatrixOpen(true) }} title="打开总览矩阵并筛出：档案待复核 / 提示词待更新 / 成片需更新">待复核 · 待更新筛选</button>
                 <button onClick={() => { setTopMenu(''); setCheckAllOpen(true) }}>本集提示词体检</button>
+                <button onClick={() => { setTopMenu(''); setDcOpen(true) }}>交付中心 · 剪辑导出…</button>
                 <button onClick={() => { setTopMenu(''); exportEpisode('txt') }}>导出本集出片清单 TXT</button>
                 <button onClick={() => { setTopMenu(''); exportEpisode('json') }}>导出本集出片清单 JSON</button>
                 <button onClick={() => { setTopMenu(''); loadSegments(); if (reload) reload(); toast('已刷新项目数据') }}>刷新项目数据</button>
@@ -3038,6 +3042,7 @@ export default function DirectorDesk({ pid, cur, shots = [], assets = [], script
           </div>
         </div>
       )}
+      <DeliveryCenter pid={pid} scriptId={(curShot && curShot.script_id) || ''} open={dcOpen} onClose={() => setDcOpen(false)} onChanged={() => { if (reload) reload() }} />
     </div>
   )
 }

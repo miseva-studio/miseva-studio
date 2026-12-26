@@ -7,6 +7,7 @@ import LinkPreviewModal from './LinkPreviewModal.jsx'
 import SegmentArchives from './SegmentArchives.jsx'
 import ReviewPanel from './ReviewPanel.jsx'
 import PostWorkbench from './PostWorkbench.jsx'
+import DeliveryCenter from './DeliveryCenter.jsx'
 import TeamWorkbench from './TeamWorkbench.jsx'
 import { get, post, patch } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
@@ -502,6 +503,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
   const [dfilter, setDfilter] = useState('all')
   const [pfOpen, setPfOpen] = useState(false)
   const [focusId, setFocusId] = useState('')
+  const [dcOpen, setDcOpen] = useState(false)
   const [focusNote, setFocusNote] = useState('')
   const [pEdit, setPEdit] = useState('')
   const focusTimer = useRef(null)
@@ -811,6 +813,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
           <button className="sbx-btn primary" disabled={busy === 'concat' || !myShots.length || scopeEmpty} onClick={() => doConcat(true)} title="按段顺序把已通过审核且已采用成片的视频串接成一个 MP4（当前筛选非「全部」时只串接筛选出的段，其余段不参与）">{busy === 'concat' ? '提交中…' : (scopeShotIds ? `串接筛选段（仅已通过 · ${pfRows.length} 段）` : '串接本集（仅已通过段）')}</button>
           <button className="sbx-btn primary" disabled={busy === 'mix' || !myShots.length || scopeEmpty} onClick={doMix} title="把采纳成片 + 逐句配音 + 配乐 + 环境音混成一个 MP4（内嵌可开关的软字幕轨；当前筛选非「全部」时只混音筛选出的段）">{busy === 'mix' ? '提交中…' : (scopeShotIds ? `混音导出筛选段（${pfRows.length} 段）` : '混音导出（配音/配乐/环境音）')}</button>
           <button className="sbx-btn" disabled={busy === 'concat' || !myShots.length || scopeEmpty} onClick={() => doConcat(false)} title="不要求审核通过，只要有已采用成片就串接；筛选非「全部」时只串接筛选出的段">{scopeShotIds ? `串接筛选段（全部已采用 · ${pfRows.length} 段）` : '串接本集（全部已采用）'}</button>
+          <button className="sbx-btn" onClick={() => setDcOpen(true)} title="交付中心：交付体检 / 开工门禁（G1–G7）/ 时间线 / 剪辑工程导出（EDL、FCPXML、Premiere XML、剪映草稿）">交付中心 · 剪辑导出</button>
           <button className="sbx-btn" onClick={exportSrt} title="按分镜台词与分镜时长估算时间轴，导出 SRT 字幕">导出字幕 SRT</button>
   <button className="sbx-btn" onClick={() => exportSub('ass')} title="按后期工作台保存的字幕样式（字体 / 字号 / 颜色 / 描边 / 位置）导出 ASS 字幕">导出字幕 ASS</button>
   <button className="sbx-btn" onClick={() => exportSub('vtt')} title="导出网页字幕 VTT">导出字幕 VTT</button>
@@ -943,6 +946,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
         if (!pe) return null
         return <PromptEditDrawer key={pe.id} shot={pe} pad2={pad2} onClose={() => setPEdit('')} onSaved={async () => { if (reload) await reload() }} />
       })() : null}
+      <DeliveryCenter pid={pid} scriptId={(cur && cur.id) || ''} open={dcOpen} onClose={() => setDcOpen(false)} onChanged={() => { if (reload) reload() }} />
     </div>
   )
 }

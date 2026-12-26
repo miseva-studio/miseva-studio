@@ -1233,7 +1233,13 @@ async def take_adopt(sid: str, tid: str, req: Request):
         db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps({**_params(shot), "chosenTakeId": tid}, ensure_ascii=False), sid))
     except Exception:
         pass
-    return {"ok": True, "warnings": warnings, "chosen_id": tid}
+    auto_tail = None
+    try:
+        from .. import delivery as _dlv
+        auto_tail = _dlv.on_take_adopted(shot)
+    except Exception:
+        auto_tail = None
+    return {"ok": True, "warnings": warnings, "chosen_id": tid, "auto_tail": auto_tail}
 
 
 @router.post("/api/shots/{sid}/takes/compare")

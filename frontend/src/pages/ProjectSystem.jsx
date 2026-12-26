@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import OutlineEditor from '../components/OutlineEditor.jsx'
 import StoryboardPanel from '../components/StoryboardPanel.jsx'
 import HistoryPanel from '../components/HistoryPanel.jsx'
@@ -9,6 +9,7 @@ import AssetsPanel from '../components/AssetsPanel.jsx'
 import EditPanel from '../components/EditPanel.jsx'
 import ScriptDir from '../components/ScriptDir.jsx'
 import ProjectRail from '../components/ProjectRail.jsx'
+import DeliveryCenter from '../components/DeliveryCenter.jsx'
 import LinkPreviewModal from '../components/LinkPreviewModal.jsx'
 import ScriptDeleteModal from '../components/ScriptDeleteModal.jsx'
 import ProjectScriptPane from '../components/ProjectScriptPane.jsx'
@@ -16,6 +17,7 @@ import useProjectSystem from '../hooks/useProjectSystem.js'
 
 export default function ProjectSystem({ pid, project, settings, now, query }) {
   const sys = useProjectSystem({ pid, project, settings, now, query })
+  const [dcOpen, setDcOpen] = useState(false)
 
   if (!pid) return <div className="page"><div className="empty-tip">先在左侧新建或选择一个项目</div></div>
 
@@ -28,7 +30,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
     <div className="psys">
       <input ref={upRef} type="file" accept=".txt,.md,.markdown,.docx,.text,.fountain" style={{ display: 'none' }} onChange={onUploadScript} />
       {/* 图标导航栏 */}
-      <ProjectRail {...railP} pid={pid} />
+      <ProjectRail {...railP} pid={pid} onDelivery={() => setDcOpen(true)} />
 
       {/* 剧本模式的目录列 */}
       {mode === 'script' && <ScriptDir {...dirP} />}
@@ -71,6 +73,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
       )}
       {delTarget && <ScriptDeleteModal delTarget={delTarget} onCancel={() => setDelTarget(null)} onConfirm={doDelete} />}
       <LibraryModal {...{ libOpen: chatP.libOpen, setLibOpen: chatP.setLibOpen, libScope: chatP.libScope, switchLibScope: chatP.switchLibScope, libTab: chatP.libTab, setLibTab: chatP.setLibTab, libQ: chatP.libQ, setLibQ: chatP.setLibQ, libSel: chatP.libSel, setLibSel: chatP.setLibSel, toggleLib: chatP.toggleLib, libShown: chatP.libShown, libLoading: chatP.libLoading, libKind: chatP.libKind, confirmLib: chatP.confirmLib }} />
+      {dcOpen && <DeliveryCenter pid={pid} open={dcOpen} onClose={() => setDcOpen(false)} />}
     </div>
   )
 }
