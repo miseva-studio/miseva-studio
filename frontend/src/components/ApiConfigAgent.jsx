@@ -32,7 +32,7 @@ export default function ApiConfigAgent(P) {
               <span>作用范围：首页 Agent、AI 对话、创作画布、项目系统短剧助手、短剧工作室剧本医生、分镜视频助手</span>
               <span>仅支持公网 API 模型（不能使用本机 / 内网模型）</span>
             </div>
-            {legacyLocal && <div className="hint" style={{ color: '#f59e0b', marginTop: 6 }}>当前保存的是本机 / 内网模型「{curProv.name}」，AGENT 模式已禁用本机 / 内网模型，请改选公网 API 服务商。</div>}}
+            {legacyLocal && <div className="hint" style={{ color: '#f59e0b', marginTop: 6 }}>当前保存的是本机 / 内网模型「{curProv.name}」，AGENT 模式已禁用本机 / 内网模型，请改选公网 API 服务商。</div>}
           </div>
           <div className="row-gap" style={{ marginTop: 0 }}>
             <button className="btn" onClick={() => { reloadProviders(); setMsg('服务商列表已刷新') }}>刷新服务商</button>

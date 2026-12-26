@@ -72,7 +72,10 @@ export default function ApiConfigWriter(P) {
         <h3>按用途单独指定 <span className="hint">默认跟随本页接口；需要时单独改（本机 / API 均可，AGENT 模式仅 API）。</span></h3>
         <div className="ac-purposes">
           {PURPOSES.map(([key, label]) => {
-            const sel = purposesSel[key] || {}
+            // 与默认写作接口相同的用途项（旧数据里“跟随默认”被存成了默认接口 id）按「跟随默认」展示，
+            // 不再额外显示模型下拉，避免同一用途下面出现两个下拉框
+            const rawSel = purposesSel[key] || {}
+            const sel = (rawSel.provider_id && rawSel.provider_id !== chatSel.provider_id) ? rawSel : {}
             const followLabel = `跟随默认 · 默认写作接口${llmP ? ' · ' + llmP.name + '（' + pTag(llmP) + '）' : ''}`
             const selP = sel.provider_id ? providers.find(p => p.id === sel.provider_id) : null
             const effP = selP || llmP
@@ -84,7 +87,7 @@ export default function ApiConfigWriter(P) {
             return (
               <div className="ac-purpose" key={key}>
                 <label>{label} {effP && <span className={'ac-tag' + (isLocalProvider(effP) ? ' local' : '')}>{selP ? (isLocalProvider(selP) ? '本机模型' : 'API 模型') : ('跟随默认 · ' + pTag(effP))}</span>}</label>
-                <select value={sel.provider_id || ''} onChange={e => {
+                <select title="单独指定服务商（默认：跟随默认写作接口）" value={sel.provider_id || ''} onChange={e => {
                   const p = providers.find(x => x.id === e.target.value)
                   savePurpose({ provider_id: e.target.value, model: p?.models?.[0] || '' })
                 }}>
@@ -92,7 +95,7 @@ export default function ApiConfigWriter(P) {
                   {providers.filter(p => p.kind !== 'image' && p.id !== chatSel.provider_id).map(p => <option key={p.id} value={p.id}>{pOpt(p)}</option>)}
                 </select>
                 {sel.provider_id && (
-                  <select value={sel.model || ''} onChange={e => savePurpose({ ...sel, model: e.target.value })}>
+                  <select title="单独指定模型" value={sel.model || ''} onChange={e => savePurpose({ ...sel, model: e.target.value })}>
                     {modelOpts(sel.provider_id).map(m => <option key={m}>{m}</option>)}
                   </select>
                 )}
