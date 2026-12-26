@@ -100,7 +100,7 @@ export default function ProjectChat(P) {
                     </button>
                   )
                 }))}
-                {!apiProvs.length && <div className="psys-pop-empty">{provs.length ? '暂无可用 API 文本模型（本机 / 内网模型不可用于 AGENT）' : '读取模型列表…'}</div>}
+                {!apiProvs.length && <div className="psys-pop-empty">{provs.length ? '暂无可用 API 文本模型（本机 / 内网模型不能用于 AGENT）' : '读取模型列表…'}</div>}
               </div>
               <div className="psys-pop-foot">只影响本项目之后的对话（仅 API 模型），不改全局 AGENT 接口设置</div>
             </div>

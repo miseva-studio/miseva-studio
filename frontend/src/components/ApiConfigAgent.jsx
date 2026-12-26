@@ -28,7 +28,7 @@ export default function ApiConfigAgent(P) {
                 : '未设置 AGENT 模式通用接口'}
             </div>
             <div className="ac-tags">
-              <span className={'ac-status ' + (valid ? 'ok' : 'bad')}>{valid ? '● 已配置' : '● 未配置（所有 Agent 不可用）'}</span>
+              <span className={'ac-status ' + (valid ? 'ok' : 'bad')}>{valid ? '● 已配置' : '● 未配置'}</span>
               <span>作用范围：首页 Agent、AI 对话、创作画布、项目系统短剧助手、短剧工作室剧本医生、分镜视频助手</span>
               <span>仅支持公网 API 模型（不能使用本机 / 内网模型）</span>
             </div>
@@ -50,9 +50,9 @@ export default function ApiConfigAgent(P) {
               <select value={agentSel.provider_id || ''} onChange={e => {
                 const p = providers.find(x => x.id === e.target.value)
                 const v = { provider_id: e.target.value, model: p?.models?.[0] || '' }
-                setAgentSel(v); saveSetting('purposes', { ...(settings?.purposes || {}), agent: v }, v.provider_id ? 'AGENT 模式通用接口已更新' : 'AGENT 模式通用接口已清空（Agent 将不可用）')
+                setAgentSel(v); saveSetting('purposes', { ...(settings?.purposes || {}), agent: v }, v.provider_id ? 'AGENT 模式通用接口已更新' : 'AGENT 模式通用接口已清空')
               }}>
-                <option value="">未设置（Agent 不可用）</option>
+                <option value="">未设置</option>
                 {apiProvs.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
@@ -71,7 +71,7 @@ export default function ApiConfigAgent(P) {
           </div>
         </div>
         <div className="hint" style={{ marginTop: 10 }}>
-          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口，且只能使用公网 API 模型（本机 / localhost / 内网地址不可用于 AGENT）；未设置时这些功能不可用。需要新接口请先到「模型服务商与密钥」添加 API 服务商。<br />
+          所有 Agent 模式（首页 Agent、AI 对话、创作画布、短剧助手、剧本医生、分镜助手）只能调用此处设置的接口，且只能使用公网 API 模型（本机 / localhost / 内网地址不能用于 AGENT）；未设置时这些功能暂不可调用。需要新接口请先到「模型服务商与密钥」添加 API 服务商。<br />
           分镜拆解（一键解析剧本）不属于 Agent 模式，仍使用「写作与分镜 → 分镜拆解」设置。
         </div>
         {msg && <div className="ac-msg">{msg}</div>}

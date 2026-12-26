@@ -105,7 +105,7 @@ export default function useApiConfig({ settings, reloadSettings }) {
       const acP = providers.find(p => p.id === ac.provider_id)
       const acApi = !!(ac.provider_id && ac.model && acP && !isLocalProvider(acP))
       const items = [
-        { t: 'AGENT 模式通用接口', ok: acApi, v: ac.provider_id ? `${pname(ac.provider_id)} · ${ac.model || ''}${acP && isLocalProvider(acP) ? '（本机 / 内网模型不可用于 AGENT，请改选公网 API 服务商）' : ''}` : '未配置（所有 Agent 不可用）' },
+        { t: 'AGENT 模式通用接口', ok: acApi, v: ac.provider_id ? `${pname(ac.provider_id)} · ${ac.model || ''}${acP && isLocalProvider(acP) ? '（本机 / 内网模型不能用于 AGENT，请改选公网 API 服务商）' : ''}` : '未配置' },
         { t: '默认写作接口', ok: !!al.provider_id, v: al.provider_id ? `${pname(al.provider_id)} · ${al.model || ''}` : '未配置' },
         { t: '剧本写作与拆段', ok: !!(ps.provider_id || al.provider_id), v: ps.provider_id ? `${pname(ps.provider_id)} · ${ps.model || ''}` : '跟随默认写作接口' },
         { t: '分集规则', ok: true, v: `按标题分集${rulesSel.split_headings !== false ? '开启' : '关闭'} · 去重${rulesSel.dedupe !== false ? '开启' : '关闭'}` },

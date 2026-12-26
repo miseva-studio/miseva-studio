@@ -478,6 +478,16 @@ label { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px
 .is-slot-no { position: absolute; left: 6px; bottom: 4px; font-size: 10px; color: #c7d2e4; background: rgba(0, 0, 0, .55); padding: 0 5px; border-radius: 4px; }
 .is-slot-del { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; border-radius: 50%; border: none; background: rgba(0, 0, 0, .6); color: #fff; cursor: pointer; }
 .is-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+/* 图片工坊：按模型适配的参数区 */
+.is-slotbar-tag { font-style: normal; font-size: 11px; font-weight: 400; color: #7fd3c7; background: #0e2530; border: 1px solid #1d4450; border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
+.is-adapt { font-size: 11.5px; color: #7fd3c7; background: #0e2530; border: 1px solid #1d4450; border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
+.is-params { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.is-field-tip { font-style: normal; font-size: 11px; color: #6f7a8e; }
+.is-caps-note { font-size: 11.5px; color: #8f9bb0; margin: -2px 0 8px; }
+.is-i2i-tip { font-size: 12px; color: #b9c6db; background: #0f1a2c; border: 1px solid #1f3350; border-radius: 8px; padding: 6px 9px; margin-bottom: 8px; line-height: 1.5; }
+.is-i2i-tip b { color: #eafffb; }
+.is-slot.over { opacity: .4; }
+.is-slot.over:hover { opacity: .75; }
 .is-toggle { display: flex; background: #0d1119; border: 1px solid #232d42; border-radius: 10px; padding: 2px; }
 .is-toggle button { border: none; background: none; color: #8f9bb0; padding: 5px 12px; border-radius: 8px; cursor: pointer; font-size: 12.5px; }
 .is-toggle button.active { background: linear-gradient(135deg, #4c8dff, #3aa6e0); color: #fff; }
@@ -578,6 +588,10 @@ body.light .is-mode.active { background: #e6fbf5; border-color: #7ee0c4; color: 
 body.light .is-slot { background: #f7f9fd; border-color: #cbd5e5; color: #8a95a8; }
 body.light .is-toggle, body.light .is-count-btn, body.light .is-rec { background: #f6f8fc; border-color: #e1e6f0; color: #566176; }
 body.light .is-toggle button { color: #6f7a8e; }
+body.light .is-slotbar-tag, body.light .is-adapt { color: #0f5f4a; background: #e6fbf5; border-color: #b9ead9; }
+body.light .is-i2i-tip { color: #3a4457; background: #f1f6ff; border-color: #d5e3fa; }
+body.light .is-i2i-tip b { color: #1c2333; }
+body.light .is-caps-note, body.light .is-field-tip { color: #6f7a8e; }
 body.light .is-rec-ph { background: #eef4fb; color: #3b82f6; }
 body.light .is-rec-tx, body.light .is-prompt-label { color: #6f7a8e; }
 body.light .is-rec-empty { color: #6f7a8e; }

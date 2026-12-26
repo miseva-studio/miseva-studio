@@ -3,13 +3,14 @@ import asyncio
 import base64
 import json
 import os
+import re
 import time
 from typing import Optional
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import assets_lib, comfy, config as cfg, db, llm, video_ai
+from .. import assets_lib, comfy, config as cfg, db, image_caps, llm, video_ai
 from ..common import _CANCELLED, add_asset, create_task, update_task
 
 ASSET_DIR = cfg.ASSET_DIR
@@ -26,11 +27,13 @@ def _comfy_ckpts():
 
 @router.get("/api/images/models")
 def image_models():
-    """画布图片生成器可选模型：本机 ComfyUI 模型 + 已配置的 API 图片模型。"""
+    """画布图片生成器 / 图片工坊可选模型：本机 ComfyUI 模型 + 已配置的 API 图片模型（附参数能力 caps）。"""
     comfy_cfg = db.get_setting("comfyui", {}) or {}
-    local = [{"id": "qwen", "name": "Qwen-Image 2512", "desc": comfy_cfg.get("unet") or "qwen_image_2512", "group": "qwen"}]
+    local = [{"id": "qwen", "name": "Qwen-Image 2512", "desc": comfy_cfg.get("unet") or "qwen_image_2512", "group": "qwen",
+              "caps": image_caps.local_caps("qwen", comfy_cfg)}]
+    ckpt_caps = image_caps.local_caps("checkpoint", comfy_cfg)
     for f in _comfy_ckpts():
-        local.append({"id": "ckpt:" + f, "name": f.rsplit(".", 1)[0], "desc": f, "group": "checkpoint"})
+        local.append({"id": "ckpt:" + f, "name": f.rsplit(".", 1)[0], "desc": f, "group": "checkpoint", "caps": ckpt_caps})
     rows = db.query("SELECT * FROM providers ORDER BY created_at")
     api = []
     for r in rows:
@@ -38,11 +41,13 @@ def image_models():
             continue
         ms = db.jload(r.get("models"), [])
         if ms:
-            api.append({"provider_id": r["id"], "provider_name": r.get("name") or "", "models": ms, "base_url": r.get("base_url") or ""})
+            api.append({"provider_id": r["id"], "provider_name": r.get("name") or "", "models": ms, "base_url": r.get("base_url") or "",
+                        "capsByModel": {m: image_caps.caps_for(r, m) for m in ms}})
     active = db.get_setting("active_image", {}) or {}
     return {"local": local, "api": api, "active": active,
             "comfy": {"enabled": bool(comfy_cfg.get("enabled")), "mode": comfy_cfg.get("mode") or "qwen_image",
-                       "checkpoint": comfy_cfg.get("checkpoint") or "", "unet": comfy_cfg.get("unet") or ""}}
+                       "checkpoint": comfy_cfg.get("checkpoint") or "", "unet": comfy_cfg.get("unet") or "",
+                       "steps": comfy_cfg.get("steps") or 30, "cfg": comfy_cfg.get("cfg") or 3.0}}
 
 
 @router.get("/api/videos/models")
@@ -135,11 +140,19 @@ def _is_ark_image(provider, model):
     return ("ark.cn-beijing.volces.com" in base) or ("volces.com/api/v3" in base and "seedream" in m)
 
 
+def _truthy_flag(v):
+    return str(v).strip().lower() in ("1", "true", "on", "yes")
+
+
 async def _api_image(provider, model, prompt, opts, images):
+    """调用 OpenAI 兼容 / 方舟 / 百炼 / OpenAI 图片接口；参数按 image_caps 的模型族适配。"""
     headers = {"Authorization": f"Bearer {provider['api_key']}"}
     gen_url = llm.image_url(provider["base_url"])
-    size = opts.get("size") or "1024x1024"
-    negative = opts.get("negative") or ""
+    caps = image_caps.caps_for(provider, model)
+    family = caps.get("family") or "openai-compat"
+    ex = opts.get("extras") if isinstance(opts.get("extras"), dict) else {}
+    size = image_caps.api_size(provider, model, opts)
+    negative = (opts.get("negative") or "") if caps.get("negative") else ""
     data_urls = []
     for s in (images or []):
         data, ext = _dataurl_bytes(s)
@@ -147,11 +160,36 @@ async def _api_image(provider, model, prompt, opts, images):
             continue
         mime = "image/jpeg" if ext in ("jpg", "jpeg") else ("image/webp" if ext == "webp" else "image/png")
         data_urls.append("data:%s;base64,%s" % (mime, base64.b64encode(data).decode()))
-    async with httpx.AsyncClient(timeout=300) as client:
-        async def gen_json(extra=None):
-            body = {"model": model, "prompt": prompt, "n": 1, "size": size}
+
+    def base_body():
+        body = {"model": model, "prompt": prompt, "size": size}
+        if family == "seedream":
+            # 即梦 Seedream：无负面提示词 / 步数；多图由 image 参数传入
+            body["watermark"] = _truthy_flag(ex.get("watermark"))
+        elif family == "qwen-image":
+            # 通义千问图像（百炼兼容模式）：size 用 宽*高 枚举，支持负面提示词 / 水印 / 智能扩写
+            body["n"] = 1
             if negative:
                 body["negative_prompt"] = negative
+            body["watermark"] = _truthy_flag(ex.get("watermark"))
+            body["prompt_extend"] = _truthy_flag(ex.get("prompt_extend"))
+        elif family == "gpt-image":
+            body["n"] = 1
+            if ex.get("quality") and ex.get("quality") != "auto":
+                body["quality"] = ex["quality"]
+            if ex.get("background") and ex.get("background") != "auto":
+                body["background"] = ex["background"]
+            if ex.get("output_format") and ex.get("output_format") != "png":
+                body["output_format"] = ex["output_format"]
+        else:
+            body["n"] = 1
+            if negative:
+                body["negative_prompt"] = negative
+        return body
+
+    async with httpx.AsyncClient(timeout=300) as client:
+        async def gen_json(extra=None):
+            body = base_body()
             if extra:
                 body.update(extra)
             return await client.post(gen_url, headers=headers, json=body)
@@ -170,6 +208,15 @@ async def _api_image(provider, model, prompt, opts, images):
             form = {"model": model, "prompt": prompt, "n": "1"}
             if size:
                 form["size"] = size
+            if negative:
+                form["negative_prompt"] = negative
+            if family == "gpt-image":
+                if ex.get("quality") and ex.get("quality") != "auto":
+                    form["quality"] = ex["quality"]
+                if ex.get("background") and ex.get("background") != "auto":
+                    form["background"] = ex["background"]
+                if ex.get("output_format") and ex.get("output_format") != "png":
+                    form["output_format"] = ex["output_format"]
             return await client.post(url, headers=headers, data=form, files=files)
 
         r = None
@@ -178,7 +225,7 @@ async def _api_image(provider, model, prompt, opts, images):
             if not data_urls:
                 raise RuntimeError("参考图数据无效")
             img_field = data_urls if len(data_urls) > 1 else data_urls[0]
-            if _is_ark_image(provider, model):
+            if _is_ark_image(provider, model) or family == "seedream":
                 # 火山方舟 Seedream：单图 / 多参考图都通过 /images/generations 的 image 参数
                 r = await gen_json({"image": img_field})
             else:
@@ -223,7 +270,11 @@ async def _run_image_task(tid, project_id, prompt, opts):
         if use_api:
             if not provider or not model:
                 raise RuntimeError("未配置 API 图片模型：请到「设置 → 模型供应商」添加图片模型并设为当前图片模型")
-            img_bytes, ext = await _api_image(provider, model, prompt, {**opts, "size": (opts.get("size") or f"{w}x{h}")}, images)
+            img_bytes, ext = await _api_image(provider, model, prompt, opts, images)
+            api_sz = image_caps.api_size(provider, model, opts)
+            m = re.match(r"(\d+)\s*[x*×X]\s*(\d+)", api_sz or "")
+            if m:
+                w, h = int(m.group(1)), int(m.group(2))
             used_channel = "api:" + str(model)
         elif mode == "local" or comfy_cfg.get("enabled"):
             if not comfy_cfg.get("enabled"):
