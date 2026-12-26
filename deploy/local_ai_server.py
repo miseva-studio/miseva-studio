@@ -138,7 +138,8 @@ def _load_text():
         try:
             from transformers import AutoTokenizer, AutoModelForCausalLM
             tok = AutoTokenizer.from_pretrained(TEXT_PATH, local_files_only=True)
-            model = AutoModelForCausalLM.from_pretrained(TEXT_PATH, dtype=torch.bfloat16, device_map="cuda", use_kernels=False, local_files_only=True)
+            model = AutoModelForCausalLM.from_pretrained(TEXT_PATH, dtype=torch.bfloat16, use_kernels=False, local_files_only=True)
+            model = model.to("cuda")
             model.eval()
             s.update(tok=tok, model=model, last=time.time())
             return tok, model
@@ -158,7 +159,8 @@ def _load_vl():
         try:
             from transformers import AutoProcessor, AutoModelForImageTextToText
             proc = AutoProcessor.from_pretrained(VL_PATH, local_files_only=True)
-            model = AutoModelForImageTextToText.from_pretrained(VL_PATH, dtype=torch.bfloat16, device_map="cuda", use_kernels=False, local_files_only=True)
+            model = AutoModelForImageTextToText.from_pretrained(VL_PATH, dtype=torch.bfloat16, use_kernels=False, local_files_only=True)
+            model = model.to("cuda")
             model.eval()
             s.update(proc=proc, model=model, last=time.time())
             return proc, model

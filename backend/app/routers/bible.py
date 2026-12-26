@@ -975,6 +975,13 @@ def _scan_rule(pid, bible):
 
 
 def _llm_pair():
+    try:
+        from .. import bible_extract as _be
+        p, m, _src = _be.extract_model_pair()
+        if p and m:
+            return p, m
+    except Exception:
+        pass
     allp = db.get_setting("purposes", {}) or {}
     for key in ("script", "storyboard", "agent"):
         pp = allp.get(key) or {}

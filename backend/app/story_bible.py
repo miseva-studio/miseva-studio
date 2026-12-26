@@ -99,11 +99,50 @@ def format_for_prompt(pid, script_id="", shot=None, text="", budget=DEFAULT_BUDG
         cur_n = next((e["n"] for e in eps if e["id"] == shot.get("script_id")), 0)
     cur_ep = next((e for e in eps if e["n"] == cur_n), None)
     prev_ep = next((e for e in eps if e["n"] == cur_n - 1), None) if cur_n > 1 else None
+    summaries = {}
+    try:
+        for r in db.query("SELECT script_id, summary FROM bible_episodes WHERE project_id=? AND ok=1", (pid,)) or []:
+            if str(r.get("summary") or "").strip():
+                summaries[str(r.get("script_id"))] = str(r.get("summary")).strip()
+    except Exception:
+        summaries = {}
     ctx_text = "\n".join(x for x in [
         str(shot.get("title") or ""), str(shot.get("scene") or ""), str(shot.get("description") or ""),
         str(shot.get("dialogue") or ""), str(text or ""),
         (cur_ep or {}).get("content") or "",
     ] if x)
+    ctx_low = ctx_text[:12000].lower()
+
+    def _hit(*names):
+        for n in names:
+            s = str(n or "").strip()
+            if len(s) >= 2 and s.lower() in ctx_low:
+                return True
+        return False
+
+    def _alias_hit(obj):
+        if _hit(obj.get("name")):
+            return True
+        for a in re.split(r"[,，、/;；\s]+", str(obj.get("aliases") or "")):
+            if len(a.strip()) >= 2 and a.strip().lower() in ctx_low:
+                return True
+        return False
+
+    def _ep_ok(x):
+        # 只引用当前集及之前的内容（几百集全量抽取后，回写前集也不会泄漏后续剧情）
+        if cur_n <= 0:
+            return True
+        try:
+            ep = int(x.get("episode") or 0)
+        except Exception:
+            ep = 0
+        return (ep <= 0) or (ep <= cur_n)
+
+    events = [e for e in events if _ep_ok(e)]
+    knows = [k for k in knows if _ep_ok(k)]
+    threads = [t for t in threads if _ep_ok(t)]
+    open_th = [t for t in threads if t.get("state") != "closed"]
+    closed_th = [t for t in threads if t.get("state") == "closed"]
     targets = _match_threads(open_th, ctx_text[:5000])
 
     sections = []
@@ -123,12 +162,24 @@ def format_for_prompt(pid, script_id="", shot=None, text="", budget=DEFAULT_BUDG
                 lines.append("• %s%s%s" % (t["title"], ("（第%d集埋设）" % ep) if ep else "",
                                             ("：" + _clip(t.get("note"), 90)) if t.get("note") else ""))
         sec("threads", "本集建议推动或回收的伏笔", lines)
+    recap = []
+    if cur_n > 0:
+        for e in eps:
+            if e["n"] >= cur_n or cur_n - e["n"] > 3:
+                continue
+            sm = summaries.get(str(e.get("id") or "")) or ""
+            if sm:
+                recap.append("• 第%d集：%s" % (e["n"], _clip(sm, 140)))
+    if recap:
+        sec("recap", "前情提要（最近几集摘要）", recap)
     if prev_ep and str(prev_ep.get("content") or "").strip():
         c = re.sub(r"\s+", " ", str(prev_ep.get("content") or "").strip())
         sec("prev", "上一集结尾（第%d集《%s》，只作衔接参考）" % (prev_ep["n"], prev_ep["title"]), ["…" + c[-240:]])
     if people:
         lines = []
-        for p in people[:30]:
+        people_ranked = sorted(people, key=lambda p: (0 if _alias_hit(p) else 1,
+                                                      0 if any(w in str(p.get("role") or "") for w in ("主角", "反派", "男主", "女主", "主要")) else 1))
+        for p in people_ranked[:30]:
             bits = []
             if str(p.get("role") or "").strip():
                 bits.append(str(p.get("role")).strip())
@@ -141,11 +192,13 @@ def format_for_prompt(pid, script_id="", shot=None, text="", budget=DEFAULT_BUDG
             lines.append("• %s%s%s" % (p["name"], ("｜" + "；".join(bits)) if bits else "", ("｜" + _clip(p.get("note"), 70)) if p.get("note") else ""))
         sec("people", "人物状态（截至第%s集）" % (cur_n or (eps[-1]["n"] if eps else "?")), lines)
     if rels:
+        rels_ranked = sorted(rels, key=lambda r: 0 if (_hit(r.get("a")) or _hit(r.get("b"))) else 1)
         sec("relations", "人物关系", ["• %s ↔ %s：%s%s" % (r.get("a"), r.get("b"), str(r.get("type") or "关系")[:30],
-                                                       ("（" + _clip(r.get("note"), 60) + "）") if r.get("note") else "") for r in rels[:30]])
+                                                       ("（" + _clip(r.get("note"), 60) + "）") if r.get("note") else "") for r in rels_ranked[:30]])
     if knows:
         lines = []
-        for k in knows[:30]:
+        knows_ranked = sorted(knows, key=lambda k: (0 if (_hit(k.get("topic")) or _hit(k.get("who"))) else 1, -int(k.get("episode") or 0)))
+        for k in knows_ranked[:30]:
             is_aud = str(k.get("kind") or "") == "audience"
             who = "观众" if is_aud else str(k.get("who") or "未标明")
             ep = int(k.get("episode") or 0)
@@ -153,19 +206,24 @@ def format_for_prompt(pid, script_id="", shot=None, text="", budget=DEFAULT_BUDG
         sec("knows", "知情边界（角色所知 / 观众所知）", lines)
     if props or locs:
         lines = []
-        if props:
-            lines.append("• 关键道具：" + "；".join((str(x["name"]) + (("（" + _clip(x.get("note"), 40) + "）") if x.get("note") else "")) for x in props[:24]))
-        if locs:
-            lines.append("• 地点：" + "；".join((str(x["name"]) + (("（" + _clip(x.get("note"), 40) + "）") if x.get("note") else "")) for x in locs[:24]))
+        props_r = sorted(props, key=lambda x: 0 if _hit(x.get("name")) else 1)
+        locs_r = sorted(locs, key=lambda x: 0 if _hit(x.get("name")) else 1)
+        if props_r:
+            lines.append("• 关键道具：" + "；".join((str(x["name"]) + (("（" + _clip(x.get("note"), 40) + "）") if x.get("note") else "")) for x in props_r[:24]))
+        if locs_r:
+            lines.append("• 地点：" + "；".join((str(x["name"]) + (("（" + _clip(x.get("note"), 40) + "）") if x.get("note") else "")) for x in locs_r[:24]))
         sec("props", "物件与地点", lines)
     if closed_th:
-        sec("closed", "已回收伏笔（请勿重复埋设）", ["• %s%s" % (t["title"], ("（第%d集）" % int(t.get("episode") or 0)) if t.get("episode") else "") for t in closed_th[:20]])
+        closed_r = sorted(closed_th, key=lambda t: 0 if _hit(t.get("title")) else 1)
+        sec("closed", "已回收伏笔（请勿重复埋设）", ["• %s%s" % (t["title"], ("（第%d集）" % int(t.get("episode") or 0)) if t.get("episode") else "") for t in closed_r[:20]])
     other_open = [t for t in open_th if str(t.get("title")) not in targets]
     if other_open:
-        sec("open", "其他未回收伏笔", ["• %s%s" % (t["title"], ("（第%d集埋设）" % int(t.get("episode") or 0)) if t.get("episode") else "") for t in other_open[:20]])
+        other_open_r = sorted(other_open, key=lambda t: (0 if _hit(t.get("title")) else 1, -int(t.get("episode") or 0)))
+        sec("open", "其他未回收伏笔", ["• %s%s" % (t["title"], ("（第%d集埋设）" % int(t.get("episode") or 0)) if t.get("episode") else "") for t in other_open_r[:20]])
     if events:
         lines = []
-        for e in events[:16]:
+        events_r = sorted(events, key=lambda e: (0 if _hit(e.get("text")) else 1, -int(e.get("episode") or 0)))
+        for e in events_r[:16]:
             ep = int(e.get("episode") or 0)
             lines.append("• %s%s%s" % (("第%d集 " % ep) if ep else "", _clip(e.get("text"), 100), "（关键）" if e.get("major") else ""))
         sec("events", "已确认的重要事件", lines)

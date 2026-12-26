@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, req } from '../api.js'
-import { toast } from '../ui.js'
+import { toast, uiConfirm } from '../ui.js'
 import '../storyBible.css'
 
 /* 短剧工作室 · 故事档案 / 连续性台账 / 续卷交接（素材/方案只读，不改其他模块数据） */
@@ -43,6 +43,10 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
   const [diff, setDiff] = useState(null)
   const [diffFrom, setDiffFrom] = useState('prev')
   const [diffBusy, setDiffBusy] = useState(false)
+  const [exInfo, setExInfo] = useState(null)
+  const [exTask, setExTask] = useState(null)
+  const [exPct, setExPct] = useState(0)
+  const pollRef = useRef(null)
 
   const live = useMemo(() => {
     const b = bible || EMPTY
@@ -71,6 +75,12 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
       setIssues(null); setCheckStats(null); setDirty(false)
       setDiff(null); setDiffFrom('prev')
       try {
+        const xi = await get(`/api/projects/${encodeURIComponent(pid)}/bible/extract/info`)
+        setExInfo(xi)
+        if (xi && xi.task && xi.task.status === 'running') startPolling(xi.task.id)
+        else { setExTask((xi && xi.task) || null); setExPct(xi && xi.task ? (Number(xi.task.progress) || 0) : 0) }
+      } catch (e) {}
+      try {
         const im = await get(`/api/projects/${encodeURIComponent(pid)}/bible/impact`)
         setImpact((im && im.impact) || null)
         setHist((im && im.history) || [])
@@ -78,7 +88,8 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
     } catch (e) { setErr('读取故事档案失败：' + (e.message || e)) }
     finally { setBusy('') }
   }
-  useEffect(() => { setSub('people'); setIssues(null); setCheckStats(null); load() }, [pid])
+  useEffect(() => { stopPoll(); setSub('people'); setIssues(null); setCheckStats(null); load() }, [pid])
+  useEffect(() => () => stopPoll(), [])
 
   const edit = (fn) => {
     setBible(prev => { const next = clone(prev); fn(next); return next })
@@ -121,6 +132,59 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
       if (reload) reload()
     } catch (e) { setErr((useLlm ? 'AI 抽取失败：' : '扫描失败：') + (e.message || e)) }
     setBusy('')
+  }
+
+  const stopPoll = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }
+  const startPolling = (taskId) => {
+    if (!taskId) return
+    stopPoll()
+    setBusy(prev => prev || 'llm')
+    setExTask({ id: taskId, status: 'running', progress: 0 })
+    pollRef.current = setInterval(async () => {
+      if (!pid) return
+      try {
+        const xi = await get(`/api/projects/${encodeURIComponent(pid)}/bible/extract/info`)
+        setExInfo(xi)
+        const t = xi && xi.task
+        if (!t) return
+        setExTask(t); setExPct(Number(t.progress) || 0)
+        if (t.status && t.status !== 'running') {
+          stopPoll(); setBusy('')
+          if (t.status === 'done') {
+            let res = {}; try { res = typeof t.result === 'string' ? JSON.parse(t.result || '{}') : (t.result || {}) } catch (e) {}
+            const bits = Object.entries(res.added || {}).filter(([, v]) => v).map(([k, v]) => (BIBLE_KIND_LABEL[k] || k) + ' +' + v)
+            toast(`AI 抽取完成：新抽 ${res.processed || 0} 集，复用 ${res.reused || 0} 集${(res.failed || []).length ? `，失败 ${res.failed.length} 集（再点一次会只重抽失败/变更的集）` : ''}${bits.length ? '：' + bits.join('、') : ''}`)
+            await load()
+          } else if (t.status === 'cancelled') {
+            toast('已停止抽取（已完成的集已缓存，下次继续）')
+            await load()
+          } else {
+            setErr('AI 抽取失败：' + (t.error || '未知错误'))
+            await load()
+          }
+        }
+      } catch (e) {}
+    }, 1500)
+  }
+  const startExtract = async (mode) => {
+    if (busy) return
+    if (mode === 'full') {
+      const ok = await uiConfirm('全量重抽：忽略缓存，把全部集重新抽一遍（耗时较长，但每集独立、可随时停止）。继续？', '全量重抽')
+      if (!ok) return
+    }
+    setErr(''); setBusy('llm')
+    try {
+      await ensureSaved()
+      const r = await post(`/api/projects/${encodeURIComponent(pid)}/bible/extract`, { mode })
+      if (r && r.noop) { setBusy(''); toast(r.message || '全部集已是最新（已缓存）'); await load(); return }
+      if (r && r.task_id) {
+        toast(`已开始 AI 抽取：共 ${r.total || 0} 集（抽取模型：${(r.model && r.model.label) || '—'}）`)
+        startPolling(r.task_id)
+      } else { setBusy('') }
+    } catch (e) { setErr('AI 抽取启动失败：' + (e.message || e)); setBusy('') }
+  }
+  const stopExtract = async () => {
+    try { await post(`/api/projects/${encodeURIComponent(pid)}/bible/extract/stop`, {}) } catch (e) {}
   }
 
   const runCheck = async () => {
@@ -266,7 +330,9 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
         </div>
         <div className="bbl-actions">
           <button className="sbx-btn" disabled={!!busy} onClick={() => scan(false)} title="从剧本台词、场景行与素材里识别并补充空字段（不调用模型）">{busy === 'scan' ? '扫描中…' : '快速扫描'}</button>
-          <button className="sbx-btn" disabled={!!busy} onClick={() => scan(true)} title="AI 通读各集剧本与素材，抽取并合并进现有档案（只补空字段，不覆盖人工填写）">{busy === 'llm' ? 'AI 抽取中…' : 'AI 抽取合并'}</button>
+          <button className="sbx-btn" disabled={!!busy || (exInfo && !exInfo.changed && !exInfo.running && !exInfo.task)} onClick={() => startExtract('incremental')} title="按集增量抽取：只抽新增/修改过的集（已抽过的集按内容缓存跳过），后台任务、可停止、可续跑，不覆盖人工填写">{busy === 'llm' ? `AI 抽取中 ${exPct || 0}%…` : `AI 抽取增量${exInfo && exInfo.changed ? `（${exInfo.changed} 集待抽）` : ''}`}</button>
+          <button className="sbx-btn" disabled={!!busy} onClick={() => startExtract('full')} title="忽略缓存，把全部集重新抽一遍（每集独立，可随时停止）">全量重抽</button>
+          {busy === 'llm' && <button className="sbx-btn danger" onClick={stopExtract} title="停止抽取：已完成的集已缓存，下次继续">停止抽取</button>}
           <button className="sbx-btn" disabled={!!busy} onClick={runCheck} title="规则体检：未登记角色、退场后出场、场次时间跳变、地点未登记、伏笔超期">{busy === 'check' ? '体检中…' : '连续性体检'}</button>
           <button className={'sbx-btn' + (dirty ? ' primary' : '')} disabled={!!busy || !dirty} onClick={() => save(false)} title="保存故事档案">{busy === 'save' ? '保存中…' : (dirty ? '保存 *' : '已保存')}</button>
         </div>
@@ -280,6 +346,16 @@ export default function StoryBible({ pid, project, cur, list = [], plan, assets 
         <span className="bbl-stat ghost">剧本 {episodes.length} 集</span>
         {dirty && <span className="bbl-stat warn">有未保存修改</span>}
       </div>
+      {exInfo && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#8f9bb0', margin: '4px 0 2px' }}>
+          <span>抽取模型：<b style={{ color: '#9fc2ff' }}>{(exInfo.model && exInfo.model.label) || '未配置'}</b></span>
+          <span>已抽取缓存：<b style={{ color: '#eaf1ff' }}>{exInfo.cached}</b>/{exInfo.total} 集</span>
+          {exInfo.changed > 0 && <span style={{ color: '#ffcc66' }}>待抽 / 已变更 {exInfo.changed} 集</span>}
+          {(busy === 'llm' || exInfo.running) && <span>抽取中 {exPct || 0}%{exTask && exTask.result && exTask.result.total ? `（${(exTask.result.processed || 0) + (exTask.result.reused || 0) + (exTask.result.failed || 0)}/${exTask.result.total} 集）` : ''}</span>}
+          {(busy === 'llm' || exInfo.running) && <span style={{ flex: '1 1 120px', height: 4, background: '#1a2740', borderRadius: 3, overflow: 'hidden', minWidth: 100, maxWidth: 260 }}><i style={{ display: 'block', height: '100%', width: (exPct || 0) + '%', background: 'linear-gradient(90deg,#4c8dff,#3aa6e0)' }} /></span>}
+          <span style={{ opacity: .75 }}>默认本机轻量模型优先（无 API 也能用）；可在「服务与接口 → 写作与分镜 → 按用途单独指定 → 故事档案抽取」改指定模型</span>
+        </div>
+      )}
 
       {err && <div className="bbl-err">{err}</div>}
 

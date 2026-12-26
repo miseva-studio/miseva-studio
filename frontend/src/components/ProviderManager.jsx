@@ -48,6 +48,7 @@ export const PURPOSES = [
   ['optimize', '提示词优化与修正'],
   ['translate', '中文对照与翻译'],
   ['asset_list', '素材清单分析'],
+  ['bible', '故事档案抽取'],
   ['vision', '资产识图（看图写描述）'],
 ]
 
