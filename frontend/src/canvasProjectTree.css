@@ -58,3 +58,26 @@ button.cxe-crumb:hover { background: #1a2336; color: #dff6ff; }
 .cxe-gp-genprompt span { flex: 1; min-width: 0; }
 .cxe-gp-genprompt button { flex: none; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid #2f6bff; background: linear-gradient(180deg, #2a5cf0, #1d43c4); color: #fff; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .cxe-gp-genprompt button:disabled { opacity: .6; cursor: default; }
+
+/* 视频节点 / 分镜节点（即梦式）：节点内带画面预览 + 提示词 + 设置标签 + 生成 */
+.cxe-vnode { display: flex; flex-direction: column; gap: 8px; padding: 6px 2px 2px; }
+.cxe-vnode-media { border-radius: 10px; overflow: hidden; background: #080c15; border: 1px solid #1b2d44; min-height: 118px; display: flex; align-items: center; justify-content: center; }
+.cxe-vnode-video { width: 100%; max-height: 210px; display: block; background: #000; }
+.cxe-vnode-img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+.cxe-vnode-ph { width: 100%; height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: #8fa8c2; font-size: 17px; letter-spacing: 1px; }
+.cxe-vnode-ph span { font-size: 10.5px; color: #647b96; letter-spacing: 0; padding: 0 12px; text-align: center; line-height: 1.45; }
+.cxe-vnode-box { display: flex; flex-direction: column; gap: 6px; }
+.cxe-vnode-ta { width: 100%; box-sizing: border-box; resize: vertical; min-height: 54px; max-height: 170px; border-radius: 9px; border: 1px solid #22344f; background: #0b111f; color: #e6eefb; font-size: 11.5px; line-height: 1.55; padding: 7px 9px; outline: none; font-family: inherit; }
+.cxe-vnode-ta:focus { border-color: #3f6fd8; }
+.cxe-vnode-aip { align-self: flex-start; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid #2f6bff; background: linear-gradient(180deg, #2a5cf0, #1d43c4); color: #fff; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.cxe-vnode-aip:hover { filter: brightness(1.1); }
+.cxe-vnode-aip:disabled { opacity: .6; cursor: default; }
+.cxe-vnode-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.cxe-vchip { height: 22px; padding: 0 6px; border-radius: 6px; border: 1px solid #223a55; background: #0c1424; color: #9fb9d2; font-size: 10.5px; display: inline-flex; align-items: center; white-space: nowrap; font-family: inherit; }
+button.cxe-vchip { cursor: pointer; }
+button.cxe-vchip:hover { border-color: #3f6fd8; color: #dff6ff; }
+.cxe-vchip.locked { color: #e8c170; border-color: #4a3a16; }
+.cxe-vnode-sp { flex: 1; }
+.cxe-vnode-run { height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid #1d6f7f; background: linear-gradient(180deg, #0f3d4f, #0c2b3a); color: #dffaff; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.cxe-vnode-run:hover { border-color: #22d3ee; }
+.cxe-vnode-run:disabled { opacity: .6; cursor: default; }

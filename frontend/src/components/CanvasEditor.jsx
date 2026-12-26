@@ -102,6 +102,7 @@ export default function CanvasEditor(P) {
   const [cinemaFor, setCinemaFor] = useState(null)
   const [textView, setTextView] = useState(null)   // 只读引用文本节点：点击查看全文
   const [anglesFor, setAnglesFor] = useState(null) // 三视图弹窗：{ node, prompt }
+  const [nodePromptBusy, setNodePromptBusy] = useState('') // 节点内「生成提示词」中的节点 id
   const [cropFor, setCropFor] = useState(null)
   const [nameEdit, setNameEdit] = useState(null) // 双击标题重命名
   const [textEdit, setTextEdit] = useState(null) // 文本节点双击编辑
@@ -211,6 +212,87 @@ export default function CanvasEditor(P) {
     if (!selNodeObj) setMenu('')
   }, [nodes, selNodeObj])
 
+  /* ---------- 视频节点 / 分镜节点（即梦式）：节点内直接带画面预览 + 提示词 + 设置标签 + 生成 ---------- */
+  const nodePromptVal = (n) => {
+    if (!n) return ''
+    if (n.vprompt !== undefined && n.vprompt !== null) return String(n.vprompt)
+    return n.type === 'shot' ? String(n.prompt || n.description || '') : String(n.lastPrompt || '')
+  }
+  const setNodePrompt = (n, v) => {
+    setNodes(ns => ns.map(x => x.id === n.id ? { ...x, vprompt: v } : x))
+    setGen(g => (g.nodeId === n.id ? { ...g, prompt: v } : g))
+  }
+  const genPromptInline = async (n) => {
+    if (!n || nodePromptBusy === n.id) return
+    setNodePromptBusy(n.id)
+    try {
+      const linked = (edges || []).filter(e => e && e.to === n.id).map(e => (nodes || []).find(x => x.id === e.from)).filter(Boolean)
+      const ctxText = linked.filter(x => x.type === 'text').map(x => String(x.text || '').trim()).filter(Boolean).join('\n\n').slice(0, 5000)
+      const names = linked.filter(x => x.type === 'image' || x.type === 'subject' || x.type === 'video').map(x => x.name || '').filter(Boolean).join('、')
+      const brief = [
+        n.type === 'shot' ? [n.title, n.description, n.dialogue].filter(Boolean).join('；') : '',
+        String(nodePromptVal(n) || '').trim(),
+        names ? '参考素材：' + names : '',
+      ].filter(Boolean).join('\n').slice(0, 3000)
+      const r = await post('/api/canvas/prompt', {
+        kind: 'video', brief, context: ctxText, project_id: pid || '',
+        subject: n.type === 'shot' ? (n.title || '分镜') : (n.name || ''),
+      })
+      if (r && r.prompt) setNodePrompt(n, r.prompt)
+      else flashTip('模型没有返回提示词，请稍后重试')
+    } catch (e) { flashTip('生成提示词失败：' + (e.message || e)) }
+    setNodePromptBusy('')
+  }
+  const runVideoFromNode = (n) => {
+    const pr = nodePromptVal(n).trim()
+    runMediaGen(n, 'video', pr ? { prompt: pr } : {})
+  }
+  const renderVideoNode = (n) => {
+    const isShot = n.type === 'shot'
+    const pv = nodePromptVal(n)
+    const locked = !!(n.planLocked || n.source === 'studio' || isShot)
+    const gNow = gen.nodeId === n.id ? gen : null
+    const aspect = (gNow && gNow.aspect) || n.lastAspect || (locked ? '方案画幅' : '16:9')
+    const res = (gNow && gNow.resolution) || n.lastResolution || '720p'
+    const sec = Number((gNow && gNow.seconds) || n.lastSeconds || 5)
+    const busy = !!(jobs && jobs[n.id] && jobs[n.id].state === 'running')
+    const busyT = nodePromptBusy === n.id
+    return (
+      <div className="cxe-vnode">
+        <div className="cxe-vnode-media">
+          {!isShot && n.url ? (
+            <video className="cxe-vnode-video" src={n.url} controls playsInline preload="metadata" />
+          ) : isShot && n.thumb ? (
+            <img className="cxe-vnode-img" src={n.thumb} alt="" draggable={false} />
+          ) : (
+            <div className="cxe-vnode-ph">{isShot ? ('镜头 ' + String(n.idx || 0).padStart(2, '0')) : '▶ 视频节点'}<span>{isShot ? '还没有分镜画面：可先生成画面，或直接写提示词生成视频' : '写提示词后点「生成视频」；连接图片 / 角色可作参考'}</span></div>
+          )}
+        </div>
+        <div className="cxe-vnode-box">
+          <textarea className="cxe-vnode-ta" rows={2} value={pv} placeholder="描述镜头运动与画面内容…（空白时可点下方「✦ 生成提示词」）"
+            onMouseDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}
+            onChange={e => setNodePrompt(n, e.target.value)} />
+          {!String(pv || '').trim() && (
+            <button className="cxe-vnode-aip" disabled={busyT} onMouseDown={e => e.stopPropagation()}
+              onClick={e => { e.stopPropagation(); genPromptInline(n) }}
+              title="让写作模型根据节点描述 + 连线的文本 / 角色素材生成一段视频提示词">{busyT ? '生成中…' : '✦ 生成提示词'}</button>
+          )}
+        </div>
+        <div className="cxe-vnode-bar">
+          <button className={'cxe-vchip' + (locked ? ' locked' : '')} title="模型 / 画幅 / 分辨率 / 时长：点一下选中节点，在下方生成器里改"
+            onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setSel([n.id]) }}>{locked ? '🔒 项目方案' : '自动通道'}</button>
+          <span className="cxe-vchip">{aspect}</span>
+          <span className="cxe-vchip">{res}</span>
+          <span className="cxe-vchip">{sec}s</span>
+          {isShot && <button className="cxe-vchip btn" title="生成本镜静帧画面（同步回分镜台）" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runShotGen(n) }}>画面</button>}
+          <span className="cxe-vnode-sp" />
+          <button className="cxe-vnode-run" disabled={busy} title="按当前提示词生成视频（连线的图片 / 角色作为参考图）；结果自动成为新视频节点并连线"
+            onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runVideoFromNode(n) }}>{busy ? '生成中…' : (n.url ? '▶ 重新生成' : '▶ 生成视频')}</button>
+        </div>
+      </div>
+    )
+  }
+
   const tagMap = { text: '文本', image: '图片', video: '视频', audio: '音频', subject: '主体', script: '剧本', shot: '分镜', director3d: '3D导演台', folder: '目录', projectref: '项目引用' }
   const tagIcon = { text: 'T', image: '▧', video: '▶', audio: '♪', subject: '◎', script: '✎', shot: '▤', director3d: '◈', folder: '▣', projectref: '❐' }
   const nodeBody = (n) => {
@@ -291,23 +373,14 @@ export default function CanvasEditor(P) {
     if (n.type === 'audio') return n.url
       ? <audio className="cxe-node-audio" src={n.url} controls preload="metadata" />
       : <div className="cxe-node-ph">♪ 音频节点<span>连接文本节点后点「生成配乐 / 音效」</span></div>
-    if (n.type === 'video') return n.url
-      ? <video className="cxe-node-video" src={n.url} controls playsInline preload="metadata" />
-      : <div className="cxe-node-ph">▶ 视频节点<span>连接文本 / 图片后点「生成视频」</span></div>
+    if (n.type === 'video') return renderVideoNode(n)
     if (n.type === 'script') return (
       <div className="cxe-node-script">
         <div className="cxe-nsc-t">{n.title || '剧本'}</div>
         <div className="cxe-nsc-x">{n.text || '（空剧本）'}</div>
       </div>
     )
-    if (n.type === 'shot') return (
-      <div className="cxe-node-shot">
-        {n.thumb ? <img src={n.thumb} alt="" draggable={false} /> : <div className="cxe-node-shot-ph">镜头 {String(n.idx || 0).padStart(2, '0')}</div>}
-        <div className="cxe-sh-meta">镜头 {String(n.idx || 0).padStart(2, '0')}{n.shotSize ? ' · ' + n.shotSize : ''}{n.scene ? ' · ' + n.scene : ''}</div>
-        <div className="cxe-sh-t">{n.title || '未命名镜头'}</div>
-        <div className="cxe-sh-d">{n.description || n.prompt || ''}</div>
-      </div>
-    )
+    if (n.type === 'shot') return renderVideoNode(n)
     if (n.type === 'director3d') return (
       <div className="cxe-d3n">
         <div className="cxe-d3n-ic">◈</div>
@@ -1027,7 +1100,8 @@ export default function CanvasEditor(P) {
             const above = (gn.y * zoom + pan.y) - ph - 22
             py = above > 12 ? above : Math.max(12, sh - ph - 10)
           }
-          return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pid={pid} pos={{ left: Math.round(px), top: Math.round(py) }} />
+          return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pid={pid} pos={{ left: Math.round(px), top: Math.round(py) }}
+            onPrompt={(v) => { setNodes(ns => ns.map(x => x.id === gn.id ? { ...x, vprompt: v } : x)) }} />
         })()}
         <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="与 AI 对话">
           <span className="cxe-ai-ic">✦</span> 与 AI 对话

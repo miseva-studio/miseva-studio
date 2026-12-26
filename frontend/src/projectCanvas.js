@@ -262,7 +262,7 @@ function buildSegment(pid, sc, g, j, shs, b) {
     const aa = s.asset_id ? b.assets.find(x => x && x.id === s.asset_id) : null
     const pad = String(s.idx == null ? i + 1 : s.idx).padStart(2, '0')
     nodes.push({
-      id: nid, type: 'shot', name: '片段 ' + pad + (s.title ? ' · ' + s.title : ''), x: X0 + (i % PER) * 380, y: Y0 + Math.floor(i / PER) * 460,
+      id: nid, type: 'shot', name: '片段 ' + pad + (s.title ? ' · ' + s.title : ''), x: X0 + (i % PER) * 400, y: Y0 + Math.floor(i / PER) * 600,
       shotId: s.id, scriptId: sc.id, segmentId: segId, idx: s.idx, title: s.title || '', scene: s.scene || '', shotSize: s.shot_size || '',
       prompt: s.prompt || '', description: s.description || '', dialogue: s.dialogue || '',
       assetId: s.asset_id || '', thumb: (aa && aa.url) || '', source: 'studio', planLocked: true, auto: true,

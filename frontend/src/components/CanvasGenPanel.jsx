@@ -14,7 +14,7 @@ const RESOLUTIONS = ['480p', '720p', '1080p']
 
 /* 即梦式吸底生成器：跟随当前选中节点（图片/视频/音频），选模型/风格/配色与提示词后点 ↑ 直接生成。
    自由画布节点可选本机 + API 全部模型；来自项目 / 短剧工作室的节点（planLocked）跟随项目创作方案。 */
-export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, onGenerate, onClose, onAddRef, onCamera, onAssets, pid, pos }) {
+export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, onGenerate, onClose, onAddRef, onCamera, onAssets, pid, pos, onPrompt }) {
   const [autoLink, setAutoLink] = useState(true)
   const [openCard, setOpenCard] = useState('')
   const [collapsed, setCollapsed] = useState(false)
@@ -122,7 +122,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
         kind: type === 'video' ? 'video' : 'image', brief, context: ctxText.slice(0, 5000),
         project_id: pid || '', subject: node.type === 'shot' ? (node.title || '分镜') : (node.name || ''),
       })
-      if (r && r.prompt) set({ prompt: r.prompt })
+      if (r && r.prompt) { set({ prompt: r.prompt }); if (onPrompt) onPrompt(r.prompt) }
       else setPromptErr('模型没有返回提示词，请稍后重试')
     } catch (e) { setPromptErr('生成失败：' + (e.message || e)) }
     setPromptBusy(false)
@@ -279,7 +279,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
         <div className="cxe-gp-noprompt">此工具无需提示词，点击右下角 ↑ 直接开始。</div>
       ) : (
         <textarea className="cxe-gp-input" value={gen.prompt || ''} rows={2}
-          onChange={e => set({ prompt: e.target.value })}
+          onChange={e => { const v = e.target.value; set({ prompt: v }); if (onPrompt) onPrompt(v) }}
           placeholder={type === 'image'
             ? (node.url ? '描述你想怎么改这张图，例如：换成夜景 / 加上一顶帽子 / 改成水彩画风…' : '描述你想要生成的画面，例如：雨夜古建筑天台，黑衣剑客执剑而立，冷蓝色电影光…')
             : type === 'video' ? '描述镜头运动与画面内容，例如：镜头从远处缓慢推近，人物抬眼，电影质感…'

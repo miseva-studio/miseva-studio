@@ -175,9 +175,9 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     /* 视频 / 分镜节点：提示词自动带入（节点已有描述 → 直接用；否则用连线文本节点的内容；都没有就留空，由「生成提示词」补） */
     if (n && (n.type === 'video' || n.type === 'shot')) {
       const inp = getInputs(n.id)
-      const auto = n.type === 'shot'
-        ? (String(n.prompt || n.description || '').trim() || inp.prompt)
-        : (String(n.lastPrompt || n.text || '').trim() || inp.prompt)
+      const hasV = n.vprompt !== undefined && n.vprompt !== null
+      const base = hasV ? String(n.vprompt || '').trim() : (n.type === 'shot' ? String(n.prompt || n.description || '').trim() : String(n.lastPrompt || n.text || '').trim())
+      const auto = base || inp.prompt
       if (auto) setGen(g => (g.nodeId === n.id && !String(g.prompt || '').trim()) ? { ...g, prompt: auto } : g)
     }
     if (!n) setAddMenu(null)
