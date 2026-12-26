@@ -12,6 +12,7 @@ import copy
 import json
 import logging
 import os
+import re
 import subprocess
 import time
 from typing import Optional
@@ -19,7 +20,7 @@ from typing import Optional
 import httpx
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import config as cfg, db, workflows
+from .. import config as cfg, db, llm, workflows
 from ..common import add_asset, create_task, update_task
 
 LOG = logging.getLogger("aistudio")
@@ -152,6 +153,55 @@ async def sync_canvases(req: Request):
                     it.get("source_id") or it.get("sourceId") or "", json.dumps(data, ensure_ascii=False), ts or now, ts or now))
         added += 1
     return {"ok": True, "added": added}
+
+
+# ---------------- 画布节点：AI 生成提示词 ----------------
+_PROMPT_SYS_VIDEO = (
+    "你是短剧分镜的视频提示词师。根据给定信息写一段可直接用于视频生成模型的中文提示词（120~260 字），"
+    "按顺序写清：画面主体与动作、场景环境与道具、光线与氛围、镜头景别与运镜（推/拉/摇/移/跟/环绕等）、画面质感。"
+    "要具体可拍；不要解释、不要标题、不要 Markdown、不要引号，只输出提示词正文。"
+)
+_PROMPT_SYS_IMAGE = (
+    "你是短剧分镜的画面提示词师。根据给定信息写一段可直接用于图片生成模型的中文提示词（80~200 字），"
+    "写清：主体外貌与动作、场景环境、构图与景别、光线与色彩氛围、画面质感。"
+    "要具体可画；不要解释、不要标题、不要 Markdown、不要引号，只输出提示词正文。"
+)
+
+
+@router.post("/api/canvas/prompt")
+async def canvas_prompt(req: Request):
+    """画布节点：AI 生成视频 / 图片提示词（视频节点没有提示词时的「✦ 生成提示词」按钮）。"""
+    b = await req.json()
+    kind = str(b.get("kind") or "video").lower()
+    brief = str(b.get("brief") or "").strip()[:4000]
+    context = str(b.get("context") or "").strip()[:6000]
+    subject = str(b.get("subject") or "").strip()[:200]
+    if not (brief or context or subject):
+        raise HTTPException(400, "缺少描述：先给节点写一句描述，或连接一段文本 / 剧本节点")
+    provider, model = llm.resolve_llm()
+    if not provider or not model:
+        raise HTTPException(400, "请先在「接口配置 → 写作与分镜」配置写作模型")
+    info = []
+    if subject:
+        info.append("主体 / 镜头：" + subject)
+    if brief:
+        info.append("节点现有描述 / 提示词：\n" + brief)
+    if context:
+        info.append("连线参考文本：\n" + context)
+    sys = _PROMPT_SYS_VIDEO if kind == "video" else _PROMPT_SYS_IMAGE
+    try:
+        out = await llm.chat_once(provider, model, [
+            {"role": "system", "content": sys}, {"role": "user", "content": "\n\n".join(info)},
+        ], temperature=0.6, max_tokens=900)
+    except Exception as e:
+        raise HTTPException(502, "生成提示词失败：" + str(e)[:200])
+    text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", (out or "").strip()).strip()
+    text = text.strip('"“”').strip()
+    if text.startswith("提示词：") or text.startswith("提示词:"):
+        text = text.split("：", 1)[-1].split(":", 1)[-1].strip()
+    if not text:
+        raise HTTPException(502, "模型没有返回可用提示词")
+    return {"prompt": text[:1200], "model": model}
 
 
 # ---------------- 画布工具 ----------------

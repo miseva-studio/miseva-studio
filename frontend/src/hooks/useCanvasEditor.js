@@ -78,20 +78,21 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
       zoomTimer.current = setTimeout(() => setZoomShow(false), 5000)
     }
     const h = (e) => {
-      /* 生成器 / 模型菜单 / 时间线等画布内浮层：滚轮用于它们自己的滚动，不平移缩放画布 */
-      if (e.target && e.target.closest && e.target.closest('.cxe-genpanel, .cxe-timeline, .cxe-node-menu, .cxe-addmenu, .cxe-more-menu, .cxe-submenu, .cxe-3d-help')) return
+      /* 生成器 / 模型菜单 / 弹窗等画布内浮层：滚轮用于它们自己的滚动，不缩放画布 */
+      if (e.target && e.target.closest && e.target.closest('.cxe-genpanel, .cxe-timeline, .cxe-node-menu, .cxe-addmenu, .cxe-more-menu, .cxe-submenu, .cxe-3d-help, .cxe-tv-mask, .cxe-mask')) return
       e.preventDefault()
       const p = panRef.current
-      if (e.ctrlKey || e.metaKey) {
-        const z = zoomRef.current
-        const rect = el.getBoundingClientRect()
-        const mx = e.clientX - rect.left, my = e.clientY - rect.top
-        const nz = Math.max(0.25, Math.min(2.5, +(z * (e.deltaY < 0 ? 1.12 : 1 / 1.12)).toFixed(3)))
+      if (e.shiftKey) { setPan({ x: p.x - e.deltaY, y: p.y }); bump(); return }
+      /* 鼠标滚轮 = 以鼠标位置为中心放大 / 缩小（左键按住空白处拖动 = 平移画布） */
+      const z = zoomRef.current
+      const rect = el.getBoundingClientRect()
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top
+      const step = Math.abs(e.deltaY) >= 100 ? 1.12 : 1.06
+      const nz = Math.max(0.25, Math.min(2.5, +(z * (e.deltaY < 0 ? step : 1 / step)).toFixed(3)))
+      if (nz !== z) {
         const k = nz / z
         setPan({ x: mx - (mx - p.x) * k, y: my - (my - p.y) * k })
         setZoom(nz)
-      } else {
-        setPan({ x: p.x - (e.shiftKey ? e.deltaY : e.deltaX), y: p.y - (e.shiftKey ? 0 : e.deltaY) })
       }
       bump()
     }
@@ -171,8 +172,24 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   useEffect(() => {
     const n = nodes.find(x => x.id === selNode)
     resetGenFor(n || null)
+    /* 视频 / 分镜节点：提示词自动带入（节点已有描述 → 直接用；否则用连线文本节点的内容；都没有就留空，由「生成提示词」补） */
+    if (n && (n.type === 'video' || n.type === 'shot')) {
+      const inp = getInputs(n.id)
+      const auto = n.type === 'shot'
+        ? (String(n.prompt || n.description || '').trim() || inp.prompt)
+        : (String(n.lastPrompt || n.text || '').trim() || inp.prompt)
+      if (auto) setGen(g => (g.nodeId === n.id && !String(g.prompt || '').trim()) ? { ...g, prompt: auto } : g)
+    }
     if (!n) setAddMenu(null)
   }, [selNode])
+  /* 连线变化：选中的视频 / 分镜节点提示词为空时，自动把新连上的文本 / 角色节点内容填进去 */
+  useEffect(() => {
+    const n = nodes.find(x => x.id === gen.nodeId)
+    if (!n || (n.type !== 'video' && n.type !== 'shot')) return
+    if (String(gen.prompt || '').trim()) return
+    const inp = getInputs(n.id)
+    if (inp.prompt) setGen(g => (g.nodeId === n.id && !String(g.prompt || '').trim()) ? { ...g, prompt: inp.prompt } : g)
+  }, [edges])
 
   /* 主体节点被删除/撤销后：绑定它的生成器、编辑弹窗、扩图弹窗、蒙版弹窗一并自动关闭 */
   useEffect(() => {

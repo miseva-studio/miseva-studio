@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { STYLE_LIST, COLOR_LIST, COMP_LIST, cinemaTokens, splitImageToDataUrls } from '../canvasTools.js'
 
@@ -122,16 +122,41 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
   }
 
   /* 在源节点右侧新建结果节点并连线 */
-  const addResultNode = (src, type, url, name, extra) => {
-    const sz = nodeSize(src)
-    const nid = 'n' + Date.now() + Math.floor(Math.random() * 1000)
-    let x = src.x + sz.w + 110, y = src.y
-    // 若右侧同一位置已有节点则向下错开
-    for (let k = 0; k < 12; k++) {
-      if (!nodes.some(n => Math.abs(n.x - x) < 100 && Math.abs(n.y - y) < 80)) break
-      y += 360
+  /* 附近空白处放置：优先源节点右侧 → 下方 → 上方 → 左侧 → 向外扩展；带尺寸判定不重叠（同批多结果也会错开） */
+  const placedRef = useRef([])
+  useEffect(() => { placedRef.current = [] }, [nodes])
+  const dimsOf = (type) => type === 'image' ? { w: 360, h: 300 } : type === 'video' ? { w: 380, h: 280 } : type === 'audio' ? { w: 360, h: 120 } : { w: 330, h: 190 }
+  const findFreeSpot = (src, w, h) => {
+    const s = nodeSize(src)
+    const gap = 110
+    const rects = (nodes || []).map(n => { const z = nodeSize(n); return { x: n.x, y: n.y, w: z.w, h: z.h } }).concat(placedRef.current || [])
+    const overlap = (px, py) => rects.some(r => px < r.x + r.w + 24 && px + w + 24 > r.x && py < r.y + r.h + 24 && py + h + 24 > r.y)
+    const cands = [
+      { x: src.x + s.w + gap, y: src.y },
+      { x: src.x, y: src.y + s.h + 70 },
+      { x: src.x, y: src.y - h - 70 },
+      { x: src.x - w - gap, y: src.y },
+    ]
+    for (let ring = 1; ring <= 6; ring++) {
+      const dy = ring * (h + 80)
+      cands.push({ x: src.x + s.w + gap, y: src.y + dy })
+      cands.push({ x: src.x + s.w + gap, y: src.y - dy })
+      cands.push({ x: src.x - w - gap, y: src.y + dy })
+      cands.push({ x: src.x, y: src.y + s.h + 70 + (ring - 1) * (h + 70) })
     }
-    setNodes(ns => [...ns, { id: nid, type, x: Math.round(x), y: Math.round(y), url, name, ...((src.planLocked || src.source === 'studio') ? { planLocked: !!src.planLocked, source: src.source || 'studio' } : {}), ...(extra || {}) }])
+    for (const c of cands) { if (!overlap(c.x, c.y)) return { x: Math.round(c.x), y: Math.round(c.y) } }
+    let y = src.y
+    for (let k = 0; k < 20; k++) { if (!overlap(src.x + s.w + gap, y)) break; y += h + 60 }
+    return { x: Math.round(src.x + s.w + gap), y: Math.round(y) }
+  }
+  const reserveSpot = (pt, w, h) => { placedRef.current = [...(placedRef.current || []), { x: pt.x, y: pt.y, w, h }] }
+
+  const addResultNode = (src, type, url, name, extra) => {
+    const nid = 'n' + Date.now() + Math.floor(Math.random() * 1000)
+    const dm = dimsOf(type)
+    const spot = findFreeSpot(src, dm.w, dm.h)
+    reserveSpot(spot, dm.w, dm.h)
+    setNodes(ns => [...ns, { id: nid, type, x: spot.x, y: spot.y, url, name, ...((src.planLocked || src.source === 'studio') ? { planLocked: !!src.planLocked, source: src.source || 'studio' } : {}), ...(extra || {}) }])
     setEdges(es => es.some(e => e.from === src.id && e.to === nid) ? es : [...es, { id: 'e_' + src.id + '_' + nid, from: src.id, to: nid }])
     return nid
   }
@@ -687,11 +712,12 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       }
       if (doneUrl) {
         const imgId = 'ni_' + n.shotId
-        const sz = nodeSize(n)
+        const spot = findFreeSpot(n, 360, 300)
+        reserveSpot(spot, 360, 300)
         setNodes(ns => {
           const ix = ns.findIndex(x => x.id === imgId)
           if (ix >= 0) return ns.map(x => x.id === imgId ? { ...x, url: doneUrl, thumb: doneUrl } : x)
-          return [...ns, { id: imgId, type: 'image', x: Math.round(n.x + sz.w + 60), y: Math.round(n.y), url: doneUrl, name: (n.title || '镜头') + ' 画面', planLocked: true, source: 'studio' }]
+          return [...ns, { id: imgId, type: 'image', x: spot.x, y: spot.y, url: doneUrl, name: (n.title || '镜头') + ' 画面', planLocked: true, source: 'studio' }]
         })
         setEdges(es => es.some(e => e.from === n.id && e.to === imgId) ? es : [...es, { id: 'e_' + n.id + '_' + imgId, from: n.id, to: imgId }])
         flashTip('分镜画面已生成，并同步回分镜台')

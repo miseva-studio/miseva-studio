@@ -18,6 +18,13 @@ import { TOOL_PRESETS, MARKETING_PRESETS } from '../hooks/useCanvasGen.js'
 import { PRESET_LIST, MORE_TOOLS } from '../canvasTools.js'
 import '../canvasProjectTree.css'
 
+/* 三视图 / 多角度设定：弹窗里的预设提示词 */
+const ANGLES_PRESETS = [
+  ['三视图（正 / 侧 / 背）', '根据参考图，生成同一角色/物体的三视图设定：正面、侧面、背面，全身，统一光照、比例与画风，纯色干净背景，无文字。'],
+  ['四视图（正 / 侧 / 背 / 45°）', '根据参考图，生成同一角色/物体的四视图设定：正面、侧面、背面、45度侧脸，全身，统一光照、比例与画风，纯色干净背景，无文字。'],
+  ['表情设定（喜怒哀乐）', '根据参考图，生成同一角色的表情设定图：开心、生气、悲伤、惊讶四种表情，正面半身，统一光照与画风，纯色干净背景，无文字。'],
+]
+
 /* 左侧工具栏矢量图标（对齐即梦：线性 19px 图标） */
 const RailSvg = ({ k }) => {
   const P = {
@@ -94,6 +101,7 @@ export default function CanvasEditor(P) {
   const leaveHover = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => { setHoverId(null); hoverTimer.current = null }, 280) }
   const [cinemaFor, setCinemaFor] = useState(null)
   const [textView, setTextView] = useState(null)   // 只读引用文本节点：点击查看全文
+  const [anglesFor, setAnglesFor] = useState(null) // 三视图弹窗：{ node, prompt }
   const [cropFor, setCropFor] = useState(null)
   const [nameEdit, setNameEdit] = useState(null) // 双击标题重命名
   const [textEdit, setTextEdit] = useState(null) // 文本节点双击编辑
@@ -478,6 +486,14 @@ export default function CanvasEditor(P) {
     } catch (e) { flashTip('同步失败：' + (e.message || e)) }
     setSyncing(false)
   }
+  /* 三视图 / 多角度：弹窗编辑提示词 → 生成结果自动连线并放到附近空白处 */
+  const openAngles = (n) => { setMenu(''); setAnglesFor({ node: n, prompt: ANGLES_PRESETS[0][1] }) }
+  const submitAngles = () => {
+    const a = anglesFor
+    if (!a) return
+    setAnglesFor(null)
+    runOp(a.node, 'angles', { prompt: String(a.prompt || '').trim(), label: '三视图' })
+  }
   return (
     <div className="page cxe">
       <input ref={uploadRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onUploadNode(e.target.files); e.target.value = '' }} />
@@ -686,6 +702,7 @@ export default function CanvasEditor(P) {
                     {isImg ? (
                       <>
                         <button className="cxe-sb main" title="基于这张图按描述修改（下方生成器切为改图模式）" onClick={() => { setMenu(''); activateTool(n, 'edit') }}>✦ 智能改图</button>
+                        <button className="cxe-sb" title="生成同一角色 / 物体的三视图设定（弹窗编辑 → 生成结果自动连线，放在附近空白处）" onClick={() => openAngles(n)}>◎ 三视图</button>
                         <button className="cxe-sb" title="21:9 超宽全景扩展" onClick={() => { setMenu(''); activateTool(n, 'panorama') }}>⛰ 全景</button>
                         <button className="cxe-sb" title="按画幅向外扩展并补全场景" onClick={() => { setMenu(''); activateTool(n, 'outpaint') }}>◫ 扩图</button>
                         <button className="cxe-sb" title="4x-UltraSharp 超清放大" onClick={() => { setMenu(''); activateTool(n, 'upscale') }}>⤢ 超清</button>
@@ -1366,6 +1383,33 @@ export default function CanvasEditor(P) {
               <button className="cxe-tv-x" onClick={() => setTextView(null)} title="关闭">✕</button>
             </div>
             <div className="cxe-tv-body">{textView.text || '（空）'}</div>
+          </div>
+        </div>
+      )}
+      {anglesFor && (
+        <div className="cxe-mask preview cxe-tv-mask" onMouseDown={() => setAnglesFor(null)}>
+          <div className="cxe-tv cxe-angles-dlg" onMouseDown={e => e.stopPropagation()}>
+            <div className="cxe-tv-head">
+              <b>三视图 · 多角度设定</b>
+              <span>基于「{anglesFor.node && anglesFor.node.name || '当前图片'}」生成同一角色 / 物体的多角度设定图；生成结果会自动连线，并放到附近空白处</span>
+              <button className="cxe-tv-x" onClick={() => setAnglesFor(null)} title="关闭">✕</button>
+            </div>
+            <div className="cxe-angles-body">
+              <textarea className="cxe-angles-ta" value={anglesFor.prompt} rows={5} autoFocus
+                onChange={e => setAnglesFor(a => a ? { ...a, prompt: e.target.value } : a)}
+                placeholder="描述要生成的三视图 / 多角度要求…" />
+              <div className="cxe-angles-opts">
+                <span>预设</span>
+                {ANGLES_PRESETS.map(([lb, p]) => (
+                  <button key={lb} className={'cxe-chipbtn' + (anglesFor.prompt === p ? ' on' : '')} onClick={() => setAnglesFor(a => a ? { ...a, prompt: p } : a)}>{lb}</button>
+                ))}
+              </div>
+            </div>
+            <div className="cxe-angles-foot">
+              <span className="cxe-angles-tip">生成的新图片节点会自动连线到源节点，并放在附近空白处（不会压住已有节点）</span>
+              <button className="cxe-chipbtn" onClick={() => setAnglesFor(null)}>取消</button>
+              <button className="cxe-folder-open" disabled={!String(anglesFor.prompt || '').trim()} onClick={submitAngles}>生成三视图</button>
+            </div>
           </div>
         </div>
       )}

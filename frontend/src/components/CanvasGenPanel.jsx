@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { TOOL_DEFS } from '../hooks/useCanvasGen.js'
 import { STYLE_LIST, COLOR_LIST, COMP_LIST } from '../canvasTools.js'
-import { get } from '../api.js'
+import { get, post } from '../api.js'
 
 const IMG_OPS = { panorama: 'outpaint', outpaint: 'outpaint', upscale: 'upscale', cutout: 'cutout', angles: 'angles', layers: 'layers' }
 const CARDS = [
@@ -23,12 +23,14 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   const [videoModels, setVideoModels] = useState(null)
   const [plan, setPlan] = useState(null)
   const [modelQ, setModelQ] = useState('')
+  const [promptBusy, setPromptBusy] = useState(false)
+  const [promptErr, setPromptErr] = useState('')
   const nodeId = node && node.id
   /* 分镜节点（shot）：即梦式——沿用视频生成的面板（模型/画幅/分辨率/时长） */
   const type = node && (node.type === 'shot' ? 'video' : node.type)
   const locked = !!(node && (gen.planLocked || node.planLocked || node.source === 'studio' || node.type === 'shot' || node.type === 'script'))
   const planApplied = useRef('')
-  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false); setModelsOpen(false); setModelQ(''); setPlan(null); planApplied.current = '' }, [nodeId])
+  useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false); setModelsOpen(false); setModelQ(''); setPlan(null); planApplied.current = ''; setPromptBusy(false); setPromptErr('') }, [nodeId])
   useEffect(() => {
     if (!node || node.type !== 'image') return
     let alive = true
@@ -103,6 +105,28 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   }
   if (running) canRun = false
   const submit = () => { if (canRun) onGenerate() }
+  /* AI 生成提示词（视频 / 图片节点没有提示词时）：根据节点自身的名称/描述 + 连线文本 / 素材 + 项目上下文写一段可直接用的提示词 */
+  const genPrompt = async () => {
+    if (promptBusy) return
+    setPromptBusy(true); setPromptErr('')
+    try {
+      const linked = (edges || []).filter(e => e && e.to === node.id).map(e => (nodes || []).find(x => x.id === e.from)).filter(Boolean)
+      const ctxText = linked.filter(x => x.type === 'text').map(x => String(x.text || '').trim()).filter(Boolean).join('\n\n')
+      const names = linked.filter(x => x.type === 'image' || x.type === 'subject' || x.type === 'video').map(x => x.name || '').filter(Boolean).join('、')
+      const brief = [
+        node.type === 'shot' ? [node.title, node.description, node.dialogue].filter(Boolean).join('；') : '',
+        String(node.prompt || node.text || '').trim(),
+        names ? '参考素材：' + names : '',
+      ].filter(Boolean).join('\n').slice(0, 3000)
+      const r = await post('/api/canvas/prompt', {
+        kind: type === 'video' ? 'video' : 'image', brief, context: ctxText.slice(0, 5000),
+        project_id: pid || '', subject: node.type === 'shot' ? (node.title || '分镜') : (node.name || ''),
+      })
+      if (r && r.prompt) set({ prompt: r.prompt })
+      else setPromptErr('模型没有返回提示词，请稍后重试')
+    } catch (e) { setPromptErr('生成失败：' + (e.message || e)) }
+    setPromptBusy(false)
+  }
   const cinemaText = gen.cinema ? ['camera', 'lens', 'focal', 'aperture', 'color', 'style'].map(k => gen.cinema[k]).filter(x => x && x !== '自动').join(' · ') : ''
 
   /* ---- 图片模型：本机 ComfyUI + API 图片模型 ---- */
@@ -245,6 +269,12 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
         </div>
       )}
 
+      {!noPrompt && !prompt && type === 'video' && (
+        <div className="cxe-gp-genprompt">
+          <span>{promptErr || '还没有提示词：可自己写，或让 AI 根据节点 / 连线文本生成'}</span>
+          <button type="button" disabled={promptBusy} onClick={genPrompt} title="让写作模型根据节点名称 / 描述、连线的文本与素材生成一段可直接用于生成的提示词">{promptBusy ? '生成中…' : '✦ 生成提示词'}</button>
+        </div>
+      )}
       {noPrompt ? (
         <div className="cxe-gp-noprompt">此工具无需提示词，点击右下角 ↑ 直接开始。</div>
       ) : (

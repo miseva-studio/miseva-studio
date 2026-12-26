@@ -41,3 +41,20 @@ button.cxe-crumb:hover { background: #1a2336; color: #dff6ff; }
 .cxe-tv-x { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #2a3c5a; background: #0e1626; color: #9fb4c9; cursor: pointer; flex: none; }
 .cxe-tv-x:hover { border-color: #3f6fd8; color: #fff; }
 .cxe-tv-body { padding: 16px 18px 20px; font-size: 13.5px; line-height: 1.8; color: #dbe5f3; white-space: pre-wrap; overflow: auto; }
+
+/* 三视图弹窗 */
+.cxe-angles-dlg { width: min(660px, 92vw); }
+.cxe-angles-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.cxe-angles-ta { width: 100%; min-height: 120px; resize: vertical; box-sizing: border-box; border-radius: 10px; border: 1px solid #2a3c5a; background: #0b111f; color: #e6eefb; font-size: 13px; line-height: 1.7; padding: 10px 12px; outline: none; font-family: inherit; }
+.cxe-angles-ta:focus { border-color: #3f6fd8; }
+.cxe-angles-opts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: #8fa8c2; }
+.cxe-chipbtn { height: 26px; padding: 0 9px; border-radius: 7px; border: 1px solid #2a3c5a; background: #0e1626; color: #9fb4c9; font-size: 11.5px; cursor: pointer; }
+.cxe-chipbtn.on, .cxe-chipbtn:hover { border-color: #3f6fd8; color: #dff6ff; background: #142440; }
+.cxe-angles-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #1d2738; }
+.cxe-angles-tip { flex: 1; min-width: 0; font-size: 11.5px; color: #7d93aa; line-height: 1.45; }
+
+/* 视频 / 分镜生成器：没有提示词时的「✦ 生成提示词」栏 */
+.cxe-gp-genprompt { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 6px; border: 1px dashed #2a3c5a; border-radius: 10px; background: rgba(76, 141, 255, .06); font-size: 12px; color: #9fb4c9; }
+.cxe-gp-genprompt span { flex: 1; min-width: 0; }
+.cxe-gp-genprompt button { flex: none; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid #2f6bff; background: linear-gradient(180deg, #2a5cf0, #1d43c4); color: #fff; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.cxe-gp-genprompt button:disabled { opacity: .6; cursor: default; }
