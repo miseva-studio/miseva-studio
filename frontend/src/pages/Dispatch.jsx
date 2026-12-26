@@ -82,7 +82,8 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
 
   const loadState = useCallback(async () => {
     try {
-      const s = await get('/api/dispatch/state')
+      // 带时间戳绕开中间缓存：实例关机后立刻读到失败→离线
+      const s = await get('/api/dispatch/state?t=' + Date.now())
       setState({ ...EMPTY_STATE, ...s })
     } catch (e) {
       // 实例 / 后端不可达：立即标记 ComfyUI 离线，不保留上一次在线状态
@@ -338,6 +339,11 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
       </div>
 
       {err && <div className="dp-err">{err}</div>}
+      {state.unreachable && (
+        <div className="dp-banner warn" style={{ borderColor: 'rgba(248,113,113,.45)', background: 'rgba(248,113,113,.1)', color: '#ffb4b4' }}>
+          <b>实例离线</b>：连不上觅映服务（实例可能已关机 / 正在重启）。以下状态已冻结为离线，恢复连接后自动刷新。
+        </div>
+      )}
       {paused && (
         <div className="dp-banner warn">
           <b>已暂停派发</b>：排队中的 GPU 任务不会提交给 ComfyUI，直到恢复（正在执行的任务不受影响）。
@@ -346,15 +352,15 @@ export default function Dispatch({ pid, projects = [], project, setProject, sys 
       )}
 
       <div className="dp-stats">
-        <div className={'dp-stat' + (paused ? ' warn' : ' ok')}>
+        <div className={'dp-stat' + (state.unreachable ? ' bad' : (paused ? ' warn' : ' ok'))}>
           <span className="dp-stat-lb">调度状态</span>
-          <b>{paused ? '已暂停派发' : '运行中'}</b>
-          <i>{paused ? '等待中的任务不会提交' : '等待中的任务自动按优先级出队'}</i>
+          <b>{state.unreachable ? '实例离线' : (paused ? '已暂停派发' : '运行中')}</b>
+          <i>{state.unreachable ? '服务不可达 · 等待恢复连接' : (paused ? '等待中的任务不会提交' : '等待中的任务自动按优先级出队')}</i>
         </div>
         <div className="dp-stat">
           <span className="dp-stat-lb">GPU 槽位</span>
-          <b>{activeCount} / {state.maxGpuJobs || 1}</b>
-          <i>{active.map(j => KIND_LABEL[j.kind] || j.kind).join('、') || '空闲'}{gpuLabel !== '—' ? ` · 显存 ${gpuLabel}` : ''}</i>
+          <b>{state.unreachable ? '—' : `${activeCount} / ${state.maxGpuJobs || 1}`}</b>
+          <i>{state.unreachable ? '实例离线' : (active.map(j => KIND_LABEL[j.kind] || j.kind).join('、') || '空闲')}{!state.unreachable && gpuLabel !== '—' ? ` · 显存 ${gpuLabel}` : ''}</i>
         </div>
         <div className={'dp-stat' + (waiting.length ? ' run' : '')}>
           <span className="dp-stat-lb">排队中</span>

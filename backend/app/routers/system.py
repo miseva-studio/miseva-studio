@@ -20,7 +20,8 @@ router = APIRouter()
 
 
 @router.get("/api/local-ai/status")
-async def local_ai_status():
+async def local_ai_status(response: Response):
+    response.headers["Cache-Control"] = "no-store"
     try:
         async with httpx.AsyncClient(timeout=3) as client:
             r = await client.get(cfg.LOCAL_AI_BASE + "/health")

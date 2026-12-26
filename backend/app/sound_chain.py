@@ -2,12 +2,16 @@
 
 - derive_sound：从每段英文/中文提示词里读 non_diegetic_music / overall_soundscape 字段（或中文关键词句），
   写回本段后期设置（配乐/环境音提示词 + 启用），并记录 shots.params.soundPlan，可被后期台与整集推导复用；
-- transcribe_shot：对已采用成片音轨（或指定音频素材）调用 OpenAI 兼容 /audio/transcriptions 接口，
-  把带时间轴的 segments 按成片时长缩放后写成本段「自定义字幕」，与后期字幕/混音/整集 SRT 完全联动。
+- transcribe_shot：对已采用成片音轨（或指定音频素材）做语音转写，把带时间轴的 segments 按成片时长缩放后
+  写成本段「自定义字幕」，与后期字幕/混音/整集 SRT 完全联动。转写引擎二选一（settings.active_asr）：
+  本机 Whisper（local_asr.py，镜像自带 openai-whisper + /opt/ComfyUI/models/stt/whisper 模型）或
+  OpenAI 兼容 /audio/transcriptions 接口。
 """
+import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -130,10 +134,17 @@ def derive_sound(pid="", script_id="", shot_id=""):
 
 
 # ---------------- ASR 语音转写字幕 ----------------
-def resolve_asr():
-    """选语音转文字接口：优先 settings.active_asr，其次第一个 kind=audio 的服务商。"""
+def asr_pref():
+    """ASR 引擎偏好（settings.active_asr）：
+    {"engine": "local"|"api", "local_model": "medium", "provider_id": "...", "model": "..."}。"""
     act = db.get_setting("active_asr", {}) or {}
-    if isinstance(act, dict) and act.get("provider_id"):
+    return act if isinstance(act, dict) else {}
+
+
+def _api_asr():
+    """可用的 OpenAI 兼容语音转文字接口：(provider, model) 或 (None, "")。"""
+    act = asr_pref()
+    if act.get("provider_id"):
         p = db.one("SELECT * FROM providers WHERE id=?", (act.get("provider_id"),))
         if p:
             ms = db.jload(p.get("models"), [])
@@ -149,10 +160,55 @@ def resolve_asr():
     return None, ""
 
 
+def _local_model(act=None):
+    """本机 Whisper 档位：settings.active_asr.local_model → 缺省 medium（不在本机则取首个可用）。"""
+    from . import local_asr
+    act = act if isinstance(act, dict) else asr_pref()
+    ids = [m["id"] for m in local_asr.available_models()]
+    want = str(act.get("local_model") or "").strip()
+    if want in ids:
+        return want
+    return local_asr.default_model()
+
+
+def resolve_asr():
+    """按偏好选转写引擎：返回 (engine, provider, model)，engine ∈ local / api / none。
+    未指定引擎时：已配置的 API 音频接口优先（兼容旧行为），没有则自动用本机 Whisper。"""
+    from . import local_asr
+    act = asr_pref()
+    eng = str(act.get("engine") or "").strip().lower()
+    p, pm = _api_asr()
+    loc = local_asr.status()
+    if eng == "local":
+        return ("local", None, _local_model(act)) if loc["available"] else ("none", None, "")
+    if eng == "api":
+        return ("api", p, pm) if (p and pm) else ("none", None, "")
+    if p and pm:
+        return "api", p, pm
+    if loc["available"]:
+        return "local", None, _local_model(act)
+    return "none", None, ""
+
+
 def asr_status():
-    p, m = resolve_asr()
-    return {"configured": bool(p and m), "provider_id": (p or {}).get("id") or "", "provider": (p or {}).get("name") or "",
-            "model": m, "hint": "" if (p and m) else "请在「服务与接口 → 模型服务商与密钥」新增 OpenAI 兼容语音转文字接口（如 Whisper），类型选音频"}
+    from . import local_asr
+    act = asr_pref()
+    eng, p, m = resolve_asr()
+    p_api, m_api = _api_asr()
+    loc = local_asr.status()
+    hint = ""
+    if eng == "none":
+        if not loc["available"]:
+            hint = "本机 Whisper 不可用（%s）；可在「服务与接口 → 模型服务商与密钥」新增 OpenAI 兼容语音转文字接口（如 Whisper），类型选音频" % loc["dir"]
+        else:
+            hint = "还没有可用的语音转文字引擎"
+    return {"configured": eng != "none", "engine": eng,
+            "provider_id": (p or {}).get("id") or "", "provider": (p or {}).get("name") or "", "model": m,
+            "local": {"available": loc["available"], "dir": loc["dir"], "models": loc["models"],
+                      "model": _local_model(act), "selected": str(act.get("local_model") or ""), "busy": loc["busy"]},
+            "api": {"configured": bool(p_api and m_api), "provider": (p_api or {}).get("name") or "",
+                    "provider_id": (p_api or {}).get("id") or "", "model": m_api},
+            "hint": hint}
 
 
 def _extract_wav(src, dst):
@@ -187,15 +243,44 @@ def _parse_asr(data):
     return cues
 
 
+async def _run_asr_wav(wav, engine, provider, model, lang):
+    """对抽好的 wav 执行转写，返回 (data, provider_label, model_label)。"""
+    if engine == "local":
+        from . import local_asr
+        res = await asyncio.to_thread(local_asr.transcribe, wav, model, lang)
+        data_j = {"text": res.get("text") or "", "segments": res.get("segments") or []}
+        return data_j, "本机 Whisper", "whisper-" + str(res.get("model") or model)
+    data = open(wav, "rb").read()
+    base = str(provider.get("base_url") or "").rstrip("/")
+    url = base if base.endswith("/audio/transcriptions") else (base + "/audio/transcriptions")
+    headers = {"Authorization": "Bearer " + str(provider.get("api_key") or "")}
+    payload = {"model": model, "response_format": "verbose_json"}
+    if lang:
+        payload["language"] = lang
+    async with httpx.AsyncClient(timeout=600) as client:
+        r = await client.post(url, headers=headers, data=payload, files={"file": ("audio.wav", data, "audio/wav")})
+        if r.status_code in (400, 404, 415, 422) and payload.get("response_format") == "verbose_json":
+            # 部分兼容接口只支持 json / srt
+            payload["response_format"] = "json"
+            r = await client.post(url, headers=headers, data=payload, files={"file": ("audio.wav", data, "audio/wav")})
+        if r.status_code >= 400:
+            raise RuntimeError("语音转写接口返回 %d：%s" % (r.status_code, (r.text or "")[:200]))
+        try:
+            data_j = r.json()
+        except Exception:
+            data_j = {"text": (r.text or "").strip()}
+    return data_j, provider.get("name") or "", model
+
+
 async def transcribe_shot(sid, body=None):
     from . import delivery as dlv
     body = body if isinstance(body, dict) else {}
     shot = db.one("SELECT * FROM shots WHERE id=?", (sid,))
     if not shot:
         raise RuntimeError("镜头不存在")
-    provider, model = resolve_asr()
-    if not provider or not model:
-        raise RuntimeError(asr_status().get("hint") or "还没有配置语音转文字接口")
+    engine, provider, model = resolve_asr()
+    if engine == "none":
+        raise RuntimeError(asr_status().get("hint") or "还没有可用的语音转文字引擎")
     src = ""
     take_dur = 0.0
     source = str(body.get("source") or "take").lower()
@@ -216,40 +301,18 @@ async def transcribe_shot(sid, body=None):
             take_dur = float(take.get("duration") or 0)
     if not src or not os.path.isfile(src):
         raise RuntimeError("找不到音频来源文件（成片可能不在本机）")
+    lang = str(body.get("language") or "").strip()
     tmpdir = tempfile.mkdtemp(prefix="miseva_asr_")
     wav = os.path.join(tmpdir, "audio.wav")
     try:
         if not _extract_wav(src, wav):
             raise RuntimeError("音频抽取失败（ffmpeg）：来源文件可能没有音轨")
-        data = open(wav, "rb").read()
+        data_j, prov_label, model_label = await _run_asr_wav(wav, engine, provider, model, lang)
     finally:
-        try:
-            import shutil
-            shutil.rmtree(tmpdir, ignore_errors=True)
-        except Exception:
-            pass
-    base = str(provider.get("base_url") or "").rstrip("/")
-    url = base if base.endswith("/audio/transcriptions") else (base + "/audio/transcriptions")
-    headers = {"Authorization": "Bearer " + str(provider.get("api_key") or "")}
-    payload = {"model": model, "response_format": "verbose_json"}
-    lang = str(body.get("language") or "").strip()
-    if lang:
-        payload["language"] = lang
-    async with httpx.AsyncClient(timeout=600) as client:
-        r = await client.post(url, headers=headers, data=payload, files={"file": ("audio.wav", data, "audio/wav")})
-        if r.status_code in (400, 404, 415, 422) and payload.get("response_format") == "verbose_json":
-            # 部分兼容接口只支持 json / srt
-            payload["response_format"] = "json"
-            r = await client.post(url, headers=headers, data=payload, files={"file": ("audio.wav", data, "audio/wav")})
-        if r.status_code >= 400:
-            raise RuntimeError("语音转写接口返回 %d：%s" % (r.status_code, (r.text or "")[:200]))
-        try:
-            data_j = r.json()
-        except Exception:
-            data_j = {"text": (r.text or "").strip()}
+        shutil.rmtree(tmpdir, ignore_errors=True)
     cues = _parse_asr(data_j)
     if not cues:
-        raise RuntimeError("语音转写接口没有返回可用文本（检查该接口是否支持 /audio/transcriptions 与 verbose_json）")
+        raise RuntimeError("语音转写没有返回可用文本（音频里可能没有人声；可换更高档位的模型，或检查成片音轨）")
     # 时间轴按成片时长缩放（ASR 时长可能与成片时长有偏差）
     end_max = max(c["end"] for c in cues) or 0.0
     if take_dur > 0.2 and end_max > 0.2:
@@ -269,4 +332,4 @@ async def transcribe_shot(sid, body=None):
     p["post"] = post
     db.execute("UPDATE shots SET params=? WHERE id=?", (json.dumps(p, ensure_ascii=False), sid))
     return {"ok": True, "shot_id": sid, "count": len(lines), "cues": lines, "duration": round(take_dur, 2),
-            "provider": provider.get("name") or "", "model": model, "source": source}
+            "provider": prov_label, "model": model_label, "engine": engine, "source": source}

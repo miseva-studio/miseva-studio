@@ -47,6 +47,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [ttsWf, setTtsWf] = useState('')
   const [genBusy, setGenBusy] = useState('')
   const [soundBusy, setSoundBusy] = useState('')
+  const [asr, setAsr] = useState(null)   // 语音转写引擎状态：本机 Whisper 档位 / API 接口
   const [mixOpen, setMixOpen] = useState(false)
   const [mix, setMix] = useState({ only_accepted: false, keep_original: true, embed_subtitles: true, subtitle_export: 'soft', keep_resolution: false, orig_volume: '0.35', voice_volume: '1', music_volume: '0.35', ambience_volume: '0.5' })
   const [subPresets, setSubPresets] = useState([])
@@ -122,9 +123,26 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     try {
       const r = await post(`/api/shots/${enc(view.shot_id)}/post/transcribe`, { source: 'take', language: '' })
       await refresh()
+      get('/api/asr/status').then(setAsr).catch(() => {})
       toast(`语音转写字幕完成：${r.count || 0} 条（${r.provider || ''} · ${r.model || ''}）`)
     } catch (e) { toast('语音转写失败：' + (e.message || e)) }
     setSoundBusy('')
+  }
+  /* 语音转写引擎：本机 Whisper（档位可切） / OpenAI 兼容 API 接口，写回 settings.active_asr */
+  const asrChoice = !asr ? '' : (asr.engine === 'local' ? ('local:' + ((asr.local && asr.local.model) || 'medium'))
+    : (asr.engine === 'api' ? ('api:' + ((asr.api && asr.api.provider_id) || '') + '|' + ((asr.api && asr.api.model) || '')) : ''))
+  const asrOptions = []
+  if (asr && asr.local && asr.local.available) {
+    (asr.local.models || []).forEach(m => asrOptions.push(['local:' + m.id, '本机 Whisper · ' + m.id + (m.id === ((asr.local && asr.local.model) || '') ? '（当前档位）' : ''), m.note || '']))
+  }
+  if (asr && asr.api && asr.api.configured) asrOptions.push(['api:' + (asr.api.provider_id || '') + '|' + (asr.api.model || ''), 'API · ' + (asr.api.provider || '语音转写接口') + ' · ' + (asr.api.model || ''), 'OpenAI 兼容 /audio/transcriptions 接口'])
+  const changeAsr = async (v) => {
+    if (!v || v === asrChoice) return
+    try {
+      const st = v.startsWith('local:') ? await post('/api/asr/engine', { engine: 'local', local_model: v.slice(6) }) : await post('/api/asr/engine', { engine: 'api' })
+      setAsr(st)
+      toast('语音转写引擎已切换：' + (st.engine === 'local' ? ('本机 Whisper · ' + ((st.local && st.local.model) || '')) : ('API · ' + ((st.api && st.api.model) || ''))))
+    } catch (e) { toast('切换语音转写引擎失败：' + (e.message || e)) }
   }
   const doDeriveSound = async () => {
     if (!view || soundBusy) return
@@ -143,6 +161,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     if (ov && ov.subtitle_style) setSubStyle(s => s || ov.subtitle_style)
   }, [ov])
   useEffect(() => {
+    get('/api/asr/status').then(setAsr).catch(() => {})
     get('/api/post/audio-workflows').then(r => {
       const m = (r && r.music) || (r && r.workflows) || []
       const a = (r && r.ambience) || (r && r.workflows) || []
@@ -681,7 +700,14 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             {SUB_MODES.map(([k, lb]) => <button key={k} className={'po-chip' + (mode === k ? ' on' : '')} disabled={!!busy} onClick={() => setSubMode(k)}>{lb}</button>)}
           </div>
           <span className="po-hint">当前生效 {view.subtitle.count} 条 · 本段时长 {view.duration || '—'}s</span>
-          <button className="po-btn sm" disabled={!!soundBusy || !!busy} onClick={doTranscribe} title="用本段已采用成片的音轨调用语音转文字接口（需先配置 OpenAI 兼容 ASR 接口），自动写入本段自定义字幕（时间轴按成片时长缩放）">{soundBusy === 'asr' ? '转写中…' : '语音转写字幕（ASR）'}</button>
+          <button className="po-btn sm" disabled={!!soundBusy || !!busy} onClick={doTranscribe} title="用本段已采用成片的音轨做语音转写（本机 Whisper 或 OpenAI 兼容 ASR 接口），自动写入本段自定义字幕（时间轴按成片时长缩放）">{soundBusy === 'asr' ? '转写中…' : '语音转写字幕（ASR）'}</button>
+          {asrOptions.length > 0 && (
+            <select className="po-sel" value={asrChoice} disabled={!!soundBusy || !!busy} onChange={e => changeAsr(e.target.value)}
+              style={{ maxWidth: 230 }} title={"语音转写引擎与档位（本机 Whisper 首次转写需加载模型，之后复用；空闲 3 分钟自动释放显存）"}>
+              {asrOptions.map(([v, lb, tip]) => <option key={v} value={v} title={tip}>{lb}</option>)}
+            </select>
+          )}
+          {asr && !asr.configured && <span className="po-hint po-bad">{asr.hint || '还没有可用的语音转写引擎'}</span>}
         </div>
         {mode === 'off' && <div className="po-empty">本段已设为「不加字幕」：整集 SRT 导出时会跳过本段。</div>}
         {mode === 'auto' && (

@@ -2,7 +2,7 @@ import asyncio, base64, glob, json, logging, os, re, sqlite3, subprocess, thread
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File
+from fastapi import FastAPI, HTTPException, Request, Response, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -156,7 +156,8 @@ async def _startup():
 
 # ---------------- health ----------------
 @app.get("/api/health")
-def health():
+def health(response: Response):
+    response.headers["Cache-Control"] = "no-store"
     app_s = db.get_setting("app", {}) or {}
     counts = {r["status"]: r["n"] for r in db.query("SELECT status, COUNT(*) n FROM tasks GROUP BY status")}
     return {"ok": True, "name": app_s.get("name"), "version": app_s.get("version"), "tasks": counts}

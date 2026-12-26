@@ -3,7 +3,7 @@ import asyncio
 import time
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from .. import autocheck, autofix, config as cfg, db, dispatch, plan_store, write_skills
 from ..common import _CANCELLED, update_task
@@ -72,7 +72,9 @@ async def _state():
 
 
 @router.get("/api/dispatch/state")
-async def dispatch_state():
+async def dispatch_state(response: Response):
+    # 实时状态：禁止任何中间层（含 AutoDL 公网映射）缓存，否则实例关机后前端仍读到旧的「在线」
+    response.headers["Cache-Control"] = "no-store"
     return await _state()
 
 

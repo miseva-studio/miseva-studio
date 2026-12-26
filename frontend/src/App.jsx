@@ -136,7 +136,8 @@ export default function App() {
 
   const loadSys = useCallback(async () => {
     try {
-      setSys(await get('/api/system/status'))
+      // 带时间戳绕开任何中间缓存（含 AutoDL 公网映射）：实例关机后必须立刻读到失败→离线
+      setSys(await get('/api/system/status?t=' + Date.now()))
     } catch (e) {
       // 后端 / 实例不可达：立即标记离线，不得保留上一次在线状态（否则实例关机后 UI 一直绿色）
       setSys(prev => ({

@@ -47,7 +47,7 @@ export default function useApiConfig({ settings, reloadSettings }) {
 
   const reloadProviders = async () => { try { setProviders(await get('/api/providers')) } catch (e) {} }
   const loadSys = async () => {
-    try { setSys(await get('/api/system/status')) } catch (e) {
+    try { setSys(await get('/api/system/status?t=' + Date.now())) } catch (e) {
       // 实例 / 后端不可达：立即标记离线，不保留旧的在线状态
       setSys(prev => ({ ...(prev || {}), stale: true, unreachable: true, comfy: { ...((prev && prev.comfy) || {}), online: false } }))
     }
@@ -56,7 +56,7 @@ export default function useApiConfig({ settings, reloadSettings }) {
   useEffect(() => {
     reloadProviders(); loadSys()
     const loadLocalAi = async () => {
-      try { setLocalAi(await get('/api/local-ai/status')) }
+      try { setLocalAi(await get('/api/local-ai/status?t=' + Date.now())) }
       catch (e) { setLocalAi({ ok: false, error: '本地 AI 服务不可达' }) }
     }
     loadLocalAi(); const lt = setInterval(loadLocalAi, 5000); window.__localAiTimer && clearInterval(window.__localAiTimer); window.__localAiTimer = lt

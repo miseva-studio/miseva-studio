@@ -24,7 +24,7 @@ export default function ApiConfigLocal(P) {
     if (!ok) return
     try { await post('/api/local-ai/unload', {}) } catch (e) {}
     let st = null
-    try { st = await get('/api/local-ai/status') } catch (e) {}
+    try { st = await get('/api/local-ai/status?t=' + Date.now()) } catch (e) {}
     if (st && st.qwen4) setQ4Sel(String(st.qwen4.ctx || q4Sel))
     loadSys && loadSys()
   }
