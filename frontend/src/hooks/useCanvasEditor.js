@@ -440,6 +440,7 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   const delNode = (id) => {
     const n = nodes.find(x => x.id === id)
     if (n && (n.type === 'folder' || n.type === 'projectref')) { flashTip('目录 / 项目引用节点由「发送项目到画布」生成，不能删除'); return }
+    if (n && n.readonly) { flashTip('只读引用节点来自项目资料，不能删除'); return }
     setNodes(ns => ns.filter(x => x.id !== id))
     setEdges(es => es.filter(e => e.from !== id && e.to !== id))
     setSel(prev => prev.filter(x => x !== id))
@@ -683,9 +684,9 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   }
   const deleteSelected = () => {
     if (!sel.length) return
-    const locked = new Set(nodes.filter(x => x && (x.type === 'folder' || x.type === 'projectref')).map(x => x.id))
+    const locked = new Set(nodes.filter(x => x && (x.type === 'folder' || x.type === 'projectref' || x.readonly)).map(x => x.id))
     const ids = new Set(sel.filter(x => !locked.has(x)))
-    if (!ids.size) { flashTip('目录 / 项目引用节点由「发送项目到画布」生成，不能删除'); return }
+    if (!ids.size) { flashTip('目录 / 项目引用 / 只读节点不能删除'); return }
     setNodes(ns => ns.filter(x => !ids.has(x.id)))
     setEdges(es => es.filter(e => !ids.has(e.from) && !ids.has(e.to)))
     setSel([])

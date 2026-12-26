@@ -93,6 +93,7 @@ export default function CanvasEditor(P) {
   const keepHover = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null } setHoverId(id) }
   const leaveHover = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => { setHoverId(null); hoverTimer.current = null }, 280) }
   const [cinemaFor, setCinemaFor] = useState(null)
+  const [textView, setTextView] = useState(null)   // 只读引用文本节点：点击查看全文
   const [cropFor, setCropFor] = useState(null)
   const [nameEdit, setNameEdit] = useState(null) // 双击标题重命名
   const [textEdit, setTextEdit] = useState(null) // 文本节点双击编辑
@@ -251,6 +252,11 @@ export default function CanvasEditor(P) {
       </div>
     )
     if (n.type === 'text') {
+      if (n.readonly) return (
+        <div className="cxe-node-textview cxe-ro-text" title="只读引用：点击查看全文">
+          {(n.text || '').trim() ? <span className="txt">{n.text}</span> : <span className="cxe-ph-s">（空）</span>}
+        </div>
+      )
       if (textEdit === n.id) return (
         <textarea className="cxe-node-text" autoFocus placeholder="输入文本…" value={n.text || ''}
           onMouseDown={e => e.stopPropagation()}
@@ -631,16 +637,23 @@ export default function CanvasEditor(P) {
             const job = jobOf(n.id)
             return (
               <React.Fragment key={n.id}>
-                <div data-id={n.id} className={'cxe-node cxe-n-' + n.type + (selected ? ' sel' : '') + (sel.length > 1 && selected ? ' msel' : '') + (n.locked ? ' locked' : '')}
-                  style={{ left: n.x, top: n.y, background: n.bg || undefined }} onMouseDown={(e) => onNodeMouseDown(e, n)}
-                  onDoubleClick={e => { if (n.type === 'folder' && n.target) { e.stopPropagation(); cvOpen(n.target) } }}
+                <div data-id={n.id} className={'cxe-node cxe-n-' + n.type + (selected ? ' sel' : '') + (sel.length > 1 && selected ? ' msel' : '') + (n.locked ? ' locked' : '') + (n.readonly ? ' ro' : '')}
+                  style={{ left: n.x, top: n.y, background: n.bg || undefined }}
+                  onMouseDown={(e) => { if (n.readonly) { e.stopPropagation(); return } onNodeMouseDown(e, n) }}
+                  onClick={(e) => { if (n.readonly) { e.stopPropagation(); setTextView(n) } }}
+                  onDoubleClick={e => { if (n.readonly) { e.stopPropagation(); setTextView(n); return } if (n.type === 'folder' && n.target) { e.stopPropagation(); cvOpen(n.target) } }}
                   onMouseEnter={() => keepHover(n.id)} onMouseLeave={leaveHover}
                   onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}>
                   {n.locked && <div className="cxe-lockdot" title="已锁定" />}
                   <div className="cxe-node-head">
                     <span className="cxe-node-tag">{tagIcon[n.type] || '◇'}</span>
                     {(n.planLocked || n.source === 'studio') && <span className="cxe-node-lock" title="来自项目 / 短剧工作室：生成参数跟随项目创作方案">🔒</span>}
-                    {nameEdit === n.id ? (
+                    {n.readonly ? (
+                      <>
+                        <span className="cxe-node-name">{n.name || '未命名'}</span>
+                        <span className="cxe-node-ref" title="项目资料引用（只读）：点击查看全文，可重新发送 / 同步项目刷新">只读引用</span>
+                      </>
+                    ) : nameEdit === n.id ? (
                       <input className="cxe-node-name-in" autoFocus value={n.name || ''} placeholder="输入名称…" title="回车保存，Esc 取消"
                         onFocus={e => e.target.select()}
                         onChange={e => setNodes(ns => ns.map(x => x.id === n.id ? { ...x, name: e.target.value } : x))}
@@ -654,7 +667,7 @@ export default function CanvasEditor(P) {
                         <button className="cxe-node-edit" title="重命名节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setNameEdit(n.id) }}>✎</button>
                       </>
                     )}
-                    {(n.type !== 'folder' && n.type !== 'projectref') && <button className="cxe-node-add" title="添加相连节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAddMenu({ nodeId: n.id, side: 'after' }) }}>＋</button>}
+                    {(!n.readonly && n.type !== 'folder' && n.type !== 'projectref') && <button className="cxe-node-add" title="添加相连节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAddMenu({ nodeId: n.id, side: 'after' }) }}>＋</button>}
                   </div>
                   {nodeBody(n)}
                   {job && (
@@ -665,10 +678,10 @@ export default function CanvasEditor(P) {
                         : <>{job.label}失败：{String(job.error || '').slice(0, 36)} ✕</>}
                     </div>
                   )}
-                  <span className="cxe-port in" title="输入端口" />
-                  <span className="cxe-port out" title="按住拖到另一个节点，建立连线" onMouseDown={e => startLink(e, n)} />
+                  {!n.readonly && <span className="cxe-port in" title="输入端口" />}
+                  {!n.readonly && <span className="cxe-port out" title="按住拖到另一个节点，建立连线" onMouseDown={e => startLink(e, n)} />}
                 </div>
-                {selOne && !dragging && !(n.type === 'image' && !n.url) && (
+                {selOne && !dragging && !n.readonly && !(n.type === 'image' && !n.url) && (
                   <div className="cxe-selbar" style={{ left: n.x + nodeSize(n).w / 2, top: n.y - 104, transform: 'translateX(-50%)' }} onMouseDown={e => e.stopPropagation()}>
                     {isImg ? (
                       <>
@@ -782,7 +795,7 @@ export default function CanvasEditor(P) {
                     )}
                   </div>
                 )}
-                {(() => {
+                {!n.readonly && (() => {
                   const sz = nodeSize(n)
                   const show = !dragging && (selOne || hoverId === n.id || (draft && draft.fromId === n.id))
                   return (
@@ -1338,6 +1351,18 @@ export default function CanvasEditor(P) {
         <div className="cxe-mask preview" onMouseDown={() => setPreview('')}>
           <img src={preview} alt="" />
           <button className="cxe-pv-x" onClick={() => setPreview('')}>✕</button>
+        </div>
+      )}
+      {textView && (
+        <div className="cxe-mask preview cxe-tv-mask" onMouseDown={() => setTextView(null)}>
+          <div className="cxe-tv" onMouseDown={e => e.stopPropagation()}>
+            <div className="cxe-tv-head">
+              <b>{textView.name || '引用文本'}</b>
+              <span>只读引用 · 来自项目资料（在项目系统 / 短剧工作室修改后，重新发送项目或点「⟳ 同步项目」即刷新）</span>
+              <button className="cxe-tv-x" onClick={() => setTextView(null)} title="关闭">✕</button>
+            </div>
+            <div className="cxe-tv-body">{textView.text || '（空）'}</div>
+          </div>
         </div>
       )}
     </div>

@@ -24,3 +24,20 @@ button.cxe-crumb:hover { background: #1a2336; color: #dff6ff; }
 .cxe-pref-name { font-size: 15px; font-weight: 700; color: #eaf4ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cxe-pref-desc { font-size: 12px; color: #b8c7dc; line-height: 1.5; }
 .cxe-pref-note { margin-top: auto; font-size: 10.5px; color: #6f8099; line-height: 1.45; }
+
+/* 只读引用文本节点（项目画布：旁白·世界观 / 剧本大纲 / 人物简介）：无任何操作，只能点击查看全文 */
+.cxe-node.ro { cursor: pointer; }
+.cxe-node.ro:hover { border-color: #3f6fd8; }
+.cxe-node-ref { margin-left: auto; font-size: 10px; padding: 1px 6px; border-radius: 5px; color: #9fb4c9; background: rgba(255, 255, 255, .05); border: 1px solid #2a3c5a; white-space: nowrap; flex: none; }
+.cxe-ro-text { cursor: pointer; max-height: 100%; overflow: hidden; }
+.cxe-node.ro .cxe-node-head .cxe-node-name { cursor: pointer; }
+
+/* 只读全文查看弹窗 */
+.cxe-tv-mask { display: flex; align-items: center; justify-content: center; padding: 40px; }
+.cxe-tv { width: min(760px, 92vw); max-height: 82vh; display: flex; flex-direction: column; background: #0d1322; border: 1px solid #2a3c5a; border-radius: 14px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); overflow: hidden; }
+.cxe-tv-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #1d2738; }
+.cxe-tv-head b { font-size: 14px; color: #eaf4ff; flex: none; }
+.cxe-tv-head span { font-size: 11.5px; color: #7d93aa; flex: 1; min-width: 0; }
+.cxe-tv-x { width: 28px; height: 28px; border-radius: 8px; border: 1px solid #2a3c5a; background: #0e1626; color: #9fb4c9; cursor: pointer; flex: none; }
+.cxe-tv-x:hover { border-color: #3f6fd8; color: #fff; }
+.cxe-tv-body { padding: 16px 18px 20px; font-size: 13.5px; line-height: 1.8; color: #dbe5f3; white-space: pre-wrap; overflow: auto; }

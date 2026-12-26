@@ -117,9 +117,9 @@ function buildRoot(pid, b) {
   const fy = Math.max(80, Math.round(yW + (yC + textH(cT) - yW) / 2 - 100))
   const nodes = [
     { id: fid, type: 'folder', folderKind: 'project', x: 120, y: fy, name, desc: `项目 · ${b.scripts.length} 集 · ${b.shots.length} 个分镜`, target: cvTreeId(pid), projectId: pid, source: 'studio', planLocked: true, auto: true },
-    { id: wId, type: 'text', x: 700, y: yW, name: '旁白 · 世界观', text: wT, bg: '#232a3f', auto: true },
-    { id: oId, type: 'text', x: 700, y: yO, name: '剧本大纲', text: oT, bg: '#23302b', auto: true },
-    { id: cId, type: 'text', x: 700, y: yC, name: '人物简介', text: cT, bg: '#33282a', auto: true },
+    { id: wId, type: 'text', x: 700, y: yW, name: '旁白 · 世界观', text: wT, bg: '#232a3f', auto: true, readonly: true },
+    { id: oId, type: 'text', x: 700, y: yO, name: '剧本大纲', text: oT, bg: '#23302b', auto: true, readonly: true },
+    { id: cId, type: 'text', x: 700, y: yC, name: '人物简介', text: cT, bg: '#33282a', auto: true, readonly: true },
   ]
   const edges = [wId, oId, cId].map(t => ({ id: 'e_' + fid + '_' + t, from: fid, to: t }))
   return { nodes, edges }
