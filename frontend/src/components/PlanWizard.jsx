@@ -193,7 +193,7 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
     if (!(await renameIfNeeded())) return
     await persistNow()
     const sh = (myShots || [])[0]
-    if (!sh) { toast('本集还没有分镜镜头，请先到「概览」点「一键解析剧本」'); return }
+    if (!sh) { toast('本集还没有分镜镜头，请先到「剧本」页点「一键解析剧本」'); return }
     setBusy('prompt')
     try {
       await patch('/api/shots/' + encodeURIComponent(sh.id), { prompt: txt })
@@ -413,7 +413,7 @@ export default function PlanWizard({ pid, project, cur, list, myShots, title, co
           <div className="pw-card-head"><b>已有 H3 提示词</b><span className="pw-card-sub">导入完整提示词，直接建段</span></div>
           <textarea className="pw-textarea" value={st.promptText} onChange={e => applySt({ promptText: e.target.value })} spellCheck={false}
             placeholder="粘贴完整的 H3 英文镜头提示词…" aria-label="H3 提示词" />
-          <div className="pw-foot-hint">写入本集第 1 个分镜镜头的提示词（不调用模型）；本集还没有分镜时请先到「概览」点「一键解析剧本」。</div>
+          <div className="pw-foot-hint">写入本集第 1 个分镜镜头的提示词（不调用模型）；本集还没有分镜时请先到「剧本」页点「一键解析剧本」。</div>
         </div>
       )}
 

@@ -9,6 +9,7 @@ import ReviewPanel from './ReviewPanel.jsx'
 import PostWorkbench from './PostWorkbench.jsx'
 import DeliveryCenter from './DeliveryCenter.jsx'
 import TeamWorkbench from './TeamWorkbench.jsx'
+import StudioOverview from './StudioOverview.jsx'
 import { get, post, patch } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { remOn } from '../reminders.js'
@@ -24,196 +25,6 @@ const shotChosen = (s) => {
     const p = typeof s.params === 'string' ? JSON.parse(s.params || '{}') : (s.params || {})
     return !!(p && p.chosenTakeId)
   } catch (e) { return false }
-}
-
-/* ---------- 自动制作看板：项目概览主入口（数据全部来自现有分镜/段落/素材，不新增后端状态） ---------- */
-const AB_STAGES = [
-  { k: 'script', t: '剧本' },
-  { k: 'assets', t: '素材' },
-  { k: 'prompt', t: '提示词' },
-  { k: 'video', t: '视频' },
-  { k: 'deliver', t: '交付' },
-]
-const AB_ST_TEXT = { ok: '完成', run: '进行中', warn: '需要看一眼', bad: '失败', idle: '未开始' }
-const abParse = (v) => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}) } catch (e) { return {} } }
-
-function abCells(seg, shot, assets) {
-  const p = shot ? abParse(shot.params) : {}
-  const slots = shot ? abParse(shot.slots) : {}
-  const out = {}
-  out.script = String(seg.content || '').trim() ? { st: 'ok', note: '已有本段正文' } : { st: 'warn', note: '本段还没有正文，点开补一句剧情' }
-  /* 素材：本段绑定槽位的素材 + 素材清单里归属本镜的素材 */
-  const amap = new Map((assets || []).map(a => [a.id, a]))
-  const slotIds = [...(slots.img || []), ...(slots.aud || []), ...(slots.vid || [])].filter(Boolean)
-  const pool = new Map()
-  ;(assets || []).forEach(a => { if (shot && Array.isArray((a.meta || {}).shots) && a.meta.shots.includes(shot.id)) pool.set(a.id, a) })
-  slotIds.forEach(id => { const a = amap.get(id); if (a) pool.set(a.id, a) })
-  const hasFile = (a) => !!(a && (a.exists || String(a.path || '').trim()))
-  const missing = [...pool.values()].filter(a => !hasFile(a))
-  const wf = String(p.workflowId || '')
-  out.assets = !shot ? { st: 'idle', note: '还没有生成分镜' }
-    : (!slotIds.length && !pool.size) ? (/t2va/i.test(wf) ? { st: 'ok', note: '文生视频，不需要参考素材' } : { st: 'idle', note: '还没有匹配或绑定本段素材' })
-    : missing.length ? { st: 'warn', note: `${missing.length} 项素材缺或失败：${missing.slice(0, 3).map(a => a.name || a.id).join('、')}${missing.length > 3 ? ' 等' : ''}` }
-    : !slotIds.length ? { st: 'warn', note: '素材已就绪，还没放进本段槽位' }
-    : { st: 'ok', note: '素材齐全' }
-  /* 提示词 */
-  const pr = shot ? String(shot.prompt || '').trim() : ''
-  out.prompt = !shot || !pr ? { st: 'idle', note: '还没有提示词' }
-    : shot.prompt_stale ? { st: 'warn', note: '提示词待更新：' + shot.prompt_stale }
-    : shot.prompt_locked ? { st: 'ok', note: '提示词已锁定' }
-    : !String(shot.prompt_cn || '').trim() ? { st: 'warn', note: '有提示词，中文对照还没做' }
-    : { st: 'ok', note: '提示词齐全' }
-  /* 视频 */
-  const st = shot ? String(shot.status || '') : ''
-  out.video = !shot ? { st: 'idle', note: '还没出片' }
-    : st === 'generating' ? { st: 'run', note: '正在生成视频' }
-    : st === 'failed' ? { st: 'bad', note: '视频生成失败' }
-    : p.chosenTakeId ? (shot.video_stale ? { st: 'warn', note: '视频需更新（已采用成片）' } : { st: 'ok', note: '已采用成片' })
-    : st === 'done' ? (shot.video_stale ? { st: 'warn', note: '视频需更新：' + shot.video_stale } : { st: 'ok', note: '已出片' })
-    : shot.video_stale ? { st: 'warn', note: '视频需更新' }
-    : { st: 'idle', note: '还没出片' }
-  /* 交付 */
-  const rv = p.review || 'pending'
-  out.deliver = rv === 'accepted' ? { st: 'ok', note: '已通过' }
-    : rv === 'rework' ? { st: 'bad', note: '需返工，修改后重新出片' }
-    : p.chosenTakeId ? { st: 'warn', note: '成片等你审片' }
-    : { st: 'idle', note: '出片后在这里审片' }
-  return out
-}
-
-function AutoBoard({ curSegments, myShots, assets, setTab, pad2, cur, reload }) {
-  const [only, setOnly] = useState('')
-  const [batchBusy, setBatchBusy] = useState('')
-  const list = curSegments || []
-  const rows = list.map((g, i) => {
-    const shot = (myShots || []).find(s => s.segment_id === g.id) || (myShots || []).find(s => s.id === g.id) || (myShots || [])[i] || null
-    return { seg: g, shot, cells: abCells(g, shot, assets) }
-  })
-  const total = rows.length
-  const doneOf = (k) => rows.filter(r => r.cells[k].st === 'ok').length
-  const jump = (seg, stage) => {
-    if (stage === 'deliver') { setTab('deliver'); return }
-    try { if (seg && seg.id) localStorage.setItem('aistudio_dd_seg', seg.id) } catch (e) {}
-    setTab('director')
-  }
-  const guide = (() => {
-    if (!total) return { tab: 'overview', text: '先去解析剧本生成段落', hint: '在剧本页点「一键解析剧本」' }
-    const c = (k) => rows.filter(r => r.cells[k].st === 'ok').length
-    const badOf = (k) => rows.filter(r => r.cells[k].st === 'warn' || r.cells[k].st === 'bad')
-    if (c('script') < total) return { tab: 'script', text: '去剧本页补齐分段正文', hint: `${total - c('script')} 段还没有正文` }
-    const badAssets = badOf('assets')
-    if (badAssets.length) return { tab: 'assets', text: '去素材补齐/绑定素材', hint: `${badAssets.length} 段素材缺或未绑定` }
-    const idleAssets = rows.filter(r => r.cells.assets.st === 'idle')
-    if (idleAssets.length) return { tab: 'assets', text: '去素材匹配本段素材', hint: `${idleAssets.length} 段还没有素材` }
-    const noP = rows.filter(r => r.cells.prompt.st === 'idle')
-    if (noP.length) return { tab: 'director', text: '去导演台生成提示词', hint: `${noP.length} 段还没有提示词` }
-    const staleP = badOf('prompt')
-    if (staleP.length) return { tab: 'director', text: '去导演台更新待更新提示词', hint: `${staleP.length} 段提示词待更新` }
-    const running = rows.filter(r => r.cells.video.st === 'run')
-    if (running.length) return { tab: 'director', text: '等待本集视频生成完成', hint: `${running.length} 段正在生成` }
-    const noV = rows.filter(r => ['idle', 'bad', 'warn'].includes(r.cells.video.st))
-    if (noV.length) return { tab: 'director', text: '去导演台生成视频', hint: `${noV.length} 段还没有可用成片` }
-    const waitRev = rows.filter(r => r.cells.deliver.st === 'warn')
-    if (waitRev.length) return { tab: 'deliver', text: '去交付审核成片', hint: `${waitRev.length} 段成片等你审片` }
-    const rework = rows.filter(r => r.cells.deliver.st === 'bad')
-    if (rework.length) return { tab: 'deliver', text: '去处理返工段', hint: `${rework.length} 段需返工` }
-    return { tab: 'deliver', text: '全部通过，去串接导出成片', hint: '本集交付已完成，可导出字幕/台账或串接成片' }
-  })()
-  const shown = only ? rows.filter(r => r.cells[only].st !== 'ok') : rows
-  /* 批量：需要生成提示词的段（缺提示词或待更新且未锁定）；可批量出片的段（有提示词、未采用成片、未在生成中） */
-  const needP = rows.filter(r => r.shot && !r.shot.prompt_locked && (r.cells.prompt.st === 'idle' || !!r.shot.prompt_stale)).map(r => r.shot.id)
-  const needV = rows.filter(r => {
-    if (!r.shot) return false
-    if (!String(r.shot.prompt || '').trim()) return false
-    if (r.shot.status === 'generating') return false
-    const p = abParse(r.shot.params)
-    return !p.chosenTakeId || !!r.shot.video_stale
-  }).map(r => r.shot.id)
-  const batchPrompt = async () => {
-    if (batchBusy || !cur || !cur.id) return
-    if (!needP.length) return toast('本集没有需要生成提示词的段')
-    const ok = remOn('billing') ? await uiConfirm(`批量生成提示词：将为 ${needP.length} 段生成英文提示词与中文对照（已锁定或已是最新的段会自动跳过）。\n使用当前写作模型，在线模型会产生接口费用，逐段处理需要等待。确认开始？`, '开始生成') : true
-    if (!ok) return
-    setBatchBusy('p')
-    try {
-      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/prompt-generate`, { shot_ids: needP })
-      toast(r.count ? `已提交批量生成提示词任务（${r.count} 段），可在任务中心查看进度` : (r.note || '没有需要处理的段'))
-      if (reload) reload()
-    } catch (e) { toast('批量生成提示词失败：' + (e.message || e)) }
-    finally { setBatchBusy('') }
-  }
-  const batchVideo = async () => {
-    if (batchBusy || !cur || !cur.id) return
-    if (!needV.length) return toast('本集没有可批量出片的段（需要有提示词且尚未采用成片）')
-    const n = Math.min(12, needV.length)
-    const ok = remOn('billing') ? await uiConfirm(`批量出片：将对 ${n} 段提交视频生成${needV.length > 12 ? '（一次最多 12 段，其余请再次点击）' : '（每段生成 1 条版本）'}。\n沿用各段当前出片口与工作流参数；云端接口会按量计费，本机出片会占用显卡并需要等待。确认开始？`, '开始出片') : true
-    if (!ok) return
-    setBatchBusy('v')
-    try {
-      const r = await post(`/api/scripts/${encodeURIComponent(cur.id)}/batch/video-generate`, { shot_ids: needV.slice(0, 12), force: true })
-      const errs = r.errors || []
-      toast(`已提交 ${r.count} 段出片${r.skipped ? `（跳过 ${r.skipped} 段）` : ''}${errs.length ? `，${errs.length} 段提交失败：${errs[0].error}` : ''}，到「任务中心」看进度`)
-      if (reload) await reload()
-    } catch (e) { toast('批量出片失败：' + (e.message || e)) }
-    finally { setBatchBusy('') }
-  }
-  return (
-    <div className="ab-card">
-      <div className="ab-head">
-        <div className="ab-guide">
-          <span className="ab-guide-dot" />
-          <b>现在该点什么</b>
-          <span className="ab-guide-text">{guide.text}</span>
-          <span className="ab-guide-hint">{guide.hint}</span>
-        </div>
-        <div className="ab-stages">
-          {AB_STAGES.map(x => {
-            const d = doneOf(x.k); const on = only === x.k
-            return (
-              <button key={x.k} className={'ab-stage' + (on ? ' on' : '') + (d === total && total ? ' full' : '')}
-                onClick={() => setOnly(on ? '' : x.k)} title={`点开只看「${x.t}」还没完成的段，再点一次显示全部`}>
-                <span>{x.t}</span><b>{d}/{total}</b>
-              </button>
-            )
-          })}
-          {only && <button className="ab-clear" onClick={() => setOnly('')}>显示全部</button>}
-        </div>
-        <button className="ab-go" onClick={() => setTab(guide.tab)}>{guide.text} →</button>
-      </div>
-      <div className="ab-batch">
-        <span className="ab-batch-lab">批量操作</span>
-        <button className="ab-batch-btn" disabled={batchBusy === 'p' || !needP.length} onClick={batchPrompt} title={needP.length ? `本集 ${needP.length} 段没有提示词或提示词待更新` : '本集提示词已全部就绪'}>{batchBusy === 'p' ? '提交中…' : `批量生成提示词（${needP.length}）`}</button>
-        <button className="ab-batch-btn" disabled={batchBusy === 'v' || !needV.length} onClick={batchVideo} title={needV.length ? `本集 ${needV.length} 段可批量出片（未采用成片，或成片需更新）` : '没有可批量出片的段'}>{batchBusy === 'v' ? '提交中…' : `批量出片（${needV.length}）`}</button>
-        {needV.length > 12 && <span className="ab-batch-tip">出片一次最多 12 段</span>}
-      </div>
-      {shown.length ? (
-        <div className="ab-table">
-          <div className="ab-row ab-th">
-            <div className="ab-c-seg">片段</div>
-            {AB_STAGES.map(x => <div key={x.k} className="ab-c-st">{x.t}</div>)}
-          </div>
-          {shown.map(({ seg, shot, cells }) => (
-            <div key={seg.id} className="ab-row">
-              <button className="ab-c-seg ab-seg-btn" onClick={() => jump(seg)} title="在导演台打开本段">
-                <b>片段 {pad2(seg.idx || 0)}</b><span>{seg.title || (shot && shot.title) || '未命名'}</span>
-              </button>
-              {AB_STAGES.map(x => {
-                const c = cells[x.k]
-                return (
-                  <button key={x.k} className={'ab-c-st ab-cell ab-' + c.st} onClick={() => jump(seg, x.k)}
-                    title={`${x.t}：${AB_ST_TEXT[c.st] || ''} · ${c.note}`}>
-                    <i className="ab-dot" aria-hidden="true" /><span>{c.note}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="ab-empty">{only ? `「${(AB_STAGES.find(x => x.k === only) || {}).t}」全部完成` : '还没有段落，先在剧本页一键解析剧本生成段落'}</div>
-      )}
-    </div>
-  )
 }
 
 /* 交付：优先播已采用成片；旧数据（生成画面留下的静态图）仍兼容显示 */
@@ -952,7 +763,7 @@ function DeliverBoard({ myShots, assets, pad2, exportShots, setTab, cur, reload,
 }
 
 export default function ScriptsTabContent(P) {
-  const { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, list, open, create, createNext, askResplit, resplitting, needContent, project, now,
+  const { askRemove, allShots, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, list, open, create, createNext, askResplit, resplitting, needContent, project, now,
     segments, linkMap, linkConfirmed, linkConfirmedByScript, linkBusy, linkTip, cycleLink, autoLinks, setAllLinks, confirmLinks, refreshLinks, openScriptHistory } = P
 
   const [shotsOpen, setShotsOpen] = useState(false)
@@ -1021,9 +832,9 @@ export default function ScriptsTabContent(P) {
     script: { ok: hasScript, need: '上传 / 编写剧本', key: 'script', name: '剧本', tip: '到「剧本」页上传、新建或编写本集剧本内容' },
     plan: { ok: !!stepInfo.planSaved, need: '创作方案', key: 'plan', name: '创作方案', tip: '到「创作方案」修改任意一项（自动保存）或点「存为新版本」' },
     bible: { ok: !!stepInfo.bibleDone, need: '故事档案', key: 'bible', name: '故事档案', tip: '到「故事档案」添加内容，可点「快速扫描」自动识别人物' },
-    seg: { ok: hasSegments, need: '一键解析剧本（生成段落）', key: 'overview', name: '概览', tip: '在「概览」或「剧本」里点「一键解析剧本」' },
+    seg: { ok: hasSegments, need: '解析剧本（生成段落）', key: 'script', name: '剧本', tip: '到「剧本」页点「一键解析剧本」生成段落' },
     seam: { ok: seamDone, need: '镜头衔接（确认衔接）', key: 'links', name: '镜头衔接', tip: '到「镜头衔接」确认本集各段衔接方式' },
-    shots: { ok: hasShots, need: '生成分镜', key: 'overview', name: '概览', tip: '一键解析剧本后会自动生成分镜' },
+    shots: { ok: hasShots, need: '生成分镜', key: 'script', name: '剧本', tip: '到「剧本」页点「一键解析剧本」后会自动生成分镜' },
     assets: { ok: assetsDone, need: '素材', key: 'assets', name: '素材', tip: '到「素材」提取/添加素材，或点「进入导演台按段生成 →」标记完成' },
     prompts: { ok: promptsDone, need: '导演台（生成提示词）', key: 'director', name: '导演台', tip: '到「导演台」为本集全部分镜生成或填写提示词' },
     team: { ok: !!stepInfo.teamDone, need: '项目分工', key: 'team', name: '项目分工', tip: '到「项目分工」创建并派单至少一个任务' },
@@ -1056,48 +867,9 @@ export default function ScriptsTabContent(P) {
   const renderTab = () => {
     if (tab === 'overview') {
       return (
-        <div className="scr-tabpane">
-          <div className="scr-flow">
-            {flowSteps.map((s, i) => (
-              <div key={s.k} className={'scr-step' + (s.ok ? ' ok' : '') + (s.cur ? ' cur' : '')}>
-                <span className="scr-step-no">{s.ok ? '✓' : i + 1}</span>
-                <span>{s.t}</span>
-              </div>
-            ))}
-          </div>
-          {list.length > 0 && (
-            <div className="scr-epseams" title="各集镜头衔接确认状态（点击切换当前集）">
-              <span className="scr-epseams-lb">分集衔接</span>
-              {list.map((sc, i) => {
-                const n = (segments || []).filter(g => g.script_id === sc.id).length
-                const ok = !!(linkConfirmedByScript && linkConfirmedByScript[sc.id])
-                const st = n > 1 ? (ok ? ' ok' : ' pend') : (n === 1 ? ' solo' : ' idle')
-                const lb = n > 1 ? (ok ? '✓ 已确认' : '待确认') : (n === 1 ? '无需衔接' : '未分段')
-                return (
-                  <button key={sc.id} type="button" className={'scr-epseam' + st + (cur && cur.id === sc.id ? ' cur' : '')} onClick={() => { if (open && (!cur || sc.id !== cur.id)) open(sc) }} title={'第' + (i + 1) + '集 · ' + (sc.title || '') + ' · ' + (n ? n + ' 段' : '未分段') + ' · ' + lb + '（点击切换当前集）'}>
-                    <b>第{i + 1}集</b><em>{n ? n + ' 段' : '未分段'}</em><i>{lb}</i>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          <div className="scr-stat-grid">
-            <div className="scr-stat"><b>{chars}</b><span>剧本字数</span></div>
-            <div className="scr-stat"><b>{myShots.length}</b><span>分镜镜头</span></div>
-            <div className="scr-stat"><b>{doneShots}/{myShots.length}</b><span>已出成片</span></div>
-            <div className="scr-stat"><b>{assets.length}</b><span>项目素材</span></div>
-          </div>
-          <AutoBoard curSegments={curSegments} myShots={myShots} assets={assets} setTab={setTab} pad2={pad2} cur={cur} reload={loadProjectData} />
-          <div className="scr-quick">
-            <button className="sbx-btn" onClick={() => setTab('script')}>编辑剧本</button>
-            <button className="sbx-btn" onClick={() => create && create()}>＋ 新建剧本</button>
-            <button className="sbx-btn" onClick={() => fileRef.current && fileRef.current.click()} disabled={uploading}>⤒ 上传新剧本</button>
-            <button className="sbx-btn primary" onClick={toStoryboard} disabled={busy || !content.trim()}>{busy ? '解析中…' : (curSegments.length ? '重新解析剧本 →' : '一键解析剧本 →')}</button>
-            {curSegments.length > 0 && <button className="sbx-btn" onClick={() => setTab('links')}>镜头衔接 →</button>}
-            {seamDone && <button className="sbx-btn" onClick={() => setTab('director')}>进入导演台 →</button>}
-            {curSegments.length > 0 && <SegmentArchives cur={cur} pid={pid} reload={loadProjectData} />}
-          </div>
-        </div>
+        <StudioOverview pid={pid} project={project} cur={cur} list={list || []} myShots={myShots} allShots={allShots}
+          segments={segments} assets={assets} chars={chars} content={content} title={title} flowSteps={flowSteps}
+          linkConfirmedByScript={linkConfirmedByScript} doneShots={doneShots} pad2={pad2} />
       )
     }
     if (tab === 'script') {
@@ -1121,10 +893,12 @@ export default function ScriptsTabContent(P) {
             placeholder="在这里写本集剧本内容…" />
           <div className="editor-bar">
             <button className="btn" onClick={() => save()}>保存第{epNo}集</button>
+            <button className="btn accent" onClick={toStoryboard} disabled={busy || !String(content || '').trim()} title="按剧本正文分段落（每段自动对应一个基础镜头），解析后可到「镜头衔接」「导演台」继续">{busy ? '解析中…' : (curSegments.length ? '重新解析剧本' : '一键解析剧本')}</button>
             <button className="btn" onClick={() => openScriptHistory && openScriptHistory()} title="查看/恢复本集剧本的历史版本">历史版本</button>
             <button className="btn accent" disabled={toCvBusy} onClick={() => { if (!needContent('发送到画布')) return; toCanvas() }}>{toCvBusy ? '导入中…' : (hasCanvas ? '✦ 更新到画布' : '✦ 发送到画布')}</button>
             <button className="btn" onClick={() => createNext && createNext()}>＋ 添加下一集</button>
             <button className="btn danger" onClick={() => askRemove(cur)}>删除</button>
+            {curSegments.length > 0 && <SegmentArchives cur={cur} pid={pid} reload={loadProjectData} />}
             <span className="hint">{msg}{msg ? ' · ' : ''}{chars} 字</span>
           </div>
           {myShots.length > 0 && (
