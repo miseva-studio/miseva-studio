@@ -747,7 +747,13 @@ async def _tool_web_search(ctx, args):
     if len(q) < 2:
         return _err("请提供搜索关键词 query（至少 2 个字）")
     try:
-        items = await _bing_rss(q, 5)
+        from . import web_search as _ws
+        _wcfg = _ws.get_settings()
+        _wprov = _wcfg.get("provider") or "bing"
+        if _wprov == "bing" or (not _wcfg.get("api_key_set") and _wprov in ("tavily", "bocha", "serper")):
+            items = await _bing_rss(q, 5)
+        else:
+            items = await _ws.search(q, 5)
     except Exception as e:
         return _err("联网搜索失败：" + str(e)[:100])
     if not items:

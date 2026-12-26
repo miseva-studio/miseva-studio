@@ -16,6 +16,7 @@ import ApiConfigApp from '../components/ApiConfigApp.jsx'
 import ServicesRegistry from '../components/ServicesRegistry.jsx'
 import BudgetPanel from '../components/BudgetPanel.jsx'
 import MaintenancePanel from '../components/MaintenancePanel.jsx'
+import WebSearchPanel from '../components/WebSearchPanel.jsx'
 import useApiConfig from '../hooks/useApiConfig.js'
 
 const NAV = [
@@ -39,6 +40,7 @@ const NAV = [
   ['app', '13', '应用与更新'],
   ['budget', '14', '预算与费用'],
   ['maintenance', '15', '备份 · 回滚 · 清理'],
+  ['websearch', '16', '联网搜索'],
 ]
 
 const PAGE_META = {
@@ -54,6 +56,7 @@ const PAGE_META = {
   app: ['13', '应用与更新', '应用名称、版本、更新清单'],
   budget: ['14', '预算与费用', '本地估算台账 · 月/日预算上限 · 云端提交闸门'],
   maintenance: ['15', '备份 · 回滚 · 清理', '数据自动备份与恢复 · 升级前快照一键回滚 · 存储空间清理'],
+  websearch: ['16', '联网搜索', '搜索引擎配置（必应 RSS / Tavily / 博查 / Serper / SearXNG / 自定义）· SSRF 防护'],
   rules: ['07', '内置写作与优化规则', '内置规则全文：搜索 / 分类 / 展开查看 / 复制 / 编辑'],
   presets: ['08', '预设库', '画风与内容模板 · 写法配方库 · 自定义预设与导入'],
   checks: ['09', '检查规则', '机检条目：查看 / 修改 / 新增 / 删除'],
@@ -135,6 +138,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'app' && <ApiConfigApp {...{ app, msg, setUpd, upd }} />}
         {sub === 'budget' && <BudgetPanel />}
         {sub === 'maintenance' && <MaintenancePanel />}
+        {sub === 'websearch' && <WebSearchPanel />}
       </section>
     </div>
   )

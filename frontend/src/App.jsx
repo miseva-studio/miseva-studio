@@ -25,6 +25,7 @@ import Knowledge from './pages/Knowledge.jsx'
 import Skills from './pages/Skills.jsx'
 import Workflows from './pages/Workflows.jsx'
 import Tools from './pages/Tools.jsx'
+import MV from './pages/MV.jsx'
 import './navGroups.css'
 
 function useRoute() {
@@ -467,6 +468,7 @@ export default function App() {
               {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
               {link('images', '图片工坊', '🖼')}
               {link('video', '视频工坊', '▶')}
+              {link('mv', 'MV 工作室', '🎵', <span className="badge new">NEW</span>)}
               {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
             </div>
           </div>
@@ -594,6 +596,7 @@ export default function App() {
           {view === 'chat' && <Chat {...ctx} />}
           {view === 'images' && <Images {...ctx} />}
           {view === 'video' && <Video {...ctx} />}
+          {view === 'mv' && <MV {...ctx} />}
           {view === 'scripts' && <Scripts {...ctx} />}
           {view === 'storyboard' && <Storyboard {...ctx} />}
           {view === 'canvas' && <Canvas {...ctx} />}

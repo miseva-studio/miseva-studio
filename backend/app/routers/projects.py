@@ -27,6 +27,7 @@ def get_settings():
         "backup_llm": db.get_setting("backup_llm", {}),
         "video": db.get_setting("video", {}),
         "qwen4": db.get_setting("qwen4", {}),
+        "active_asr": db.get_setting("active_asr", {}),
         "rules": _rules(),
         "rule_catalog": _rule_catalog(),
         "agent_notice": db.get_setting("agent_notice", {}),
@@ -35,7 +36,7 @@ def get_settings():
 
 @router.post("/api/settings/{key}")
 async def set_settings(key: str, req: Request):
-    if key not in ("app", "active_llm", "active_image", "active_video", "comfyui", "network", "purposes", "backup_llm", "rules", "video", "qwen4"):
+    if key not in ("app", "active_llm", "active_image", "active_video", "comfyui", "network", "purposes", "backup_llm", "rules", "video", "qwen4", "active_asr"):
         raise HTTPException(400, "bad key")
     if key == "app":
         raise HTTPException(403, "应用信息由镜像固定，不允许修改")

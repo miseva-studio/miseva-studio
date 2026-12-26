@@ -46,6 +46,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [ttsWfs, setTtsWfs] = useState([])
   const [ttsWf, setTtsWf] = useState('')
   const [genBusy, setGenBusy] = useState('')
+  const [soundBusy, setSoundBusy] = useState('')
   const [mixOpen, setMixOpen] = useState(false)
   const [mix, setMix] = useState({ only_accepted: false, keep_original: true, embed_subtitles: true, subtitle_export: 'soft', keep_resolution: false, orig_volume: '0.35', voice_volume: '1', music_volume: '0.35', ambience_volume: '0.5' })
   const [subPresets, setSubPresets] = useState([])
@@ -115,6 +116,27 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     }
   }
   const refresh = async () => { await loadOverview(false); if (selId) await loadShot(selId) }
+  const doTranscribe = async () => {
+    if (!view || soundBusy) return
+    setSoundBusy('asr')
+    try {
+      const r = await post(`/api/shots/${enc(view.shot_id)}/post/transcribe`, { source: 'take', language: '' })
+      await refresh()
+      toast(`语音转写字幕完成：${r.count || 0} 条（${r.provider || ''} · ${r.model || ''}）`)
+    } catch (e) { toast('语音转写失败：' + (e.message || e)) }
+    setSoundBusy('')
+  }
+  const doDeriveSound = async () => {
+    if (!view || soundBusy) return
+    setSoundBusy('derive')
+    try {
+      const r = await post(`/api/shots/${enc(view.shot_id)}/post/derive-sound`, {})
+      await refresh()
+      const parts = [r.applied_music ? '配乐' : '', r.applied_ambience ? '环境音' : ''].filter(Boolean)
+      toast(parts.length ? '已从提示词推导并填入：' + parts.join('、') : '提示词里没有找到配乐 / 环境音描述')
+    } catch (e) { toast('推导失败：' + (e.message || e)) }
+    setSoundBusy('')
+  }
 
   useEffect(() => { setOv(null); setView(null); setSelId(''); setSel([]); setFilter('all'); setSubStyle(null); loadOverview(true) }, [pid, sid])
   useEffect(() => {
@@ -659,6 +681,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
             {SUB_MODES.map(([k, lb]) => <button key={k} className={'po-chip' + (mode === k ? ' on' : '')} disabled={!!busy} onClick={() => setSubMode(k)}>{lb}</button>)}
           </div>
           <span className="po-hint">当前生效 {view.subtitle.count} 条 · 本段时长 {view.duration || '—'}s</span>
+          <button className="po-btn sm" disabled={!!soundBusy || !!busy} onClick={doTranscribe} title="用本段已采用成片的音轨调用语音转文字接口（需先配置 OpenAI 兼容 ASR 接口），自动写入本段自定义字幕（时间轴按成片时长缩放）">{soundBusy === 'asr' ? '转写中…' : '语音转写字幕（ASR）'}</button>
         </div>
         {mode === 'off' && <div className="po-empty">本段已设为「不加字幕」：整集 SRT 导出时会跳过本段。</div>}
         {mode === 'auto' && (
@@ -754,6 +777,10 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
 
   const renderMedia = () => (
     <>
+      <div className="po-row">
+        <button className="po-btn sm" disabled={!!soundBusy || !!busy} onClick={doDeriveSound} title="从本段提示词里的 non_diegetic_music / overall_soundscape（或中文关键词）推导配乐与环境音并填入本段设置；已有自定义提示词的段不会被覆盖">{soundBusy === 'derive' ? '推导中…' : '从提示词推导配乐 / 环境音'}</button>
+        <span className="po-hint">自动读提示词的配乐 / 环境音描述，填入本段「自定义」；已有自定义提示词不覆盖。</span>
+      </div>
       {renderMediaCard('music')}
       {renderMediaCard('ambience')}
       <div className="po-card">
