@@ -227,12 +227,13 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
   const runImageInto = async (target, g) => {
     if (jobs[target.id] && jobs[target.id].state === 'running') { flashTip('该节点已有任务在进行中'); return }
     const prompt = String(g.prompt || '').trim()
-    const fullPrompt = composePrompt(g, prompt)
-    const upImgs = edges.filter(e => e.to === target.id).map(e => nodes.find(n => n.id === e.from)).filter(n => n && n.type === 'image' && n.url)
+    /* 连线生效：上游文本 / 主体名拼进提示词，上游图片 / 角色节点作为参考图（先看旧节点自身参考） */
+    const inp = getInputs(target.id)
+    const fullPrompt = composePrompt(g, prompt || inp.prompt)
     const refs = []
     if (target.url) refs.push(target.url)
-    upImgs.slice(-2).forEach(u => { if (!refs.includes(u.url)) refs.push(u.url) })
-    if (!prompt && !refs.length) { flashTip('请输入提示词，或连接一张参考图'); return }
+    inp.imgs.slice(-2).forEach(u => { if (u.url && !refs.includes(u.url)) refs.push(u.url) })
+    if (!fullPrompt && !refs.length) { flashTip('请输入提示词，或连接文本 / 图片 / 角色节点'); return }
     const label = g.label || '图片生成'
     const count = Math.max(1, Math.min(4, Number(g.count || 1)))
     const isEmpty = !target.url
@@ -640,7 +641,21 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
     try {
       let projectId = pid
       if (!projectId && ensureProject) projectId = await ensureProject()
-      const r = await post('/api/shots/' + n.shotId + '/generate', {})
+      /* 连线生效：上游图片 / 角色节点 → 参考图；上游文本 / 角色名 → 拼进本镜提示词 */
+      const inp = getInputs(n.id)
+      const body = {}
+      const extra = String(inp.prompt || '').trim()
+      if (extra) body.prompt = [String(n.prompt || n.description || '').trim(), extra].filter(Boolean).join('，')
+      const refImgs = (inp.imgs || []).slice(0, 3)
+      if (refImgs.length) {
+        const durls = []
+        for (const im of refImgs) {
+          try { const u = im.url || im.thumb; if (u) durls.push(await toDataURL(u)) } catch (e) {}
+        }
+        if (durls.length) body.images = durls
+      }
+      if (extra || body.images) flashTip('已提交分镜出图任务（连线引用：' + [extra ? '连线提示词' : '', body.images ? body.images.length + ' 张参考图' : ''].filter(Boolean).join(' + ') + '），生成中…')
+      const r = await post('/api/shots/' + n.shotId + '/generate', body)
       const tid = r.task_id
       for (let i = 0; i < 180; i++) {
         await new Promise(ok => setTimeout(ok, 1500))

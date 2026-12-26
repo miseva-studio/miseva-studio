@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
 import { Arrow, OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { get, post, streamChat } from '../api.js'
-import { cvRename } from '../canvasStore.js'
+import { cvOpen, cvRename } from '../canvasStore.js'
 import CanvasMaskModal from './CanvasMaskModal.jsx'
 import CanvasVersionsModal from './CanvasVersionsModal.jsx'
 import CanvasCompareModal from './CanvasCompareModal.jsx'
@@ -15,6 +15,7 @@ import CanvasDirector3D, { defaultD3Scene } from './CanvasDirector3D.jsx'
 import CanvasNewFx from './CanvasNewFx.jsx'
 import { TOOL_PRESETS, MARKETING_PRESETS } from '../hooks/useCanvasGen.js'
 import { PRESET_LIST, MORE_TOOLS } from '../canvasTools.js'
+import '../canvasProjectTree.css'
 
 /* 左侧工具栏矢量图标（对齐即梦：线性 19px 图标） */
 const RailSvg = ({ k }) => {
@@ -200,9 +201,28 @@ export default function CanvasEditor(P) {
     if (!selNodeObj) setMenu('')
   }, [nodes, selNodeObj])
 
-  const tagMap = { text: '文本', image: '图片', video: '视频', audio: '音频', subject: '主体', script: '剧本', shot: '分镜', director3d: '3D导演台' }
-  const tagIcon = { text: 'T', image: '▧', video: '▶', audio: '♪', subject: '◎', script: '✎', shot: '▤', director3d: '◈' }
+  const tagMap = { text: '文本', image: '图片', video: '视频', audio: '音频', subject: '主体', script: '剧本', shot: '分镜', director3d: '3D导演台', folder: '目录', projectref: '项目引用' }
+  const tagIcon = { text: 'T', image: '▧', video: '▶', audio: '♪', subject: '◎', script: '✎', shot: '▤', director3d: '◈', folder: '▣', projectref: '❐' }
   const nodeBody = (n) => {
+    if (n.type === 'folder') return (
+      <div className="cxe-folder">
+        <span className="cxe-folder-ic">{n.folderKind === 'project' ? '🗂' : '🎬'}</span>
+        <div className="cxe-folder-meta">
+          <div className="cxe-folder-kind">{n.folderKind === 'project' ? '项目目录' : '分集目录'}</div>
+          <div className="cxe-folder-desc">{n.desc || ''}</div>
+          <div className="cxe-folder-tip">双击或点「打开」进入下一层</div>
+        </div>
+        <button className="cxe-folder-open" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); if (n.target) cvOpen(n.target) }}>打开 →</button>
+      </div>
+    )
+    if (n.type === 'projectref') return (
+      <div className="cxe-pref">
+        <div className="cxe-pref-tag">项目引用</div>
+        <div className="cxe-pref-name">{n.name || '项目'}</div>
+        <div className="cxe-pref-desc">{n.desc || ''}</div>
+        <div className="cxe-pref-note">只读引用 · 不可再进入（点右侧各集目录进入该集画布）</div>
+      </div>
+    )
     if (n.type === 'subject') return (
       <div className="cxe-subj">
         <div className="cxe-subj-nrow">
@@ -406,6 +426,18 @@ export default function CanvasEditor(P) {
     flashTip('裁剪完成，已生成新节点')
   }
 
+  /* 项目层级面包屑：项目画布 › 项目内容 › 单集画布（由「发送项目到画布」生成的三层画布） */
+  const crumbs = (() => {
+    const m = /^cv_(root|tree|ep)_/.exec(String(active.id || ''))
+    if (!m) return null
+    const kind = m[1]
+    const p = active.project_id || ''
+    const items = []
+    if (p) items.push({ lb: '项目画布', goto: 'cv_root_' + p, cur: kind === 'root' })
+    if (p) items.push({ lb: '项目内容', goto: 'cv_tree_' + p, cur: kind === 'tree' })
+    if (kind === 'ep') items.push({ lb: String(active.title || '单集画布').replace(/\s*·\s*画布$/, ''), goto: '', cur: true })
+    return items
+  })()
   return (
     <div className="page cxe">
       <input ref={uploadRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onUploadNode(e.target.files); e.target.value = '' }} />
@@ -413,6 +445,16 @@ export default function CanvasEditor(P) {
         <div className="cxe-topi-l">
           <button className="cxe-topi-back" title="返回画布首页" onClick={goHome}>←</button>
           <img className="cxe-topi-logo" src="/favicon.svg" alt="" draggable="false" onClick={goHome} />
+          {crumbs && crumbs.length > 0 && (
+            <div className="cxe-crumbs">
+              {crumbs.map((it, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && <span className="cxe-crumb-sep">›</span>}
+                  {it.cur ? <span className="cxe-crumb cur" title="当前画布">{it.lb}</span> : <button className="cxe-crumb" title="切换到该层画布" onClick={() => cvOpen(it.goto)}>{it.lb}</button>}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
           <div className="cxe-topi-tw" onMouseLeave={() => setTitleMenu(false)}>
             <input className="cxe-topi-title" value={active.title}
               onChange={e => {
@@ -554,6 +596,7 @@ export default function CanvasEditor(P) {
               <React.Fragment key={n.id}>
                 <div data-id={n.id} className={'cxe-node cxe-n-' + n.type + (selected ? ' sel' : '') + (sel.length > 1 && selected ? ' msel' : '') + (n.locked ? ' locked' : '')}
                   style={{ left: n.x, top: n.y, background: n.bg || undefined }} onMouseDown={(e) => onNodeMouseDown(e, n)}
+                  onDoubleClick={e => { if (n.type === 'folder' && n.target) { e.stopPropagation(); cvOpen(n.target) } }}
                   onMouseEnter={() => keepHover(n.id)} onMouseLeave={leaveHover}
                   onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}>
                   {n.locked && <div className="cxe-lockdot" title="已锁定" />}
@@ -574,7 +617,7 @@ export default function CanvasEditor(P) {
                         <button className="cxe-node-edit" title="重命名节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setNameEdit(n.id) }}>✎</button>
                       </>
                     )}
-                    <button className="cxe-node-add" title="添加相连节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAddMenu({ nodeId: n.id, side: 'after' }) }}>＋</button>
+                    {(n.type !== 'folder' && n.type !== 'projectref') && <button className="cxe-node-add" title="添加相连节点" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setAddMenu({ nodeId: n.id, side: 'after' }) }}>＋</button>}
                   </div>
                   {nodeBody(n)}
                   {job && (
@@ -695,8 +738,9 @@ export default function CanvasEditor(P) {
                         {n.type === 'director3d' && <button className="cxe-sb main2" title="打开 3D 导演台" onClick={() => setDirector3d(n.id)}>◈ 进入导演台</button>}
                         {n.type === 'shot' && <button className="cxe-sb" title="用镜头首帧生成视频" onClick={() => runMediaGen(n, 'video')}>🎬 视频</button>}
                         {n.type === 'shot' && <button className="cxe-sb" title="打开分镜台" onClick={() => { location.hash = '#/storyboard' }}>↗ 分镜台</button>}
-                        <button className="cxe-sb ic" title="复制节点" onClick={() => cloneNode(n)}>⧉</button>
-                        <button className="cxe-sb ic danger" title="删除节点" onClick={() => delNode(n.id)}>✕</button>
+                        {n.type === 'folder' && <button className="cxe-sb main2" title="进入这个目录画布" onClick={() => { if (n.target) cvOpen(n.target) }}>打开目录 →</button>}
+                        {(n.type !== 'folder' && n.type !== 'projectref') && <button className="cxe-sb ic" title="复制节点" onClick={() => cloneNode(n)}>⧉</button>}
+                        {(n.type !== 'folder' && n.type !== 'projectref') && <button className="cxe-sb ic danger" title="删除节点" onClick={() => delNode(n.id)}>✕</button>}
                       </>
                     )}
                   </div>
@@ -762,6 +806,7 @@ export default function CanvasEditor(P) {
                     <div className="cxe-ncm-sep" />
                   </>
                 )}
+                {n.type === 'folder' && item('▶', '打开目录画布', () => { if (n.target) cvOpen(n.target) })}
                 {item('⊕', '在左侧添加相连节点', () => setAddMenu({ nodeId: n.id, side: 'before' }))}
                 {item('⊕', '在右侧添加相连节点', () => setAddMenu({ nodeId: n.id, side: 'after' }))}
                 <div className="cxe-ncm-sep" />
@@ -773,7 +818,7 @@ export default function CanvasEditor(P) {
                 {item('⬆', '置顶', () => { setSel([n.id]); layerSelected(true) })}
                 {item('⬇', '置底', () => { setSel([n.id]); layerSelected(false) })}
                 <div className="cxe-ncm-sep" />
-                {item('✕', '删除节点', () => delNode(n.id), { danger: true, kbd: 'Del' })}
+                {(n.type !== 'folder' && n.type !== 'projectref') && item('✕', '删除节点', () => delNode(n.id), { danger: true, kbd: 'Del' })}
               </div>
             )
           })()}

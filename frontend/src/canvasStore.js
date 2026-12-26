@@ -34,7 +34,7 @@ function _queueRemote(id, nodes, edges) {
     try {
       await req('/api/canvases/' + encodeURIComponent(id), {
         method: 'PUT',
-        body: JSON.stringify({ title: meta.title || '未命名画布', project_id: meta.project_id || '', nodes: p.nodes, edges: p.edges }),
+        body: JSON.stringify({ title: meta.title || '未命名画布', project_id: meta.project_id || '', source_type: meta.sourceType || '', source_id: meta.sourceId || '', nodes: p.nodes, edges: p.edges }),
       })
     } catch (e) {}
   }, 700)
@@ -98,6 +98,26 @@ export function cvOpen(id) {
   location.hash = '#/canvas?open=' + encodeURIComponent(id)
 }
 
+/* 项目层级画布 id（固定 id，便于目录节点互相引用） */
+export const cvRootId = (pid) => 'cv_root_' + pid          // 项目画布：项目目录 + 旁白/大纲/人物简介
+export const cvTreeId = (pid) => 'cv_tree_' + pid          // 项目内容：项目引用 + 全部集数目录
+export const cvEpId = (scriptId) => 'cv_ep_' + scriptId    // 单集画布：即梦式引用图
+
+/* 确保本地画布列表里有该画布记录（标题 / 来源 / 所属项目），已存在则更新元信息 */
+export function cvEnsure(id, title, sourceType, sourceId, projectId) {
+  const list = _readList()
+  const i = list.findIndex(c => c.id === id)
+  if (i >= 0) {
+    const n = [...list]
+    n[i] = { ...n[i], title: title || n[i].title, at: Date.now(), sourceType: sourceType || n[i].sourceType || '', sourceId: sourceId || n[i].sourceId || '', project_id: projectId || n[i].project_id || '' }
+    cvSaveList(n)
+    return n[i]
+  }
+  const rec = { id, title: title || '未命名画布', at: Date.now(), sourceType: sourceType || '', sourceId: sourceId || '', project_id: projectId || '' }
+  cvSaveList([rec, ...list])
+  return rec
+}
+
 function _fromServerList(list) {
   return (list || []).map(c => ({
     id: c.id, title: c.title || '未命名画布', at: (c.updated_at || c.created_at || 0) * 1000,
@@ -115,17 +135,20 @@ export async function cvSyncFromServer() {
     // fix-20261221: 不再自动删除服务端上的空画布（旧逻辑每进一次画布页就把 nodes_count=0 的画布 DEL 掉，无提示）
     const merged = _fromServerList(list.filter(c => !(c && c.nodes_count === 0)))
     const sids = new Set(merged.map(c => c.id))
+    const localAll = _readList()
     try {
-      _readList().forEach(c => {
-        if (!sids.has(c.id)) {
-          localStorage.removeItem('aistudio_canvas_nodes_' + c.id)
-          localStorage.removeItem('aistudio_canvas_edges_' + c.id)
-          localStorage.removeItem('aistudio_canvas_at_' + c.id)
-        }
+      localAll.forEach(c => {
+        if (sids.has(c.id)) return
+        /* 本地刚创建、还没同步到服务端（待同步）或刚保存过的画布：不能当成「服务端已删除」而丢掉 */
+        if (_pending[c.id] || (Date.now() - _localAt(c.id) < 60000)) return
+        localStorage.removeItem('aistudio_canvas_nodes_' + c.id)
+        localStorage.removeItem('aistudio_canvas_edges_' + c.id)
+        localStorage.removeItem('aistudio_canvas_at_' + c.id)
       })
     } catch (e) {}
-    cvSaveList(merged)
-    return merged
+    const keepLocal = localAll.filter(c => !sids.has(c.id) && (_pending[c.id] || (Date.now() - _localAt(c.id) < 60000)))
+    cvSaveList([...keepLocal, ...merged])
+    return [...keepLocal, ...merged]
   } catch (e) {
     return _readList()
   }
@@ -153,6 +176,9 @@ export async function cvFetchOne(id) {
       const n = [...list]
       n[i] = { ...n[i], title: r.title || n[i].title, at: serverAt || n[i].at, updatedAt: r.updated_at || 0, sourceType: r.source_type || n[i].sourceType || '', sourceId: r.source_id || n[i].sourceId || '', project_id: r.project_id || n[i].project_id || '' }
       cvSaveList(n)
+    } else {
+      /* 本地没有该画布记录（例如硬件清缓存后直接打开链接）：补一条完整元信息，便于面包屑 / 来源识别 */
+      cvSaveList([{ id, title: r.title || '未命名画布', at: serverAt || Date.now(), updatedAt: r.updated_at || 0, sourceType: r.source_type || '', sourceId: r.source_id || '', project_id: r.project_id || '' }, ...list])
     }
     return r
   } catch (e) { return null }

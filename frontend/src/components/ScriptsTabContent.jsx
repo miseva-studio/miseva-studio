@@ -895,7 +895,6 @@ export default function ScriptsTabContent(P) {
             <button className="btn" onClick={() => save()}>保存第{epNo}集</button>
             <button className="btn accent" onClick={toStoryboard} disabled={busy || !String(content || '').trim()} title="按剧本正文分段落（每段自动对应一个基础镜头），解析后可到「镜头衔接」「导演台」继续">{busy ? '解析中…' : (curSegments.length ? '重新解析剧本' : '一键解析剧本')}</button>
             <button className="btn" onClick={() => openScriptHistory && openScriptHistory()} title="查看/恢复本集剧本的历史版本">历史版本</button>
-            <button className="btn accent" disabled={toCvBusy} onClick={() => { if (!needContent('发送到画布')) return; toCanvas() }}>{toCvBusy ? '导入中…' : (hasCanvas ? '✦ 更新到画布' : '✦ 发送到画布')}</button>
             <button className="btn" onClick={() => createNext && createNext()}>＋ 添加下一集</button>
             <button className="btn danger" onClick={() => askRemove(cur)}>删除</button>
             {curSegments.length > 0 && <SegmentArchives cur={cur} pid={pid} reload={loadProjectData} />}

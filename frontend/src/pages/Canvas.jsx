@@ -76,7 +76,7 @@ export default function Canvas({ settings, pid, ensureProject, query }) {
       let l2 = []
       try { const l = JSON.parse(localStorage.getItem('aistudio_canvases') || '[]'); l2 = Array.isArray(l) ? l : [] } catch (e) {}
       setCanvases(l2)
-      setActive(l2.find(x => x.id === openId) || { id: openId, title: r.title || '未命名画布', at: Date.now() })
+      setActive(l2.find(x => x.id === openId) || { id: openId, title: r.title || '未命名画布', at: Date.now(), project_id: r.project_id || '', sourceType: r.source_type || '', sourceId: r.source_id || '' })
     }).catch(() => {})
   }, [query])
 

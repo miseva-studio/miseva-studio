@@ -1,6 +1,6 @@
 import React from 'react'
 
-export default function StoryboardPanel({ shots, sbScript, setSbScript, scripts, epLabel, parseAssets, sendScriptsToCanvas, setMode, assetMap, genShot }) {
+export default function StoryboardPanel({ shots, sbScript, setSbScript, scripts, epLabel, parseAssets, openCanvas, setMode, assetMap, genShot }) {
     const list = shots.filter(s => !sbScript || s.script_id === sbScript)
     return (
       <>
@@ -15,7 +15,7 @@ export default function StoryboardPanel({ shots, sbScript, setSbScript, scripts,
               {scripts.map((s, i) => <option key={s.id} value={s.id}>{epLabel(i, s)}</option>)}
             </select>
             <button className="psys-ghost-btn" onClick={parseAssets}>解析剧本资产 →</button>
-            <button className="psys-parse-btn" onClick={sendScriptsToCanvas}>发送到画布 →</button>
+            <button className="psys-parse-btn" onClick={openCanvas} title="在画布里编辑：把整个项目发到画布（剧本 → 分镜，素材 / 角色 → 分镜引用连线）并打开项目画布">在画布里编辑 →</button>
           </div>
         </div>
         {!list.length ? (

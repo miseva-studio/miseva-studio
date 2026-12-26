@@ -27,7 +27,7 @@ export default function ProjectRail(P) {
         <div className="psys-rail-sp" />
         <button className="psys-rail-btn" title="交付中心（交付体检 / 开工门禁 / 时间线 / 剪辑导出）" onClick={() => { if (P.onDelivery) P.onDelivery() }}>▣</button>
         <button className="psys-rail-btn psys-rail-studio" title="打开短剧工作室（上传/解析/剧本医生/分镜视频）" onClick={() => { location.hash = '#/scripts' }}><Icon d={ICONS.studio} /></button>
-        <button className="psys-rail-btn" title="在画布中打开项目" onClick={openCanvas}><Icon d={ICONS.canvas} /></button>
+        <button className="psys-rail-btn" title="在画布里编辑项目（没发过画布会自动把整个项目发送到画布）" onClick={openCanvas}><Icon d={ICONS.canvas} /></button>
       </nav>
   )
 }

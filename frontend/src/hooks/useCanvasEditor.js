@@ -120,6 +120,8 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     if (n.type === 'video') return { w: 380, h: 280 }
     if (n.type === 'audio') return { w: 360, h: 120 }
     if (n.type === 'director3d') return { w: 320, h: 300 }
+    if (n.type === 'folder') return { w: 390, h: 200 }
+    if (n.type === 'projectref') return { w: 360, h: 210 }
     return { w: 330, h: 110 }
   }
   const getInputs = (nodeId) => {
@@ -127,10 +129,13 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     const texts = ins.filter(n => n.type === 'text').map(n => (n.text || '').trim()).filter(Boolean)
     const imgs = ins.filter(n => n.type === 'image' && n.url)
     const subs = ins.filter(n => n.type === 'subject')
+    /* 主体（角色）节点自带形象图：作为参考图一并传入，连线即生效 */
+    const subImgs = subs.filter(s => s.thumb || s.url).map(s => ({ id: s.id, url: s.thumb || s.url, name: s.name || '主体', type: 'subject' }))
     const names = subs.map(s => s.name ? '@' + s.name : '').filter(Boolean)
     const prompt = [...texts, ...names].join('，')
-    const refNode = imgs[imgs.length - 1] || null
-    return { prompt, refNode, imgs, subs, texts, count: ins.length }
+    const allImgs = [...imgs, ...subImgs]
+    const refNode = allImgs[allImgs.length - 1] || null
+    return { prompt, refNode, imgs: allImgs, subs, texts, count: ins.length }
   }
   const impShot = (sh, x, y) => ({
     id: 'nh_' + sh.id, type: 'shot', x: Math.round(x), y: Math.round(y),
@@ -434,6 +439,7 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   }
   const delNode = (id) => {
     const n = nodes.find(x => x.id === id)
+    if (n && (n.type === 'folder' || n.type === 'projectref')) { flashTip('目录 / 项目引用节点由「发送项目到画布」生成，不能删除'); return }
     setNodes(ns => ns.filter(x => x.id !== id))
     setEdges(es => es.filter(e => e.from !== id && e.to !== id))
     setSel(prev => prev.filter(x => x !== id))
@@ -677,7 +683,9 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   }
   const deleteSelected = () => {
     if (!sel.length) return
-    const ids = new Set(sel)
+    const locked = new Set(nodes.filter(x => x && (x.type === 'folder' || x.type === 'projectref')).map(x => x.id))
+    const ids = new Set(sel.filter(x => !locked.has(x)))
+    if (!ids.size) { flashTip('目录 / 项目引用节点由「发送项目到画布」生成，不能删除'); return }
     setNodes(ns => ns.filter(x => !ids.has(x.id)))
     setEdges(es => es.filter(e => !ids.has(e.from) && !ids.has(e.to)))
     setSel([])

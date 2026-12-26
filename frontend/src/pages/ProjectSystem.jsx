@@ -24,7 +24,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
   const { mode, setMode, msg, onScrollBar, busy, uploading, upRef, onUploadScript, outlineTip, outlineBusy, saveOutline, outlineP,
     linkOpen, linkMap, linkConfirmed, confirmedScripts, linkBusy, linkTip, openLinks, closeLinks, cycleLink, autoLinks, setAllLinks, confirmLinks,
     shots, sbScript, setSbScript, epLabel, parseAssets, assetMap, genShot, history, histOpen, setHistOpen, restoreHist, fmtFull, loadHistory,
-    scriptP, chatP, segP, assetsP, editP, dirP, railP, delTarget, setDelTarget, doDelete, Icon, ICONS,
+    scriptP, chatP, segP, assetsP, editP, dirP, railP, delTarget, setDelTarget, doDelete, Icon, ICONS, openCanvas,
   } = sys
   return (
     <div className="psys">
@@ -47,6 +47,7 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
                 <div className="psys-sub">故事梗概 · 世界观 · 人物 · 剧情主线{outlineTip ? ' · ' + outlineTip : ''}</div>
               </div>
               <div className="psys-head-actions">
+                <button className="psys-ghost-btn" onClick={openCanvas} title="在画布里编辑：没发过画布会自动把整个项目发送到画布，再打开项目画布">在画布里编辑 →</button>
                 <button className="psys-parse-btn" disabled={outlineBusy} onClick={() => saveOutline(false)}>{outlineBusy ? '保存中…' : '保存大纲'}</button>
               </div>
             </div>
@@ -55,9 +56,9 @@ export default function ProjectSystem({ pid, project, settings, now, query }) {
           </>
         )}
         {mode === 'assets' && (<>{msg && <div className="psys-msg">{msg}</div>}<AssetsPanel {...assetsP} /></>)}
-        {mode === 'storyboard' && (<>{msg && <div className="psys-msg">{msg}</div>}<StoryboardPanel {...{ shots, sbScript, setSbScript, scripts: scriptP.scripts, epLabel, parseAssets, sendScriptsToCanvas: scriptP.sendScriptsToCanvas, setMode, assetMap, genShot }} /></>)}
+        {mode === 'storyboard' && (<>{msg && <div className="psys-msg">{msg}</div>}<StoryboardPanel {...{ shots, sbScript, setSbScript, scripts: scriptP.scripts, epLabel, parseAssets, openCanvas, setMode, assetMap, genShot }} /></>)}
         {mode === 'edit' && (<>{msg && <div className="psys-msg">{msg}</div>}<EditPanel {...editP} /></>)}
-        {mode === 'history' && (<>{msg && <div className="psys-msg">{msg}</div>}<HistoryPanel {...{ history, histOpen, setHistOpen, fmtFull, restoreHist, loadHistory }} /></>)}
+        {mode === 'history' && (<>{msg && <div className="psys-msg">{msg}</div>}<HistoryPanel {...{ history, histOpen, setHistOpen, fmtFull, restoreHist, loadHistory, openCanvas }} /></>)}
       </section>
 
       {/* 右侧短剧助手 */}

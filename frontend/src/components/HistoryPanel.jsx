@@ -1,6 +1,6 @@
 import React from 'react'
 
-export default function HistoryPanel({ history, histOpen, setHistOpen, fmtFull, restoreHist, loadHistory }) {
+export default function HistoryPanel({ history, histOpen, setHistOpen, fmtFull, restoreHist, loadHistory, openCanvas }) {
   return (
     <>
       <div className="psys-head">
@@ -9,6 +9,7 @@ export default function HistoryPanel({ history, histOpen, setHistOpen, fmtFull, 
           <div className="psys-sub">保存剧本时自动留档，可恢复任意历史版本</div>
         </div>
         <div className="psys-head-actions">
+          <button className="psys-ghost-btn" onClick={openCanvas} title="在画布里编辑：把整个项目发到画布（没发过会自动发送）并打开项目画布">在画布里编辑 →</button>
           <button className="psys-ghost-btn" onClick={loadHistory}>刷新</button>
         </div>
       </div>

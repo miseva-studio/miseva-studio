@@ -1,0 +1,23 @@
+/* 项目层级画布：目录节点（项目 / 单集）、项目引用节点、面包屑导航 */
+.cxe-crumbs { display: flex; align-items: center; gap: 3px; margin-left: 8px; padding: 3px 6px; border-radius: 8px; background: rgba(255, 255, 255, .04); border: 1px solid #222a3a; max-width: 44vw; overflow: hidden; }
+.cxe-crumb { border: 0; background: transparent; color: #9fb4c9; font-size: 12px; padding: 2px 6px; border-radius: 6px; cursor: pointer; font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+button.cxe-crumb:hover { background: #1a2336; color: #dff6ff; }
+.cxe-crumb.cur { color: #eaf4ff; font-weight: 600; cursor: default; }
+.cxe-crumb-sep { color: #4a576d; font-size: 12px; flex: none; }
+
+.cxe-node.cxe-n-folder, .cxe-node.cxe-n-projectref { background: linear-gradient(180deg, #101827, #0c1220); border: 1px solid #2a3c5a; }
+.cxe-node.cxe-n-folder:hover { border-color: #3f6fd8; }
+.cxe-folder { display: flex; align-items: center; gap: 10px; padding: 6px 10px 10px; min-height: 108px; }
+.cxe-folder-ic { flex: none; font-size: 30px; line-height: 1; filter: drop-shadow(0 2px 6px rgba(76, 141, 255, .35)); }
+.cxe-folder-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cxe-folder-kind { font-size: 11px; color: #8fc4ff; letter-spacing: .5px; }
+.cxe-folder-desc { font-size: 12px; color: #b8c7dc; line-height: 1.45; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cxe-folder-tip { font-size: 10.5px; color: #6f8099; }
+.cxe-folder-open { flex: none; height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid #2f6bff; background: linear-gradient(180deg, #2a5cf0, #1d43c4); color: #fff; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.cxe-folder-open:hover { filter: brightness(1.12); }
+
+.cxe-pref { display: flex; flex-direction: column; gap: 4px; padding: 6px 2px 4px; min-height: 104px; }
+.cxe-pref-tag { align-self: flex-start; font-size: 10.5px; padding: 1px 6px; border-radius: 5px; color: #c9b3ff; background: rgba(139, 92, 246, .16); border: 1px solid rgba(139, 92, 246, .35); }
+.cxe-pref-name { font-size: 15px; font-weight: 700; color: #eaf4ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cxe-pref-desc { font-size: 12px; color: #b8c7dc; line-height: 1.5; }
+.cxe-pref-note { margin-top: auto; font-size: 10.5px; color: #6f8099; line-height: 1.45; }

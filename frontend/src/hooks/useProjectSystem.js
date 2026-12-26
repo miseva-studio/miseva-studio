@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiConfirm } from '../ui.js'
-import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNode, cvShotNode, cvMergeNodes } from '../canvasStore.js'
+import { cvOpen } from '../canvasStore.js'
+import { sendProjectToCanvas, openProjectCanvas } from '../projectCanvas.js'
 import { AGENT_SKILLS, QUICK_CARDS, ICONS, Icon, fmtFull, catOf, kindLabel } from '../projectConstants.jsx'
 import useProjectData from './useProjectData.js'
 import useProjectOutline from './useProjectOutline.js'
@@ -69,79 +70,27 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   }, [])
   useEffect(() => { setEditing(false) }, [viewId, mode])
 
-  /* ---------------- 画布交互 ---------------- */
-  const ensureCanvas = () => {
-    let c = cvFindBySource('project', pid)
-    if (!c) c = cvCreate((project?.name || '项目') + ' · 画布', 'project', pid)
-    return c
-  }
-  const openCanvas = () => { cvOpen(ensureCanvas().id) }
-
+  /* ---------------- 画布交互（项目层级：项目画布 > 项目内容 > 单集画布） ---------------- */
+  /* 发送整个项目到画布：项目画布（项目目录 → 旁白·世界观 / 剧本大纲 / 人物简介）、项目内容（项目引用 → 各集目录）、
+     各集画布（剧本 → 分镜，素材 / 角色 → 分镜：槽位绑定的素材自动连线，生成时作为参考） */
   const sendScriptsToCanvas = async () => {
     if (busy) return
     const forPid = pid
     setBusy('cv')
+    say('正在把整个项目发送到画布…')
     try {
-      const [sh, as] = await Promise.all([get('/api/projects/' + forPid + '/shots'), get('/api/assets?project_id=' + forPid)])
+      const rootId = await sendProjectToCanvas(forPid, { projectName: project?.name })
       if (pidRef.current !== forPid) { setBusy(''); return }
-      const amap = {}; (as || []).forEach(a => { amap[a.id] = a })
-      const c = ensureCanvas()
-      const old = cvNodes(c.id), oldE = cvEdges(c.id)
-      const add = []
-      scripts.forEach((s, i) => add.push(cvScriptNode(s, 80 + (i % 2) * 320, 100 + Math.floor(i / 2) * 340)))
-      ;(sh || []).forEach((s, i) => {
-        const si = Math.max(0, scripts.findIndex(x => x.id === s.script_id))
-        const a = s.asset_id ? amap[s.asset_id] : null
-        add.push(cvShotNode(s, 430 + (i % 3) * 260, 100 + si * 340 + Math.floor(i / 3) * 280, a ? a.url : ''))
-      })
-      const nodes = cvMergeNodes(old, add)
-      const edges = [...oldE]
-      ;(sh || []).forEach(s => {
-        if (!scripts.some(x => x.id === s.script_id)) return
-        const from = 'ns_' + s.script_id, to = 'nh_' + s.id
-        if (!edges.some(e => e.from === from && e.to === to)) edges.push({ id: 'e_' + from + '_' + to, from, to })
-      })
-      cvSave(c.id, nodes, edges)
-      cvOpen(c.id)
+      if (!rootId) throw new Error('没有可发送的项目内容')
+      say('已发送到画布：项目 → 旁白·世界观 / 剧本大纲 / 人物简介；点「项目」进入各集')
+      cvOpen(rootId)
     } catch (e) { say('发送到画布失败：' + (e.message || e)) }
     setBusy('')
   }
-
-  const addAssetsToCanvas = (list) => {
-    try {
-      if (!list.length) { say('没有可发送到画布的素材'); return }
-      const c = ensureCanvas()
-      const nodes = [...cvNodes(c.id)], oldE = cvEdges(c.id)
-      let added = 0
-      list.forEach(a => {
-        const id = 'na_' + a.id
-        if (nodes.some(n => n.id === id)) return
-        const type = catOf(a)
-        const i = nodes.length
-        nodes.push({ id, type, x: 560 + (i % 3) * 230, y: 120 + Math.floor(i / 3) * 220, name: a.name || '素材', url: type === 'image' ? a.url : undefined })
-        added++
-      })
-      cvSave(c.id, nodes, oldE)
-      cvOpen(c.id)
-    } catch (e) { say('发送到画布失败：' + (e.message || e)) }
-  }
-
-  const sendEditToCanvas = () => {
-    try {
-      const media = assets.filter(a => ['video', 'audio'].includes(catOf(a)))
-      const c = ensureCanvas()
-      const nodes = [...cvNodes(c.id)], oldE = cvEdges(c.id)
-      media.forEach(a => {
-        const id = 'na_' + a.id
-        if (nodes.some(n => n.id === id)) return
-        const type = catOf(a)
-        const i = nodes.length
-        nodes.push({ id, type, x: 560 + (i % 3) * 230, y: 120 + Math.floor(i / 3) * 220, name: a.name || '素材', url: type === 'image' ? a.url : undefined })
-      })
-      if (!nodes.some(n => n.type === 'timeline')) nodes.push({ id: 'tl_' + pid, type: 'timeline', x: 100, y: 540, title: '剪辑时间线' })
-      cvSave(c.id, nodes, oldE)
-      cvOpen(c.id)
-    } catch (e) { say('发送到画布失败：' + (e.message || e)) }
+  /* 在画布里编辑：还没发送过 → 自动发送整个项目；已发送 → 直接打开项目画布 */
+  const openCanvas = async () => {
+    try { await openProjectCanvas(pid, { projectName: project?.name }) }
+    catch (e) { say('打开画布失败：' + (e.message || e)) }
   }
 
   /* ---------------- 操作 ---------------- */
@@ -353,9 +302,9 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     sendScriptsToCanvas,
   }
   const chatP = { ...chat, AGENT_SKILLS, QUICK_CARDS, kindLabel }
-  const segP = { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen }
-  const assetsP = { addAssetsToCanvas, assets, catOf, kindLabel, loadAssets }
-  const editP = { addAssetsToCanvas, assets, catOf, kindLabel, openCanvas, sendEditToCanvas }
+  const segP = { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, openCanvas, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen }
+  const assetsP = { assets, catOf, kindLabel, loadAssets, openCanvas }
+  const editP = { assets, catOf, kindLabel, openCanvas }
   const dirP = { activeScript, createScript, epLabel, scripts, setViewId, upRef, uploading, viewId }
   const railP = { Icon, ICONS, mode, openCanvas, setMode }
   const outlineP = { outline, setOutline, queueOutlineSave }
@@ -367,7 +316,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     scripts, loading, shots, assets, history, sbScript, setSbScript, segments, activeScript, contentMap, setContentMap,
     activeContent, contentLoading, fetchContent, loadScripts, loadShots, loadSegments, loadAssets, loadHistory,
     assetMap, epLabel, parseAssets, genShot, restoreHist, histOpen, setHistOpen,
-    createScript, sendScriptsToCanvas, doResplit, askDelete, doDelete, upNotice, setUpNotice, mergeUploadDups,
+    createScript, sendScriptsToCanvas, openCanvas, doResplit, askDelete, doDelete, upNotice, setUpNotice, mergeUploadDups,
     delTarget, setDelTarget, menuOpen, setMenuOpen, scriptP, chatP, segP, assetsP, editP, dirP, railP,
     kindLabel, fmtFull, catOf, Icon, ICONS, AGENT_SKILLS, QUICK_CARDS,
   }

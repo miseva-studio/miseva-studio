@@ -1,7 +1,7 @@
 import React from 'react'
 
 export default function SegmentsPanel(P) {
-  const { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen } = P
+  const { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, openCanvas, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen } = P
   return (
     <>
 
@@ -13,6 +13,7 @@ export default function SegmentsPanel(P) {
               <div className="psys-head-actions">
                 <button className="psys-ghost-btn" onClick={() => setMode('script')}>← 剧本</button>
                 <button className="psys-ghost-btn" onClick={() => loadSegments()}>刷新</button>
+                <button className="psys-ghost-btn" onClick={openCanvas} title="在画布里编辑：把整个项目发到画布（没发过会自动发送）并打开项目画布">在画布里编辑 →</button>
                 <button className="psys-parse-btn" disabled={!!segBusy || !scripts.length} onClick={() => genAllSeg(false)}>{segBusy === 'all' ? '分段中…' : '一键全部分段'}</button>
               </div>
             </div>
