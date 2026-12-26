@@ -201,44 +201,73 @@ def run_backup(include_media=None, note="", auto=False):
 def list_backups():
     data = _list_pkgs("data")
     media = _list_pkgs("media")
-    return {"items": data + media, "data": data, "media": media, "upgrade": list_upgrade_backups(), "settings": get_settings()}
+    snaps = _list_db_snapshots()
+    return {"items": data + media, "data": data, "media": media, "db_snapshots": snaps, "upgrade": list_upgrade_backups(), "settings": get_settings()}
+
+
+def _list_db_snapshots():
+    """系统每日数据库快照（main._db_backup_once 生成：app-YYYYMMDD-HHMMSS.db，保留最近 7 份）。"""
+    _ensure_dirs()
+    out = []
+    try:
+        for fn in os.listdir(BACKUP_DIR):
+            if fn.startswith("app-") and fn.endswith(".db"):
+                fp = os.path.join(BACKUP_DIR, fn)
+                try:
+                    st = os.stat(fp)
+                except Exception:
+                    continue
+                out.append({"name": fn, "kind": "db", "bytes": int(st.st_size), "created_at": int(st.st_mtime * 1000)})
+    except Exception:
+        pass
+    out.sort(key=lambda x: x.get("created_at") or 0, reverse=True)
+    return out
 
 
 def _safe_pkg(name):
     n = os.path.basename(str(name or ""))
-    if not n or n != name or not n.endswith(".tgz") or not (n.startswith("miseva-data-") or n.startswith("miseva-media-")):
+    if not n or n != name:
         raise RuntimeError("备份文件名不合法")
-    fp = _data_pkg_path(n)
+    if n.endswith(".tgz") and (n.startswith("miseva-data-") or n.startswith("miseva-media-")):
+        fp = _data_pkg_path(n)
+    elif n.startswith("app-") and n.endswith(".db"):
+        fp = os.path.join(BACKUP_DIR, n)
+    else:
+        raise RuntimeError("备份文件名不合法")
     if not os.path.isfile(fp):
         raise RuntimeError("备份包不存在")
     return fp
 
 
 def restore_data_backup(name, no_restart=False):
-    """从 data 轻包恢复数据库与密钥：先保存当前库为 pre-restore，再覆盖并重启服务。"""
+    """恢复数据库（data 轻包或系统每日 app-*.db 快照）：先保存当前库为 pre-restore，再覆盖并重启服务。"""
     fp = _safe_pkg(name)
-    if not os.path.basename(name).startswith("miseva-data-"):
-        raise RuntimeError("只能恢复 data 备份包（media 包只含素材/成片文件，不参与数据库恢复）")
+    base = os.path.basename(name)
+    is_tgz = base.startswith("miseva-data-")
+    if not is_tgz and not (base.startswith("app-") and base.endswith(".db")):
+        raise RuntimeError("只能恢复 data 备份包或数据库快照（media 包只含素材/成片文件，不参与数据库恢复）")
     _ensure_dirs()
     tmpdir = tempfile.mkdtemp(prefix="miseva_restore_")
     try:
         db_tmp = ""
         key_tmp = ""
-        with tarfile.open(fp, "r:gz") as tf:
-            for m in tf.getmembers():
-                if not m.isfile():
-                    continue
-                base = os.path.basename(m.name)
-                if m.name == "app.db":
-                    f = tf.extractfile(m)
-                    db_tmp = os.path.join(tmpdir, "app.db")
-                    with open(db_tmp, "wb") as out:
-                        shutil.copyfileobj(f, out)
-                elif m.name == ".enc_key":
-                    f = tf.extractfile(m)
-                    key_tmp = os.path.join(tmpdir, ".enc_key")
-                    with open(key_tmp, "wb") as out:
-                        shutil.copyfileobj(f, out)
+        if is_tgz:
+            with tarfile.open(fp, "r:gz") as tf:
+                for m in tf.getmembers():
+                    if not m.isfile():
+                        continue
+                    if m.name == "app.db":
+                        f = tf.extractfile(m)
+                        db_tmp = os.path.join(tmpdir, "app.db")
+                        with open(db_tmp, "wb") as out:
+                            shutil.copyfileobj(f, out)
+                    elif m.name == ".enc_key":
+                        f = tf.extractfile(m)
+                        key_tmp = os.path.join(tmpdir, ".enc_key")
+                        with open(key_tmp, "wb") as out:
+                            shutil.copyfileobj(f, out)
+        else:
+            db_tmp = fp
         if not db_tmp or not os.path.isfile(db_tmp):
             raise RuntimeError("备份包里没有 app.db")
         c = sqlite3.connect(db_tmp)

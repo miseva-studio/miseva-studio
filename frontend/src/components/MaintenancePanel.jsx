@@ -95,7 +95,7 @@ export default function MaintenancePanel() {
 
   if (err) return <div className="ac-section"><div className="ac-msg">{err}</div></div>
   if (!bk || !bkSet || !sp) return <div className="ac-section"><div className="hint">读取中…</div></div>
-  const dataB = bk.data || [], mediaB = bk.media || [], upB = bk.upgrade || []
+  const dataB = bk.data || [], mediaB = bk.media || [], upB = bk.upgrade || [], dbSnaps = bk.db_snapshots || []
   const st = bkSet.lastAt ? timeAgo(bkSet.lastAt) : '尚未备份'
 
   return (
@@ -121,7 +121,7 @@ export default function MaintenancePanel() {
       {/* 备份列表 */}
       <div className="ac-section">
         <h3>已有备份 <span className="hint">数据包可下载到本机，也可用于恢复数据库（恢复后服务自动重启）</span></h3>
-        {!dataB.length && !mediaB.length ? <div className="hint">暂无备份：点上方「立即备份」创建第一份。</div> : (
+        {!dataB.length && !mediaB.length && !dbSnaps.length ? <div className="hint">暂无备份：点上方「立即备份」创建第一份。</div> : (
           <div className="mt-list">
             {dataB.map(b => (
               <div className="mt-row" key={b.name}>
@@ -142,8 +142,20 @@ export default function MaintenancePanel() {
                 <span className="mt-ops"><a className="btn small" href={`/api/backup/download/${encodeURIComponent(b.name)}`} download>下载到本机</a></span>
               </div>
             ))}
+            {dbSnaps.map(b => (
+              <div className="mt-row" key={b.name}>
+                <span className="mt-tag">数据库快照</span>
+                <span className="mt-name" title={b.name}>{b.name}</span>
+                <span className="mt-sub">{fmtBytes(b.bytes)} · {fmtTime(b.created_at)}</span>
+                <span className="mt-ops">
+                  <a className="btn small" href={`/api/backup/download/${encodeURIComponent(b.name)}`} download>下载到本机</a>
+                  <button className="btn small" disabled={!!busy} onClick={() => restore(b.name)}>恢复数据库</button>
+                </span>
+              </div>
+            ))}
           </div>
         )}
+        {dbSnaps.length > 0 && !dataB.length && !mediaB.length ? <div className="mt-meta">上面是系统每日自动保存的数据库快照（不含素材/成片文件，不包含 .enc_key；同一实例恢复不会丢失已存密钥，换机恢复请优先用「立即备份」生成的轻包）。</div> : null}
       </div>
 
       {/* 升级回滚 */}

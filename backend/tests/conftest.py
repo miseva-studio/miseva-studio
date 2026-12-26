@@ -1,9 +1,12 @@
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 
 # 必须在导入 app 模块之前隔离数据目录
 _TMP = tempfile.mkdtemp(prefix="aistudio_test_")
+atexit.register(lambda: shutil.rmtree(_TMP, ignore_errors=True))
 os.environ["AISTUDIO_DATA"] = _TMP
 os.environ.setdefault("AISTUDIO_HOME", "/opt/aistudio")
 if "/opt/aistudio/backend" not in sys.path:
