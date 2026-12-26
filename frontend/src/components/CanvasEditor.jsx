@@ -744,19 +744,21 @@ export default function CanvasEditor(P) {
                       </>
                     ) : n.type === 'video' ? (
                       <>
-                        {!n.url && <button className="cxe-sb main2" onClick={() => runMediaGen(n, 'video')}>▶ 生成视频</button>}
+                        <button className="cxe-sb main2" onClick={() => runMediaGen(n, 'video')}>{n.url ? '▶ 重新生成视频' : '▶ 生成视频'}</button>
                         {n.url && <span className="cxe-sb-tag">视频 {n.name || ''}</span>}
+                        {n.url && <button className="cxe-sb ic" title="全屏预览" onClick={() => setPreview(n.url)}>⛶</button>}
+                        {n.url && <button className="cxe-sb ic" title="下载视频" onClick={() => downloadNode(n)}>⬇</button>}
+                        {n.url && <button className="cxe-sb" title="用当前视频拆成首尾帧继续生成新视频（如需重拍）" onClick={() => runMediaGen(n, 'video')}>⟳ 重拍</button>}
                         <button className="cxe-sb ic" title="复制节点" onClick={() => cloneNode(n)}>⧉</button>
-                        {n.url && <button className="cxe-sb ic" title="下载" onClick={() => downloadNode(n)}>⬇</button>}
                         <button className="cxe-sb ic danger" title="删除节点" onClick={() => delNode(n.id)}>✕</button>
                       </>
                     ) : n.type === 'audio' ? (
                       <>
-                        {!n.url && <button className="cxe-sb main2" onClick={() => runMediaGen(n, 'music')}>♪ 配乐</button>}
-                        {!n.url && <button className="cxe-sb" onClick={() => runMediaGen(n, 'sfx')}>🔊 音效</button>}
+                        <button className="cxe-sb main2" onClick={() => runMediaGen(n, 'music')}>{n.url ? '♪ 重新生成配乐' : '♪ 配乐'}</button>
+                        <button className="cxe-sb" onClick={() => runMediaGen(n, 'sfx')}>🔊 {n.url ? '重新生成音效' : '音效'}</button>
                         {n.url && <span className="cxe-sb-tag">音频 {n.name || ''}</span>}
                         <button className="cxe-sb ic" title="复制节点" onClick={() => cloneNode(n)}>⧉</button>
-                        {n.url && <button className="cxe-sb ic" title="下载" onClick={() => downloadNode(n)}>⬇</button>}
+                        {n.url && <button className="cxe-sb ic" title="下载音频" onClick={() => downloadNode(n)}>⬇</button>}
                         <button className="cxe-sb ic danger" title="删除节点" onClick={() => delNode(n.id)}>✕</button>
                       </>
                     ) : n.type === 'text' ? (
@@ -786,7 +788,9 @@ export default function CanvasEditor(P) {
                         {n.type === 'script' && <button className="cxe-sb" title="打开短剧工作室" onClick={() => { location.hash = '#/scripts' }}>↗ 剧本</button>}
                         {n.type === 'shot' && <button className="cxe-sb main2" title="生成该镜头的画面，同步回分镜台，并在画布上生成图片节点" onClick={() => runShotGen(n)}>▶ 生成画面</button>}
                         {n.type === 'director3d' && <button className="cxe-sb main2" title="打开 3D 导演台" onClick={() => setDirector3d(n.id)}>◈ 进入导演台</button>}
-                        {n.type === 'shot' && <button className="cxe-sb" title="用镜头首帧生成视频" onClick={() => runMediaGen(n, 'video')}>🎬 视频</button>}
+                        {n.type === 'shot' && <button className="cxe-sb" title="用镜头首帧 + 连线参考图生成视频（与下方生成器一致）" onClick={() => runMediaGen(n, 'video')}>🎬 视频</button>}
+                        {n.type === 'shot' && n.thumb && <button className="cxe-sb ic" title="全屏预览分镜画面" onClick={() => setPreview(n.thumb)}>⛶</button>}
+                        {n.type === 'shot' && n.thumb && <button className="cxe-sb ic" title="下载分镜画面" onClick={() => downloadNode(n)}>⬇</button>}
                         {n.type === 'shot' && <button className="cxe-sb" title="打开分镜台" onClick={() => { location.hash = '#/storyboard' }}>↗ 分镜台</button>}
                         {n.type === 'folder' && <button className="cxe-sb main2" title="进入这个目录画布" onClick={() => { if (n.target) cvOpen(n.target) }}>打开目录 →</button>}
                         {(n.type !== 'folder' && n.type !== 'projectref') && <button className="cxe-sb ic" title="复制节点" onClick={() => cloneNode(n)}>⧉</button>}
@@ -992,7 +996,7 @@ export default function CanvasEditor(P) {
         )}
         {!dragging && (() => {
           const gn = nodes.find(x => x.id === gen.nodeId)
-          if (!gn || !['image', 'video', 'audio', 'text'].includes(gn.type)) return null
+          if (!gn || !['image', 'video', 'audio', 'text', 'shot'].includes(gn.type)) return null
           /* 生成面板跟随选中节点：默认在节点正下方居中，超出视口时自动翻转/夹紧（不会像即梦那样被屏幕裁掉） */
           const el = stageRef.current
           const sw = el ? el.clientWidth : 1200, sh = el ? el.clientHeight : 700

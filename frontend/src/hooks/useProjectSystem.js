@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiConfirm } from '../ui.js'
-import { cvOpen } from '../canvasStore.js'
+import { cvOpen, cvNodes, cvRootId } from '../canvasStore.js'
 import { sendProjectToCanvas, openProjectCanvas, refreshProjectCanvases } from '../projectCanvas.js'
 import { AGENT_SKILLS, QUICK_CARDS, ICONS, Icon, fmtFull, catOf, kindLabel } from '../projectConstants.jsx'
 import useProjectData from './useProjectData.js'
@@ -31,6 +31,9 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const [edT, setEdT] = useState('')
   const [edC, setEdC] = useState('')
   const [edBusy, setEdBusy] = useState(false)
+  /* 项目是否已发送到画布（决定按钮文案：发送到画布 / 在画布里编辑 → 在画布里打开） */
+  const [hasCanvas, setHasCanvas] = useState(false)
+  useEffect(() => { try { setHasCanvas(!!(pid && cvNodes(cvRootId(pid)).length)) } catch (e) { setHasCanvas(false) } }, [pid])
 
   const say = (s) => { setMsg(s); if (s) setTimeout(() => setMsg(m => m === s ? '' : m), 4500) }
   /* 静默同步画布：只有项目已经发过画布时才刷新（剧本 / 分段 / 分镜 / 删集变化后不留残留节点） */
@@ -85,13 +88,14 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       if (pidRef.current !== forPid) { setBusy(''); return }
       if (!rootId) throw new Error('没有可发送的项目内容')
       say('已发送到画布：项目 → 旁白·世界观 / 剧本大纲 / 人物简介；点「项目」进入各集')
+      setHasCanvas(true)
       cvOpen(rootId)
     } catch (e) { say('发送到画布失败：' + (e.message || e)) }
     setBusy('')
   }
   /* 在画布里编辑：还没发送过 → 自动发送整个项目；已发送 → 直接打开项目画布 */
   const openCanvas = async () => {
-    try { await openProjectCanvas(pid, { projectName: project?.name }) }
+    try { await openProjectCanvas(pid, { projectName: project?.name }); setHasCanvas(true) }
     catch (e) { say('打开画布失败：' + (e.message || e)) }
   }
 
@@ -305,16 +309,17 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const paragraphs = (txt) => String(txt || '').split(/\n+/).map(x => x.trim()).filter(Boolean)
 
   /* ---------------- 各模块 props ---------------- */
+  const canvasLabel = hasCanvas ? '在画布里打开' : '在画布里编辑'
   const scriptP = {
     activeScript, activeContent, askDelete, busy, contentLoading, createScript, doResplit, edBusy, edC, edT, editing,
     epLabel, fetchContent, loading, loadScripts, menuOpen, msg, onScrollBar, paragraphs, project, saveEdit, scripts,
     setEdC, setEdT, setMenuOpen, setMode, setUpNotice, startEdit, upNotice, upRef, uploading, mergeUploadDups,
-    sendScriptsToCanvas,
+    sendScriptsToCanvas, openCanvas, hasCanvas,
   }
   const chatP = { ...chat, AGENT_SKILLS, QUICK_CARDS, kindLabel }
-  const segP = { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, openCanvas, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen }
-  const assetsP = { assets, catOf, kindLabel, loadAssets, openCanvas }
-  const editP = { assets, catOf, kindLabel, openCanvas }
+  const segP = { activeScript, addSeg, addSegOpen, addSegSubmit, confirmedScripts, delSeg, epMenu, genAllSeg, genSeg, linkConfirmed, linkMap, loadSegments, loadShots, msg, openLinks, openCanvas, canvasLabel, parseAssets, project, scripts, segBusy, segEp, segExpandAll, segManage, segOpen, segments, setAddSeg, setAddSegOpen, setEpMenu, setMode, setSegEp, setSegExpandAll, setSegManage, setSegOpen }
+  const assetsP = { assets, catOf, kindLabel, loadAssets, openCanvas, canvasLabel }
+  const editP = { assets, catOf, kindLabel, openCanvas, canvasLabel }
   const dirP = { activeScript, createScript, epLabel, scripts, setViewId, upRef, uploading, viewId }
   const railP = { Icon, ICONS, mode, openCanvas, setMode }
   const outlineP = { outline, setOutline, queueOutlineSave }
@@ -326,7 +331,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     scripts, loading, shots, assets, history, sbScript, setSbScript, segments, activeScript, contentMap, setContentMap,
     activeContent, contentLoading, fetchContent, loadScripts, loadShots, loadSegments, loadAssets, loadHistory,
     assetMap, epLabel, parseAssets, genShot, restoreHist, histOpen, setHistOpen,
-    createScript, sendScriptsToCanvas, openCanvas, doResplit, askDelete, doDelete, upNotice, setUpNotice, mergeUploadDups,
+    createScript, sendScriptsToCanvas, openCanvas, canvasLabel, hasCanvas, doResplit, askDelete, doDelete, upNotice, setUpNotice, mergeUploadDups,
     delTarget, setDelTarget, menuOpen, setMenuOpen, scriptP, chatP, segP, assetsP, editP, dirP, railP,
     kindLabel, fmtFull, catOf, Icon, ICONS, AGENT_SKILLS, QUICK_CARDS,
   }

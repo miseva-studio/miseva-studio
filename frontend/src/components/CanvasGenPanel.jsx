@@ -24,7 +24,8 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   const [plan, setPlan] = useState(null)
   const [modelQ, setModelQ] = useState('')
   const nodeId = node && node.id
-  const type = node && node.type
+  /* 分镜节点（shot）：即梦式——沿用视频生成的面板（模型/画幅/分辨率/时长） */
+  const type = node && (node.type === 'shot' ? 'video' : node.type)
   const locked = !!(node && (gen.planLocked || node.planLocked || node.source === 'studio' || node.type === 'shot' || node.type === 'script'))
   const planApplied = useRef('')
   useEffect(() => { setAutoLink(true); setOpenCard(''); setCollapsed(false); setModelsOpen(false); setModelQ(''); setPlan(null); planApplied.current = '' }, [nodeId])
@@ -35,7 +36,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
     return () => { alive = false }
   }, [nodeId, type])
   useEffect(() => {
-    if (!node || node.type !== 'video') return
+    if (!node || (node.type !== 'video' && node.type !== 'shot')) return
     let alive = true
     get('/api/videos/models').then(d => { if (alive) setVideoModels(d) }).catch(() => {})
     return () => { alive = false }
@@ -60,7 +61,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
   /* 锁定节点：画幅跟随项目创作方案（只作用于来自项目 / 短剧工作室的节点） */
   useEffect(() => {
     if (!plan || !plan.aspect || !locked) return
-    if (node && (node.type === 'image' || node.type === 'video') && planApplied.current !== nodeId + '|' + plan.aspect) {
+    if (node && (node.type === 'image' || node.type === 'video' || node.type === 'shot') && planApplied.current !== nodeId + '|' + plan.aspect) {
       planApplied.current = nodeId + '|' + plan.aspect
       setGen(g => ({ ...g, aspect: plan.aspect }))
     }
@@ -72,7 +73,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
     ? edges.filter(e => e.to === node.id).map(e => nodes.find(x => x.id === e.from)).filter(x => x && x.type === 'image' && x.url)
     : []
   const refs = []
-  if (node.url) refs.push({ url: node.url, tag: '当前图' })
+  if (node.url || (node.type === 'shot' && node.thumb)) refs.push({ url: node.url || node.thumb, tag: node.type === 'shot' ? '当前分镜画面' : '当前图' })
   upImgs.slice(-3).forEach(u => { if (!refs.some(r => r.url === u.url)) refs.push({ url: u.url, tag: u.name || '参考' }) })
   const running = job && job.state === 'running'
   const set = (patch) => setGen(g => ({ ...g, ...patch }))

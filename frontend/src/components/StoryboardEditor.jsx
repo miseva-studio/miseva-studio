@@ -2,7 +2,7 @@ import React from 'react'
 import Assistant from './StoryboardAssistant.jsx'
 
 export default function StoryboardEditor(P) {
-  const { applyAssistant, asset, assetMap, backList, batchGenAll, busy, cur, curSec, draft, durationSec, epIdx, exportScript, fmtDur, gen, insertAsset, isVideo, kindName, libGroups, libQ, list, pad2, pid, projectAssets, projectName, refAssets, script, openCanvas, setCurIdx, setDraft, setLibQ, toast, toastTip } = P
+  const { applyAssistant, asset, assetMap, backList, batchGenAll, busy, cur, curSec, draft, durationSec, epIdx, exportScript, fmtDur, gen, insertAsset, isVideo, kindName, libGroups, libQ, list, pad2, pid, projectAssets, projectName, refAssets, script, openCanvas, canvasLabel, setCurIdx, setDraft, setLibQ, toast, toastTip } = P
   return (
 
     <div className="page sbx-page sbx-editor-page">
@@ -13,7 +13,7 @@ export default function StoryboardEditor(P) {
         <div className="sbx-top-right">
           <span className="sbx-sub">片段 {cur ? pad2(cur.idx) : '--'} / {pad2(list.length)} · {list.filter(s => s.status === 'done').length}/{list.length} 已出画面</span>
           <button className="sbx-btn" onClick={() => exportScript(script, list, epIdx + 1)}>导出</button>
-          <button className="sbx-btn" onClick={openCanvas} title="在画布里编辑：把整个项目发送到画布（项目 → 项目内容 → 各集 → 各分段：本段素材连线 + 分镜），没发过会自动发送">在画布里编辑</button>
+          <button className="sbx-btn" onClick={openCanvas} title="没发过画布会自动把整个项目发送到画布（项目 → 各集 → 各分段：素材连线 + 分镜）；已发送过则直接打开项目画布">{canvasLabel || '在画布里编辑'}</button>
         </div>
       </div>
 

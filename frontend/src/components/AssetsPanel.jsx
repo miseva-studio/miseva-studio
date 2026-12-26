@@ -1,7 +1,7 @@
 import React from 'react'
 
 export default function AssetsPanel(P) {
-  const { assets, catOf, kindLabel, loadAssets, openCanvas } = P
+  const { assets, catOf, kindLabel, loadAssets, openCanvas, canvasLabel } = P
   return (
     <>
       <div className="psys-head">
@@ -12,7 +12,7 @@ export default function AssetsPanel(P) {
         <div className="psys-head-actions">
           <button className="psys-ghost-btn" onClick={loadAssets}>刷新</button>
           <button className="psys-ghost-btn" onClick={() => { location.hash = '#/assets' }}>打开素材库</button>
-          <button className="psys-parse-btn" onClick={openCanvas} title="在画布里编辑：把整个项目发到画布（没发过会自动发送）并打开项目画布">在画布里编辑 →</button>
+          <button className="psys-parse-btn" onClick={openCanvas} title="没发过画布会自动把整个项目发送到画布，再打开项目画布">{canvasLabel || '在画布里编辑'} →</button>
         </div>
       </div>
       {!assets.length ? (
@@ -35,7 +35,7 @@ export default function AssetsPanel(P) {
                 <div className="psys-ac-b">
                   <div className="psys-ac-n" title={a.name}>{a.name || '未命名素材'}</div>
                   <div className="psys-ac-k">{kindLabel(a)}</div>
-                  <button className="psys-ac-btn" onClick={openCanvas}>＋ 在画布里编辑</button>
+                  <button className="psys-ac-btn" onClick={openCanvas}>＋ {canvasLabel || '在画布里编辑'}</button>
                 </div>
               </div>
             )

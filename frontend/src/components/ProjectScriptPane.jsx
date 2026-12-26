@@ -8,7 +8,7 @@ export default function ProjectScriptPane(P) {
     activeScript, activeContent, askDelete, busy, contentLoading, createScript, doResplit, edBusy, edC, edT, editing,
     epLabel, fetchContent, loading, loadScripts, menuOpen, msg, onScrollBar, paragraphs, project, saveEdit, scripts,
     setEdC, setEdT, setMenuOpen, setMode, setUpNotice, startEdit, upNotice, upRef, uploading, mergeUploadDups,
-    sendScriptsToCanvas,
+    sendScriptsToCanvas, openCanvas, hasCanvas,
   } = P
 
   const renderScript = () => {
@@ -54,7 +54,11 @@ export default function ProjectScriptPane(P) {
           <button className="psys-more" title="更多" onClick={() => setMenuOpen(v => !v)}>⋯</button>
           <button className="psys-ghost-btn" onClick={() => { location.hash = '#/scripts' }}>短剧工作室 →</button>
           <button className="psys-parse-btn" disabled={uploading} onClick={() => upRef.current && upRef.current.click()}>{uploading ? '上传中…' : '⤒ 上传剧本'}</button>
-          <button className="psys-parse-btn" onClick={sendScriptsToCanvas} disabled={busy === 'cv'} title="把整个项目发送到画布：项目 → 旁白·世界观 / 剧本大纲 / 人物简介 → 点「项目」进入各集画布">{busy === 'cv' ? '发送中…' : '发送到画布'}</button>
+          {hasCanvas ? (
+            <button className="psys-parse-btn" onClick={openCanvas} title="项目已发送到画布：打开项目画布（项目 → 旁白·世界观 / 剧本大纲 / 人物简介 → 各集 → 各分段）">在画布里打开</button>
+          ) : (
+            <button className="psys-parse-btn" onClick={sendScriptsToCanvas} disabled={busy === 'cv'} title="把整个项目发送到画布：项目 → 旁白·世界观 / 剧本大纲 / 人物简介 → 点「项目」进入各集画布">{busy === 'cv' ? '发送中…' : '发送到画布'}</button>
+          )}
           <button className="psys-parse-btn" onClick={() => setMode('segments')}>剧本分段 →</button>
           {menuOpen && (
             <div className="psys-menu">

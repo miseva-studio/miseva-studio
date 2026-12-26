@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiTypeConfirm } from '../ui.js'
 import { openProjectCanvas, refreshProjectCanvases } from '../projectCanvas.js'
+import { cvNodes, cvRootId } from '../canvasStore.js'
 import { durationSec, exportScript, fmtDur, isVideo, kindName, pad2 } from '../storyboardConstants.js'
 
 /* 分镜台：集列表（批量生成/删除）与单集编辑（提示词草稿自动保存/单镜生成/素材插入） */
@@ -19,6 +20,7 @@ export default function useStoryboard({ pid, now, query }) {
   const [draft, setDraft] = useState('')
   const [draftShotId, setDraftShotId] = useState('')
   const [libQ, setLibQ] = useState('')
+  const [hasCanvas, setHasCanvas] = useState(false)
   const delTimer = useRef(null)
   const toastTimer = useRef(null)
 
@@ -44,6 +46,7 @@ export default function useStoryboard({ pid, now, query }) {
       setShots(Array.isArray(sh) ? sh : [])
       setAssets(Array.isArray(as) ? as : [])
       setProjects(Array.isArray(ps) ? ps : [])
+      try { setHasCanvas(!!cvNodes(cvRootId(pid)).length) } catch (e) {}
     } catch (e) {}
   }
   useEffect(() => { setDraft(''); setDraftShotId(''); setCurIdx(0); load() }, [pid, editSid])
@@ -106,7 +109,7 @@ export default function useStoryboard({ pid, now, query }) {
   /* 在画布里编辑：与项目系统统一 —— 没发过画布会自动把整个项目发送到画布（四层目录），再打开项目画布 */
   const openCanvas = async () => {
     const projectName = (projects.find(p => p.id === pid) || {}).name || ''
-    try { await openProjectCanvas(pid, { projectName }) } catch (e) { say('打开画布失败：' + (e.message || e)) }
+    try { await openProjectCanvas(pid, { projectName }); setHasCanvas(true) } catch (e) { say('打开画布失败：' + (e.message || e)) }
   }
   const touchCanvas = () => { try { refreshProjectCanvases(pid) } catch (e) {} }
 
@@ -236,6 +239,6 @@ export default function useStoryboard({ pid, now, query }) {
   return {
     editSid, script, missingScript: !!editSid && !script, projectName,
     listP: { armDeleteEp, batch, batchDelete, batchGen, createEp, delArm, episodes, exportScript, openEditor, roleCount, selEp, setBatch, setSelEp, toast, toggleSel },
-    editorP: { applyAssistant, asset, assetMap, backList, batchGenAll, busy, cur, curSec, draft, durationSec, epIdx, exportScript, fmtDur, gen, insertAsset, isVideo, kindName, libGroups, libQ, list, pad2, pid, projectAssets, projectName, refAssets, script, openCanvas, setCurIdx, setDraft, setLibQ, toast, toastTip },
+    editorP: { applyAssistant, asset, assetMap, backList, batchGenAll, busy, cur, curSec, draft, durationSec, epIdx, exportScript, fmtDur, gen, insertAsset, isVideo, kindName, libGroups, libQ, list, pad2, pid, projectAssets, projectName, refAssets, script, openCanvas, canvasLabel: hasCanvas ? '在画布里打开' : '在画布里编辑', setCurIdx, setDraft, setLibQ, toast, toastTip },
   }
 }

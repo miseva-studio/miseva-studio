@@ -77,6 +77,9 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       setGen({ nodeId: n.id, mode: 'video', op: '', label: '视频生成', hint: '', prompt: n.lastPrompt || '', aspect: n.lastAspect || '', model: 'auto', modelKey: lm.includes(':') ? lm : '', count: 1, seconds: Number(n.lastSeconds || 5), resolution: n.lastResolution || '720p', audioKind: 'music', style: '', color: '', comp: '', cinema: null, planLocked: !!(n.planLocked || n.source === 'studio' || n.type === 'shot' || n.type === 'script') })
     } else if (n.type === 'audio') {
       setGen({ nodeId: n.id, mode: 'audio', op: '', label: n.url ? '音频生成' : '生成配乐', hint: '', prompt: n.lastPrompt || '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: Number(n.lastSeconds || 30), resolution: '720p', audioKind: n.lastAudioKind || 'music', style: '', color: '', comp: '', cinema: null, planLocked: false })
+    } else if (n.type === 'shot') {
+      /* 分镜节点（即梦式）：选中后吸底生成器显示视频生成 —— 模型 / 画幅 / 时长跟随项目方案；出静帧用节点上的「生成画面」 */
+      setGen({ nodeId: n.id, mode: 'video', op: '', label: '分镜视频', hint: '分镜节点：提示词来自本镜描述（可改）；点 ↑ 生成视频（连线图片作为参考图）；出静帧用节点上的「▶ 生成画面」', prompt: n.prompt || n.description || '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: 5, resolution: '720p', audioKind: 'music', style: '', color: '', comp: '', cinema: null, planLocked: true })
     } else if (n.type === 'text') {
       setGen({ nodeId: n.id, mode: 'text', op: '', label: '文本提示词', hint: '输入提示词后点 ↑ 生成图片；连接图片节点可作为参考图（图生图）', prompt: n.text || '', aspect: '', model: 'auto', modelKey: '', count: 1, seconds: 5, resolution: '720p', audioKind: 'music', style: '', color: '', comp: '', cinema: null, planLocked: false })
     } else {
@@ -311,6 +314,12 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
     }
     if (node.type === 'audio') {
       await runMediaGen(node, g.audioKind || 'music', { prompt: g.prompt, seconds: g.seconds })
+      finish()
+      return
+    }
+    if (node.type === 'shot') {
+      /* 分镜节点吸底生成器（即梦式）：按视频节点生成（提示词取生成器里可编辑的 prompt；参考图来自上游连线） */
+      await runMediaGen(node, 'video', { prompt: g.prompt, seconds: g.seconds, modelKey: g.modelKey, aspect: g.aspect, resolution: g.resolution, planLocked: true })
       finish()
       return
     }

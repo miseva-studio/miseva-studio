@@ -431,9 +431,10 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     addNode(n.type, p.x, p.y, rest)
   }
   const downloadNode = (n) => {
-    if (!n.url) return
+    const u = n.url || n.thumb
+    if (!u) return
     const a = document.createElement('a')
-    a.href = n.url
+    a.href = u
     a.download = (n.name || 'canvas-image').replace(/\.[a-z0-9]+$/i, '') + '.jpg'
     document.body.appendChild(a); a.click(); a.remove()
   }

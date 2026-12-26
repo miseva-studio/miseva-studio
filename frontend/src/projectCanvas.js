@@ -193,10 +193,10 @@ const slotIdsOf = (s) => {
 }
 function assetNodeType(a) {
   const k = normKind(a)
-  if (k === 'chr') return 'subject'
-  if (k === 'video') return 'video'
-  if (k === 'audio') return 'audio'
-  if (a && a.url) return 'image'
+  /* 角色 / 场景 / 道具 素材统一用图片节点（有图时）：与即梦画布一致，选中后拥有全套图片工具（智能改图 / 扩图 / 超清 / 抠图 / 预设 / 生成视频…） */
+  if (k === 'chr' || k === 'scn' || k === 'prp' || k === 'image') return (a && a.url) ? 'image' : ''
+  if (k === 'video') return (a && a.url) ? 'video' : ''
+  if (k === 'audio') return (a && a.url) ? 'audio' : ''
   return ''
 }
 

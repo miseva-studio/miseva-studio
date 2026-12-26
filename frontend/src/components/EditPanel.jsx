@@ -1,7 +1,7 @@
 import React from 'react'
 
 export default function EditPanel(P) {
-  const { assets, catOf, kindLabel, openCanvas } = P
+  const { assets, catOf, kindLabel, openCanvas, canvasLabel } = P
     const media = assets.filter(a => ['video', 'audio'].includes(catOf(a)))
     return (
       <>
@@ -13,7 +13,7 @@ export default function EditPanel(P) {
           <div className="psys-head-actions">
             <button className="psys-ghost-btn" onClick={() => { location.hash = '#/video' }}>视频工坊</button>
             <button className="psys-ghost-btn" onClick={() => { location.hash = '#/scripts?tab=deliver' }}>短剧工作室 · 审片交付 →</button>
-            <button className="psys-parse-btn" onClick={openCanvas} title="在画布里编辑：把整个项目发到画布（没发过会自动发送）并打开项目画布">在画布里编辑 →</button>
+            <button className="psys-parse-btn" onClick={openCanvas} title="没发过画布会自动把整个项目发送到画布，再打开项目画布">{canvasLabel || '在画布里编辑'} →</button>
           </div>
         </div>
         {!media.length ? (
@@ -32,7 +32,7 @@ export default function EditPanel(P) {
                   <div className="psys-shot-sub">{a.path || ''}</div>
                 </div>
                 <div className="psys-shot-ops">
-                  <button className="psys-ac-btn" onClick={openCanvas}>＋ 在画布里编辑</button>
+                  <button className="psys-ac-btn" onClick={openCanvas}>＋ {canvasLabel || '在画布里编辑'}</button>
                 </div>
               </div>
             ))}
