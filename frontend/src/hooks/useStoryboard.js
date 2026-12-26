@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiTypeConfirm } from '../ui.js'
-import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvShotNode, cvMergeNodes } from '../canvasStore.js'
+import { openProjectCanvas, refreshProjectCanvases } from '../projectCanvas.js'
 import { durationSec, exportScript, fmtDur, isVideo, kindName, pad2 } from '../storyboardConstants.js'
 
 /* 分镜台：集列表（批量生成/删除）与单集编辑（提示词草稿自动保存/单镜生成/素材插入） */
@@ -103,27 +103,12 @@ export default function useStoryboard({ pid, now, query }) {
 
   const allShotsOf = (sid) => scriptsShots[sid] || []
 
-  const sendShots = async (list) => {
-    if (!list || !list.length) return
-    const first = list[0]
-    const scriptId = first.script_id || ''
-    const sc = scripts.find(x => x.id === scriptId)
-    let c = scriptId ? cvFindBySource('script', scriptId) : cvFindBySource('project', pid)
-    if (!c) c = cvCreate(sc ? (sc.title || '剧本') + ' · 画布' : '分镜画布', scriptId ? 'script' : 'project', scriptId || pid)
-    const oldNodes = cvNodes(c.id), oldEdges = cvEdges(c.id)
-    let k = oldNodes.filter(n => n.type === 'shot').length
-    const add = []
-    list.forEach(s => {
-      const ex = oldNodes.find(n => n.id === 'nh_' + s.id)
-      const a = s.asset_id ? assetMap[s.asset_id] : null
-      const x = ex ? ex.x : 390 + (k % 3) * 250
-      const y = ex ? ex.y : 90 + Math.floor(k / 3) * 300
-      if (!ex) k++
-      add.push(cvShotNode(s, x, y, a ? a.url : ''))
-    })
-    cvSave(c.id, cvMergeNodes(oldNodes, add), oldEdges)
-    cvOpen(c.id)
+  /* 在画布里编辑：与项目系统统一 —— 没发过画布会自动把整个项目发送到画布（四层目录），再打开项目画布 */
+  const openCanvas = async () => {
+    const projectName = (projects.find(p => p.id === pid) || {}).name || ''
+    try { await openProjectCanvas(pid, { projectName }) } catch (e) { say('打开画布失败：' + (e.message || e)) }
   }
+  const touchCanvas = () => { try { refreshProjectCanvases(pid) } catch (e) {} }
 
   /* ================= 列表视图数据 ================= */
   const episodes = scripts.map((sc, i) => {
@@ -157,6 +142,7 @@ export default function useStoryboard({ pid, now, query }) {
       await del('/api/scripts/' + id)
       setSelEp(prev => { const n = new Set(prev); n.delete(id); return n })
       await load()
+      touchCanvas()
     } catch (e) { say('删除失败：' + e.message) }
   }
   const armDeleteEp = (id) => { removeEp(id) }
@@ -167,7 +153,7 @@ export default function useStoryboard({ pid, now, query }) {
     const pname = (pj && pj.name) || '当前项目'
     const ok = await uiTypeConfirm(`将删除选中的 ${ids.length} 集剧本（分镜一并删除）。请输入完整名称「${pname}」以确认：`, pname, '确认删除')
     if (!ok) return
-    Promise.all(ids.map(id => del('/api/scripts/' + id).catch(() => {}))).then(() => { setSelEp(new Set()); setBatch(false); load() })
+    Promise.all(ids.map(id => del('/api/scripts/' + id).catch(() => {}))).then(() => { setSelEp(new Set()); setBatch(false); load(); touchCanvas() })
   }
   const batchGen = async () => {
     const ids = [...selEp]
@@ -250,6 +236,6 @@ export default function useStoryboard({ pid, now, query }) {
   return {
     editSid, script, missingScript: !!editSid && !script, projectName,
     listP: { armDeleteEp, batch, batchDelete, batchGen, createEp, delArm, episodes, exportScript, openEditor, roleCount, selEp, setBatch, setSelEp, toast, toggleSel },
-    editorP: { applyAssistant, asset, assetMap, backList, batchGenAll, busy, cur, curSec, draft, durationSec, epIdx, exportScript, fmtDur, gen, insertAsset, isVideo, kindName, libGroups, libQ, list, pad2, pid, projectAssets, projectName, refAssets, script, sendShots, setCurIdx, setDraft, setLibQ, toast, toastTip },
+    editorP: { applyAssistant, asset, assetMap, backList, batchGenAll, busy, cur, curSec, draft, durationSec, epIdx, exportScript, fmtDur, gen, insertAsset, isVideo, kindName, libGroups, libQ, list, pad2, pid, projectAssets, projectName, refAssets, script, openCanvas, setCurIdx, setDraft, setLibQ, toast, toastTip },
   }
 }

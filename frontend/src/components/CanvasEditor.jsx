@@ -1,7 +1,8 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
 import { Arrow, OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { get, post, streamChat } from '../api.js'
-import { cvOpen, cvRename } from '../canvasStore.js'
+import { cvOpen, cvRename, cvNodes, cvEdges, cvList } from '../canvasStore.js'
+import { sendProjectToCanvas } from '../projectCanvas.js'
 import CanvasMaskModal from './CanvasMaskModal.jsx'
 import CanvasVersionsModal from './CanvasVersionsModal.jsx'
 import CanvasCompareModal from './CanvasCompareModal.jsx'
@@ -206,9 +207,9 @@ export default function CanvasEditor(P) {
   const nodeBody = (n) => {
     if (n.type === 'folder') return (
       <div className="cxe-folder">
-        <span className="cxe-folder-ic">{n.folderKind === 'project' ? '🗂' : '🎬'}</span>
+        <span className="cxe-folder-ic">{n.folderKind === 'project' ? '🗂' : n.folderKind === 'segment' ? '📑' : '🎬'}</span>
         <div className="cxe-folder-meta">
-          <div className="cxe-folder-kind">{n.folderKind === 'project' ? '项目目录' : '分集目录'}</div>
+          <div className="cxe-folder-kind">{n.folderKind === 'project' ? '项目目录' : n.folderKind === 'segment' ? '分段目录' : '分集目录'}</div>
           <div className="cxe-folder-desc">{n.desc || ''}</div>
           <div className="cxe-folder-tip">双击或点「打开」进入下一层</div>
         </div>
@@ -426,18 +427,51 @@ export default function CanvasEditor(P) {
     flashTip('裁剪完成，已生成新节点')
   }
 
-  /* 项目层级面包屑：项目画布 › 项目内容 › 单集画布（由「发送项目到画布」生成的三层画布） */
+  /* 项目层级面包屑：项目画布 › 项目内容 › 单集画布 › 分段画布 */
   const crumbs = (() => {
-    const m = /^cv_(root|tree|ep)_/.exec(String(active.id || ''))
+    const m = /^cv_(root|tree|ep|seg)_/.exec(String(active.id || ''))
     if (!m) return null
     const kind = m[1]
     const p = active.project_id || ''
     const items = []
     if (p) items.push({ lb: '项目画布', goto: 'cv_root_' + p, cur: kind === 'root' })
     if (p) items.push({ lb: '项目内容', goto: 'cv_tree_' + p, cur: kind === 'tree' })
-    if (kind === 'ep') items.push({ lb: String(active.title || '单集画布').replace(/\s*·\s*画布$/, ''), goto: '', cur: true })
+    if (kind === 'ep' || kind === 'seg') {
+      let epId = active.id
+      let epLb = String(active.title || '单集画布').replace(/\s*·\s*画布$/, '')
+      if (kind === 'seg') {
+        const scNode = (nodes || []).find(x => x && x.scriptId && x.type !== 'folder')
+        const scId = scNode ? scNode.scriptId : ''
+        if (scId) {
+          epId = 'cv_ep_' + scId
+          const epCv = (canvases || []).find(c => c.id === epId)
+          epLb = epCv ? String(epCv.title || '').replace(/\s*·\s*画布$/, '') : '单集画布'
+        } else epId = ''
+      }
+      if (epId) items.push({ lb: epLb, goto: epId, cur: kind === 'ep' })
+      if (kind === 'seg') items.push({ lb: String(active.title || '分段').replace(/\s*·\s*分段画布$/, ''), goto: '', cur: true })
+    }
     return items
   })()
+  const [syncing, setSyncing] = useState(false)
+  const syncProject = async () => {
+    if (syncing) return
+    const p = active.project_id || ''
+    if (!p) return
+    setSyncing(true)
+    try {
+      await sendProjectToCanvas(p, {})
+      const stillThere = cvList().some(c => c.id === active.id)
+      if (!stillThere) {
+        flashTip('这一集 / 这一段已不存在，已清理并返回项目画布')
+        cvOpen('cv_root_' + p)
+      } else {
+        setNodes(cvNodes(active.id)); setEdges(cvEdges(active.id)); setSel([]); setNodeCtx(null); setAddMenu(null)
+        flashTip('已同步：刷新剧本 / 分段 / 分镜 / 素材节点，清理已删除的目录与分镜（手动加的节点保留）')
+      }
+    } catch (e) { flashTip('同步失败：' + (e.message || e)) }
+    setSyncing(false)
+  }
   return (
     <div className="page cxe">
       <input ref={uploadRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onUploadNode(e.target.files); e.target.value = '' }} />
@@ -454,6 +488,9 @@ export default function CanvasEditor(P) {
                 </React.Fragment>
               ))}
             </div>
+          )}
+          {crumbs && crumbs.length > 0 && (
+            <button className="cxe-crumb-sync" disabled={syncing} title="同步项目内容：刷新剧本 / 分段 / 分镜 / 素材节点，并清理已删除的目录与分镜（保留你手动添加的节点）" onClick={syncProject}>{syncing ? '同步中…' : '⟳ 同步项目'}</button>
           )}
           <div className="cxe-topi-tw" onMouseLeave={() => setTitleMenu(false)}>
             <input className="cxe-topi-title" value={active.title}

@@ -101,7 +101,8 @@ export function cvOpen(id) {
 /* 项目层级画布 id（固定 id，便于目录节点互相引用） */
 export const cvRootId = (pid) => 'cv_root_' + pid          // 项目画布：项目目录 + 旁白/大纲/人物简介
 export const cvTreeId = (pid) => 'cv_tree_' + pid          // 项目内容：项目引用 + 全部集数目录
-export const cvEpId = (scriptId) => 'cv_ep_' + scriptId    // 单集画布：即梦式引用图
+export const cvEpId = (scriptId) => 'cv_ep_' + scriptId    // 单集画布：剧本 + 各分段目录
+export const cvSegId = (segId) => 'cv_seg_' + segId    // 分段画布：本段正文 + 该段素材 + 分镜（素材→分镜连线）
 
 /* 确保本地画布列表里有该画布记录（标题 / 来源 / 所属项目），已存在则更新元信息 */
 export function cvEnsure(id, title, sourceType, sourceId, projectId) {

@@ -4,6 +4,9 @@
 button.cxe-crumb:hover { background: #1a2336; color: #dff6ff; }
 .cxe-crumb.cur { color: #eaf4ff; font-weight: 600; cursor: default; }
 .cxe-crumb-sep { color: #4a576d; font-size: 12px; flex: none; }
+.cxe-crumb-sync { margin-left: 6px; height: 26px; padding: 0 9px; border-radius: 7px; border: 1px solid #2a3c5a; background: #0e1626; color: #9fc4ff; font-size: 11.5px; cursor: pointer; white-space: nowrap; flex: none; }
+.cxe-crumb-sync:hover { border-color: #3f6fd8; color: #dff6ff; }
+.cxe-crumb-sync:disabled { opacity: .6; cursor: default; }
 
 .cxe-node.cxe-n-folder, .cxe-node.cxe-n-projectref { background: linear-gradient(180deg, #101827, #0c1220); border: 1px solid #2a3c5a; }
 .cxe-node.cxe-n-folder:hover { border-color: #3f6fd8; }

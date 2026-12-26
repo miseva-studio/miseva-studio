@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNode, cvShotNode, cvMergeNodes } from '../canvasStore.js'
+import { refreshProjectCanvases } from '../projectCanvas.js'
 
 /* 项目内视图：默认按创作流程排序（概览 → 剧本 → 创作方案 → 故事档案 → 镜头衔接 → 素材 → 导演台 → 项目分工 → 后期工作台 → 交付）；
    页签顺序可在页面「⇅ 排序」里调整（存本机） */
@@ -66,6 +67,8 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   dirtyRef.current = { title, content }
   curRef.current = cur
   pidRef.current = pid
+  /* 静默同步：短剧工作室明面上不碰画布，但如果这个项目已经发过画布，剧本 / 分段变了要清掉画布里的残留节点 */
+  const touchCanvas = () => { try { refreshProjectCanvases(pid) } catch (e) {} }
   /* 点击 / 切页签算用户主动切页；自动默认页（有剧本→概览，无剧本→剧本）只在用户没主动切过时生效 */
   const setTab = (t) => { tabTouchedRef.current = true; setTabState(t) }
   /* 镜头衔接确认按集独立：当前集是否已确认 */
@@ -203,6 +206,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
         setCur(created); setTitle(created.title || ''); setContent(created.content || '')
         setMsg('已保存 ' + new Date().toLocaleTimeString())
         await load()
+        touchCanvas()
         if (now) now()
         return created
       } catch (e) {
@@ -219,6 +223,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       setCur(created); setTitle(created.title || ''); setContent(created.content || '')
       setMsg('已保存 ' + new Date().toLocaleTimeString())
       await load()
+      touchCanvas()
       if (now) now()
       return created
     }
@@ -226,6 +231,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     setMsg('已保存 ' + new Date().toLocaleTimeString())
     setCur(prev => prev ? { ...prev, ...body } : prev)
     load()
+    touchCanvas()
     return s
   }
 
@@ -272,6 +278,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       else { curRef.current = null; setCur(null); setTitle(''); setContent('') }
       setMsg('已删除「' + (s.title || '未命名') + '」')
       await loadProjectData()
+      touchCanvas()
       if (now) now()
     } catch (e) { setMsg('删除失败：' + e.message) }
   }
@@ -288,7 +295,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       curRef.current = null
       if (Array.isArray(l) && l.length) open(l[0])
       setNotice(null); setTab('script'); setMsg(`已重新分为 ${r.count} 集`); setResplitTip('')
-      if (now) now(); loadProjectData()
+      if (now) now(); loadProjectData(); touchCanvas()
     } catch (e) { setMsg('重新分集失败：' + e.message); setResplitTip('重新分集失败：' + (e.message || e)) }
     setResplitting(false)
   }
@@ -313,6 +320,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     if (t) open(t)
     setMsg('已合并去重：重复分集已删除，保留上传的一份')
     await loadProjectData()
+    touchCanvas()
     if (now) now()
   }
 
@@ -388,6 +396,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       setMsg(`解析完成，已生成 ${r.count} 个段落，下一步到「镜头衔接」确认衔接`)
       setFlow(f => ({ ...f, parsed: true, shots: r.count }))
       await loadProjectData()
+      touchCanvas()
       if (now) now()
       setTab('links')
     } catch (e) { setMsg('解析失败：' + e.message) }
@@ -516,7 +525,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       setTitle(nt); setContent(nc)
       setCur(prev => prev ? { ...prev, title: nt, content: nc } : prev)
       setScriptHistOpen(false); setMsg('已恢复剧本历史版本'); toast('已恢复剧本历史版本')
-      load(); loadProjectData(); if (now) now()
+      load(); loadProjectData(); touchCanvas(); if (now) now()
     } catch (e) { toast('恢复失败：' + (e.message || e)) }
   }
 

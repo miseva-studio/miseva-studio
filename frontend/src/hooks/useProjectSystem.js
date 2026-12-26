@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
 import { uiConfirm } from '../ui.js'
 import { cvOpen } from '../canvasStore.js'
-import { sendProjectToCanvas, openProjectCanvas } from '../projectCanvas.js'
+import { sendProjectToCanvas, openProjectCanvas, refreshProjectCanvases } from '../projectCanvas.js'
 import { AGENT_SKILLS, QUICK_CARDS, ICONS, Icon, fmtFull, catOf, kindLabel } from '../projectConstants.jsx'
 import useProjectData from './useProjectData.js'
 import useProjectOutline from './useProjectOutline.js'
@@ -33,6 +33,8 @@ export default function useProjectSystem({ pid, project, settings, now, query })
   const [edBusy, setEdBusy] = useState(false)
 
   const say = (s) => { setMsg(s); if (s) setTimeout(() => setMsg(m => m === s ? '' : m), 4500) }
+  /* 静默同步画布：只有项目已经发过画布时才刷新（剧本 / 分段 / 分镜 / 删集变化后不留残留节点） */
+  const touchCanvas = () => { try { refreshProjectCanvases(pid, { projectName: project?.name }) } catch (e) {} }
   const pidRef = useRef(pid)
   pidRef.current = pid
   const onScrollBar = (e) => {
@@ -123,6 +125,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       await loadScripts()
       setMode('script'); setViewId(s.id); setMenuOpen(false)
       if (now) now()
+      touchCanvas()
       try {
         const g = await post(`/api/scripts/${s.id}/segments/generate`, {})
         if (pidRef.current !== forPid) { setUploading(false); return }
@@ -156,6 +159,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       await loadScripts(); loadShots(); loadHistory()
       say('已删除第 ' + t.ep + ' 集「' + (t.s.title || '未命名') + '」')
       if (now) now()
+      touchCanvas()
     } catch (e) { if (pidRef.current === forPid) say('删除失败：' + (e.message || e)) }
   }
   const doResplit = async (content) => {
@@ -168,6 +172,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       if (pidRef.current !== forPid) { setBusy(''); return }
       await loadScripts(); loadShots(); setMode('script'); setViewId('')
       say(`已重新分为 ${r.count} 集`); if (now) now()
+      touchCanvas()
     } catch (e) { if (pidRef.current === forPid) say('重新分集失败：' + (e.message || e)) }
     setBusy('')
   }
@@ -179,6 +184,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       const r = await post(`/api/scripts/${sid}/segments/generate`, {})
       if (pidRef.current !== forPid) { setSegBusy(''); return }
       await loadSegments(); say(`已分为 ${r.count} 段（${String(r.titles || '').startsWith('llm') ? '大模型起标题' : '规则标题'}）`); if (now) now()
+      touchCanvas()
     } catch (e) { if (pidRef.current === forPid) say('分段失败：' + (e.message || e)) }
     setSegBusy('')
   }
@@ -193,6 +199,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       await loadSegments()
       say(r.count ? `已为 ${r.episodes} 集完成分段，共 ${r.count} 段（${String(r.titles || '').startsWith('llm') ? '大模型起标题' : '规则标题'}）` : (r.note || '所有集都已分段'))
       if (now && r.count) now()
+      if (r.count) touchCanvas()
     } catch (e) { if (pidRef.current === forPid) say('分段失败：' + (e.message || e)) }
     setSegBusy('')
   }
@@ -206,11 +213,12 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       if (pidRef.current !== forPid) return
       setAddSeg({ script_id: sid, title: '', content: '' }); setAddSegOpen(false)
       setScriptTab('segments'); await loadSegments(); say('已手动补充一段')
+      touchCanvas()
     } catch (e) { if (pidRef.current === forPid) say('补充失败：' + (e.message || e)) }
   }
   const delSeg = async (gid) => {
     const forPid = pid
-    try { await del('/api/segments/' + gid); if (pidRef.current === forPid) { await loadSegments(); say('已删除该段') } } catch (e) { if (pidRef.current === forPid) say('删除失败：' + (e.message || e)) }
+    try { await del('/api/segments/' + gid); if (pidRef.current === forPid) { await loadSegments(); say('已删除该段'); touchCanvas() } } catch (e) { if (pidRef.current === forPid) say('删除失败：' + (e.message || e)) }
   }
   const mergeUploadDups = async () => {
     if (!upNotice) return
@@ -221,6 +229,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     const keep = upNotice.targetId
     setUpNotice(null); await loadScripts(); setViewId(keep); say('已合并去重：重复分集已删除')
     if (now) now()
+    touchCanvas()
   }
 
   const genShot = async (s) => {
@@ -289,6 +298,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       }
       say(_dup ? '已保存（注意：存在重复集号，请检查目录顺序）' : '已保存本集标题与正文')
       if (now) now()
+      touchCanvas()
     } catch (e) { if (pidRef.current === forPid) say('保存失败：' + (e.message || e)) }
     setEdBusy(false)
   }
