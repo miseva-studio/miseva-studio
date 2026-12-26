@@ -257,19 +257,25 @@ export default function CanvasEditor(P) {
     const sec = Number((gNow && gNow.seconds) || n.lastSeconds || 5)
     const busy = !!(jobs && jobs[n.id] && jobs[n.id].state === 'running')
     const busyT = nodePromptBusy === n.id
+    const linkedRefs = (edges || []).filter(e => e && e.to === n.id).map(e => (nodes || []).find(x => x.id === e.from)).filter(x => x && ((x.type === 'image' && (x.url || x.thumb)) || (x.type === 'subject' && (x.thumb || x.url)) || x.type === 'video'))
+      .map(x => ({ id: x.id, type: x.type, url: x.type === 'subject' ? (x.thumb || x.url || '') : (x.url || x.thumb || ''), name: x.name || '' })).filter(x => x.url)
+    const hasVideo = !isShot && !!n.url
+    const imgUrl = isShot ? (n.thumb || '') : ''
+    const pickSettings = (e) => { e.stopPropagation(); setSel([n.id]) }
     return (
       <div className="cxe-vnode">
-        <div className="cxe-vnode-media">
-          {!isShot && n.url ? (
-            <video className="cxe-vnode-video" src={n.url} controls playsInline preload="metadata" />
-          ) : isShot && n.thumb ? (
-            <img className="cxe-vnode-img" src={n.thumb} alt="" draggable={false} />
-          ) : (
-            <div className="cxe-vnode-ph">{isShot ? ('镜头 ' + String(n.idx || 0).padStart(2, '0')) : '▶ 视频节点'}<span>{isShot ? '还没有分镜画面：可先生成画面，或直接写提示词生成视频' : '写提示词后点「生成视频」；连接图片 / 角色可作参考'}</span></div>
-          )}
-        </div>
-        <div className="cxe-vnode-box">
-          <textarea className="cxe-vnode-ta" rows={2} value={pv} placeholder="描述镜头运动与画面内容…（空白时可点下方「✦ 生成提示词」）"
+        <div className="cxe-vnode-left">
+          <div className="cxe-vnode-refs">
+            {linkedRefs.slice(0, 5).map(r => (
+              <span key={r.id} className={'cxe-vref ' + r.type} title={r.name || '参考素材'}>
+                {r.type === 'video' ? <video src={r.url} muted /> : <img src={r.url} alt="" draggable={false} />}
+              </span>
+            ))}
+            {isShot && <span className="cxe-vref tag" title="本镜">片段 {String(n.idx || 0).padStart(2, '0')}</span>}
+            {!linkedRefs.length && <span className="cxe-vref-empty">连线素材会出现在这里（角色 / 场景 / 图片 / 音频）</span>}
+          </div>
+          <textarea className="cxe-vnode-ta" rows={8} value={pv}
+            placeholder="输入镜头描述：画面主体与动作、场景环境、光线氛围、镜头运动与景别…（空白时可点下方「✦ 生成提示词」）"
             onMouseDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}
             onChange={e => setNodePrompt(n, e.target.value)} />
           {!String(pv || '').trim() && (
@@ -277,17 +283,40 @@ export default function CanvasEditor(P) {
               onClick={e => { e.stopPropagation(); genPromptInline(n) }}
               title="让写作模型根据节点描述 + 连线的文本 / 角色素材生成一段视频提示词">{busyT ? '生成中…' : '✦ 生成提示词'}</button>
           )}
+          <div className="cxe-vnode-bar">
+            <button className={'cxe-vchip' + (locked ? ' locked' : '')} title="模型：点一下选中节点，在下方生成器里切换模型 / 画幅 / 分辨率 / 时长"
+              onMouseDown={e => e.stopPropagation()} onClick={pickSettings}>{locked ? '🔒 项目方案' : '🎬 自动通道'} ▾</button>
+            <button className="cxe-vchip" title="画幅：点一下在下方生成器里修改" onMouseDown={e => e.stopPropagation()} onClick={pickSettings}>{aspect} ▾</button>
+            <span className="cxe-vchip">{String(res).toUpperCase()}</span>
+            <span className="cxe-vchip">{sec}s</span>
+            <span className="cxe-vchip">{linkedRefs.length ? ('全能参考 · ' + linkedRefs.length) : '文生视频'}</span>
+            {isShot && <button className="cxe-vchip btn" title="生成本镜静帧画面（同步回分镜台）" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runShotGen(n) }}>画面</button>}
+            <span className="cxe-vnode-sp" />
+            <button className="cxe-vnode-round" disabled={busy} title="按当前提示词生成视频（Ctrl+Enter）；结果自动成为新视频节点并连线"
+              onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runVideoFromNode(n) }}>{busy ? <span className="cxe-spin" /> : '↑'}</button>
+          </div>
         </div>
-        <div className="cxe-vnode-bar">
-          <button className={'cxe-vchip' + (locked ? ' locked' : '')} title="模型 / 画幅 / 分辨率 / 时长：点一下选中节点，在下方生成器里改"
-            onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); setSel([n.id]) }}>{locked ? '🔒 项目方案' : '自动通道'}</button>
-          <span className="cxe-vchip">{aspect}</span>
-          <span className="cxe-vchip">{res}</span>
-          <span className="cxe-vchip">{sec}s</span>
-          {isShot && <button className="cxe-vchip btn" title="生成本镜静帧画面（同步回分镜台）" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runShotGen(n) }}>画面</button>}
-          <span className="cxe-vnode-sp" />
-          <button className="cxe-vnode-run" disabled={busy} title="按当前提示词生成视频（连线的图片 / 角色作为参考图）；结果自动成为新视频节点并连线"
-            onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runVideoFromNode(n) }}>{busy ? '生成中…' : (n.url ? '▶ 重新生成' : '▶ 生成视频')}</button>
+        <div className="cxe-vnode-right">
+          <div className="cxe-vnode-pvhead">
+            <span className="cxe-vnode-tag">{isShot ? '分镜画面' : '样片'}</span>
+            <span className="cxe-vnode-sp" />
+            {isShot && <button className="cxe-vnode-mini" title="生成 / 重新生成本镜静帧画面" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); runShotGen(n) }}>渲染成片</button>}
+            {(hasVideo || imgUrl) && <button className="cxe-vnode-mini" title="下载到本地" onMouseDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); downloadNode(n) }}>下载</button>}
+          </div>
+          <div className="cxe-vnode-media">
+            {hasVideo ? (
+              <video className="cxe-vnode-video" src={n.url} controls playsInline preload="metadata" />
+            ) : imgUrl ? (
+              <img className="cxe-vnode-img" src={imgUrl} alt="" draggable={false} />
+            ) : (
+              <div className="cxe-vnode-ph">{isShot ? ('镜头 ' + String(n.idx || 0).padStart(2, '0')) : '▶ 视频节点'}<span>{isShot ? '还没有画面：点右上「渲染成片」或下方「↑」生成视频' : '写提示词后点下方「↑」生成视频'}</span></div>
+            )}
+          </div>
+          <div className="cxe-vnode-meta">
+            <span>{n.name || (isShot ? ('镜头 ' + String(n.idx || 0).padStart(2, '0')) : '视频')}</span>
+            {isShot && n.scene ? <span>· {n.scene}</span> : null}
+            {isShot && n.shotSize ? <span>· {n.shotSize}</span> : null}
+          </div>
         </div>
       </div>
     )

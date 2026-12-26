@@ -117,8 +117,8 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     if (n.type === 'subject') return { w: 340, h: 360 }
     if (n.type === 'text') return { w: 330, h: 190 }
     if (n.type === 'script') return { w: 360, h: 260 }
-    if (n.type === 'shot') return { w: 320, h: 330 }
-    if (n.type === 'video') return { w: 380, h: 280 }
+    if (n.type === 'shot') return { w: 860, h: 430 }
+    if (n.type === 'video') return { w: 860, h: 430 }
     if (n.type === 'audio') return { w: 360, h: 120 }
     if (n.type === 'director3d') return { w: 320, h: 300 }
     if (n.type === 'folder') return { w: 390, h: 200 }
